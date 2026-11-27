@@ -108,6 +108,12 @@ describe('features/errors.md', () => {
       serve(first, last);
       expect(await tf.get(API, { retry: 1, retryDelay: 1 }).catch((e: unknown) => e)).toBe(last);
       expect(calls).toHaveLength(2);
+      // Attempts that fail in different ways: the last one decides.
+      const down = new TypeError('fetch failed');
+      serve({ status: RETRIED_STATUS, body: 'first' }, down);
+      expect(await tf.get(API, { retry: 1, retryDelay: 1 }).catch((e: unknown) => e)).toBe(down);
+      serve(new TypeError('fetch failed'), { status: RETRIED_STATUS, body: 'last' });
+      await expect(tf.get(API, { retry: 1, retryDelay: 1 })).rejects.toMatchObject({ name: HttpError.name, status: RETRIED_STATUS, body: 'last' });
     },
   );
 
@@ -115,7 +121,7 @@ describe('features/errors.md', () => {
     'is-http-error',
     {
       when: 'the code catches the error of a request.',
-      do: `test it with \`${isHttpError.name}(error)\`, not \`instanceof ${HttpError.name}\`: \`${isHttpError.name}\` is also true for an \`${HttpError.name}\` of another copy of tinyfetch, and it is false for a \`${TimeoutError.name}\`, a \`TypeError\` of the network, \`null\`, and an object with a \`${field('status')}\` that is not an \`Error\`.`,
+      do: `test it with \`${isHttpError.name}(error)\`, not \`instanceof ${HttpError.name}\`: \`${isHttpError.name}\` is also true for an \`${HttpError.name}\` of another copy of tinyfetch, and it is false for a \`${TimeoutError.name}\`, a \`TypeError\` of the network, \`null\`, and an object that is not an \`Error\`, even one whose \`name\` is \`'${HttpError.name}'\` and whose \`${field('status')}\` is a number.`,
     },
     async () => {
       serve({ status: 404, body: { error: 'not found' } });
@@ -139,7 +145,7 @@ describe('features/errors.md', () => {
       }
       const other = new OtherHttpError(404);
       expect([isHttpError(other), other instanceof HttpError]).toEqual([true, false]);
-      for (const no of [new TimeoutError(10), new TypeError('fetch failed'), null, { status: 404 }]) expect(isHttpError(no)).toBe(false);
+      for (const no of [new TimeoutError(10), new TypeError('fetch failed'), null, { status: 404 }, { name: HttpError.name, status: 404, message: 'HTTP 404' }]) expect(isHttpError(no), JSON.stringify(no)).toBe(false);
     },
   );
 });

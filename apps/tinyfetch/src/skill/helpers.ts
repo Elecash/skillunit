@@ -55,9 +55,9 @@ export function reset() {
 /** 10000 as `10_000`, the way the skill's examples write numbers. */
 export const underscored = (n: number) => n.toLocaleString('en-US').replace(/,/g, '_');
 
-/** Each method of the default client, by its name, called on `url`. */
-export function methods(url: string): Record<string, () => Promise<unknown>> {
-  const { create: _, ...client } = tf;
+/** Each method of `of`, the default client unless given, by its name, called on `url`. */
+export function methods(url: string, of: Client = tf): Record<string, () => Promise<unknown>> {
+  const { create: _, ...client } = of as Client & { create?: unknown };
   return Object.fromEntries(
     Object.entries(client).map(([name, method]) => [name, () => (method.length > 2 ? (method as (p: string, b: unknown) => Promise<unknown>)(url, {}) : (method as (p: string) => Promise<unknown>)(url))]),
   );

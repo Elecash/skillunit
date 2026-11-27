@@ -156,9 +156,9 @@ Value: `and(items)` and `or(items)`, from `skillunit/vitest` or `skillunit/unit`
 
 When: a test writes the sentence of a unit with a body.
 
-Do: write no more than the body checks: "every", "any", "always" and "never" need a body that goes through every case, or the sentence names the cases the body tried.
+Do: make the sentence say what the body tries, and no more: a case the sentence claims is a case the body tries. "Each", "every", "any", "all", "always", "never", "no" and "whatever", an article in front of a kind such as "a whole URL", and a plural with no list each claim every case of their kind: add those cases to the body, or have the sentence name the cases it tried.
 
-Even when: the sentence is what the docs of the code say: a body that tries one form proves that form only.
+Even when: the sentence is what the docs of the code say: a body that tries one form proves that form only, and a mistake in a form it leaves out turns no test red.
 
 ### rule: example-is-library-code
 

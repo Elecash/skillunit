@@ -77,10 +77,36 @@ unit(
 );
 ```
 
-**A sentence says no more than its body checks.** "Every", "any", "always" and "never" need a
-body that goes through every case, or a sentence that names the cases the body tried. The body
-of tinyfetch's `base-url` now tries the four forms: a base with and without `/` at its end, and
-a path with and without `/` at its start.
+**A sentence says what its body tries, and no more.** The two halves are one rule: the sentence
+claims no case the body does not try, and a case the sentence needs is a case the body tries. A
+mistake in a case the sentence claims and the body leaves out turns no test red, so the skill is
+false with every check green. Look for "each", "every", "any", "all", "always", "never", "no" and
+"whatever", for an article in front of a kind ("a whole URL", "an object with a `status`"), and
+for a plural with no list: each claims every case of its kind. Either the body tries them, or
+the sentence names the cases it tried.
+
+tinyfetch's `timeout-off` said that `timeout: 0` and a negative `timeout` turn the timeout off,
+and its body set them on a request only. A client made with `timeout: 0` that fell back to the
+default passed every test:
+
+```ts
+value: `\`${opt('timeout')}: ${NO_TIMEOUT}\` and a negative \`${opt('timeout')}\` turn the timeout off: …`,
+// the body
+for (const timeout of [NO_TIMEOUT, -1, -DEFAULT_TIMEOUT]) await waits(() => tf.get(API, { timeout }));
+```
+
+The sentence now names where the value is set, and the body tries each place, so that mistake
+turns the test red:
+
+```ts
+value: `\`${opt('timeout')}: ${NO_TIMEOUT}\` and a negative \`${opt('timeout')}\` turn the timeout off, set on a request or on its client, and on a request they win over the \`${key<ClientOptions>('timeout')}\` of its client: …`,
+// the body
+for (const timeout of [NO_TIMEOUT, -1, -DEFAULT_TIMEOUT]) {
+  await waits(() => tf.get(API, { timeout }));
+  await waits(() => tf.create({ timeout }).get(API));
+  await waits(() => tf.create({ timeout: 1 }).get(API, { timeout }));
+}
+```
 
 **A sentence about what the code does is typed in `value`, and the body asserts what it says.**
 Its numbers come from constants and its names from the types, as in `retry-delay` above. When the

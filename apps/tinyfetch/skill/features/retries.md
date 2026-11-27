@@ -12,7 +12,7 @@ import { tf } from "tinyfetch";
 
 When: a request sets `retry`, or sets none.
 
-Value: `retry` is how many more attempts tinyfetch makes after the first one fails. It is 0 by default, so a request that does not set it and fails gets 0 more attempts.
+Value: `retry` is how many more attempts tinyfetch makes, at most, after a first one that fails with an error it retries, as `what-is-retried` lists; it stops at the first attempt that succeeds. It is 0 by default, so a request that does not set it gets 0 more attempts after such a failure.
 
 ### fact: retry-delay
 

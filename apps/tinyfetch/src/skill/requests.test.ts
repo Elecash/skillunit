@@ -28,6 +28,9 @@ const withBody = Object.entries(client).filter(([, m]) => m.length > 2).map(([n]
 const withoutBody = Object.entries(client).filter(([, m]) => m.length <= 2).map(([n]) => n);
 /** The header of that name a call sent, whatever the case of its name. */
 const header = (i: number, name: string) => new Headers(calls[i]!.init.headers).get(name) ?? undefined;
+/** A value of each type of `query` that is falsy: the body sends them, and the sentence names them. */
+const FALSY = { page: 0, active: false, q: '' };
+const shown = (v: unknown) => `\`${typeof v === 'string' ? `'${v}'` : String(v)}\``;
 
 describe('features/requests.md', () => {
   unit('methods', { when: 'the code sends a request.' }, async (u) => {
@@ -80,7 +83,7 @@ describe('features/requests.md', () => {
     'content-type',
     {
       when: `the code sets \`content-type\` in \`${opt('headers')}\`.`,
-      value: `a request with a body sends \`content-type: ${JSON_TYPE}\`, which replaces a \`content-type\` of \`${opt('headers')}\`, so tinyfetch sends no other kind of body; a request with no body sends the \`content-type\` of \`${opt('headers')}\` as it is, and none when it sets none.`,
+      value: `a request with a body sends \`content-type: ${JSON_TYPE}\`, which replaces a \`content-type\` of \`${opt('headers')}\`, its own or its client's, so tinyfetch sends no other kind of body; a request with no body sends the \`content-type\` of \`${opt('headers')}\` as it is, and none when it sets none.`,
       // An exception to apply: a header the code sets that tinyfetch replaces.
       ask: {
         id: 'send-csv',
@@ -94,6 +97,13 @@ describe('features/requests.md', () => {
       },
     },
     async () => {
+      // The `headers` of a client: replaced for a body as well, sent as they are without one.
+      const typed = tf.create({ headers: { 'content-type': 'text/plain' } });
+      for (const [name, call] of Object.entries(methods(API, typed))) {
+        serve({ body: {} });
+        await call();
+        expect(header(0, 'content-type'), name).toBe(withBody.includes(name) ? JSON_TYPE : 'text/plain');
+      }
       // A name with a capital is the same header.
       for (const headers of [{ 'content-type': 'text/plain' }, { 'Content-Type': 'text/plain' }] as Record<string, string>[]) {
         for (const name of withBody) {
@@ -146,7 +156,8 @@ describe('features/requests.md', () => {
     'query',
     {
       when: `the code passes \`${opt('query')}\`.`,
-      value: `each key of \`${opt('query')}\` is set on the query string of the URL, as \`String(value)\` and encoded; a key the path already has takes the new value, and the other keys of the path stay.`,
+      value: `each key of \`${opt('query')}\` is set on the query string of the URL, as \`String(value)\` and encoded, whether its value is a string, a number or a boolean, and ${and(Object.values(FALSY).map(shown))} too; a key the path already has takes the new value, and the other keys of the path stay.`,
+      values: { zero: FALSY.page },
     },
     async () => {
       serve({ body: [] });
@@ -163,6 +174,10 @@ describe('features/requests.md', () => {
       // Replaced: the key is there once.
       expect(url.searchParams.getAll('page')).toEqual(['3']);
       expect(url.search).toContain('q=a+b%26c');
+      // A value that is falsy is set as well.
+      serve({ body: [] });
+      await tf.get(API, { query: FALSY });
+      expect(Object.fromEntries(new URL(calls[0]!.url).searchParams)).toEqual({ page: String(FALSY.page), active: String(FALSY.active), q: FALSY.q });
     },
   );
 
@@ -185,16 +200,20 @@ describe('features/requests.md', () => {
       },
     },
     async () => {
-      serve({ body: { id: 1 } });
-      expect(await tf.get(API)).toEqual({ id: 1 });
-      serve({ body: { id: 1 }, type: 'application/problem+json' });
-      expect(await tf.get(API)).toEqual({ id: 1 });
-      serve({ body: 'id,name', type: 'text/csv' });
-      expect(await tf.get(API)).toBe('id,name');
-      serve({}, { type: 'text/plain' });
-      expect([await tf.delete(API), await tf.get(API)]).toEqual(['', '']);
-      serve({ body: { id: 1 } });
-      expect(await tf.head(API)).toBeUndefined();
+      // Every method but `head`, which resolves to `undefined` whatever the body.
+      for (const [name, call] of Object.entries(methods(API))) {
+        const head = name === 'head';
+        serve({ body: { id: 1 } });
+        expect(await call(), name).toEqual(head ? undefined : { id: 1 });
+        serve({ body: { id: 1 }, type: 'application/problem+json' });
+        expect(await call(), name).toEqual(head ? undefined : { id: 1 });
+        serve({ body: 'id,name', type: 'text/csv' });
+        expect(await call(), name).toBe(head ? undefined : 'id,name');
+        for (const type of [JSON_TYPE, 'text/plain']) {
+          serve({ type });
+          expect(await call(), `${name}, ${type}`).toBe(head ? undefined : '');
+        }
+      }
     },
   );
 });

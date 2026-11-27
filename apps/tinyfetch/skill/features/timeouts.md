@@ -22,9 +22,9 @@ Value: a request that sets `timeout`, on a client that sets one too, waits for i
 
 ### fact: timeout-off
 
-When: a request sets `timeout` to turn it off.
+When: a request or a client sets `timeout` to turn it off.
 
-Value: `timeout: 0` and a negative `timeout` turn the timeout off: tinyfetch sets no timer for the request, which then waits for the server as long as it takes.
+Value: `timeout: 0` and a negative `timeout` turn the timeout off, set on a request or on its client, and on a request they win over the `timeout` of its client: tinyfetch sets no timer for the request, which then waits for the server as long as it takes.
 
 ### fact: timeout-per-attempt
 

@@ -3,11 +3,11 @@
 // #region skill:clients
 import { create } from 'tinyfetch';
 // #endregion
-import { tf, type ClientOptions, type RequestOptions } from 'tinyfetch';
+import { tf, TimeoutError, type ClientOptions, type RequestOptions } from 'tinyfetch';
 import { and, code, key, setup, unit } from 'skillunit/vitest';
-import { afterEach, describe, expect } from 'vitest';
+import { afterEach, describe, expect, vi } from 'vitest';
 import { DEFAULT_BASE, JSON_TYPE } from '../request.js';
-import { calls, exported, method, reset, serve } from './helpers.js';
+import { calls, exported, method, methods, reset, serve } from './helpers.js';
 
 afterEach(reset);
 
@@ -35,6 +35,18 @@ describe('features/clients.md', () => {
     // #endregion
     await api.get('/users');
     expect(calls[0]!.url).toBe(`${every.baseUrl}/users`);
+    // Each request of the client gets the three: its `baseUrl`, its `headers` and its `timeout`.
+    for (const [name, call] of Object.entries(methods('/users', api))) {
+      serve({ body: {} });
+      await call();
+      expect([calls[0]!.url, new Headers(calls[0]!.init.headers).get('x-team')], name).toEqual([`${every.baseUrl}/users`, every.headers['x-team']]);
+      vi.useFakeTimers();
+      serve({ delay: 100 * every.timeout, body: {} });
+      const late = call().catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(every.timeout);
+      expect(await late, name).toMatchObject({ name: TimeoutError.name, timeout: every.timeout });
+      vi.useRealTimers();
+    }
     // What `tf` sends, next to a client made with nothing.
     serve({ body: {} }, { body: {} });
     await tf.get('/users');
@@ -79,14 +91,17 @@ describe('features/clients.md', () => {
         }
       }
       expect(sent).toEqual(Array.from({ length: 4 }, () => 'https://api.example.com/v1/users'));
-      serve({ body: [] });
-      await api.get('https://other.example.com/x');
-      expect(calls[0]!.url).toBe('https://other.example.com/x');
+      // A whole URL, `http:` or `https:`, in any case: `baseUrl` is not used.
+      for (const whole of ['https://other.example.com/x', 'http://other.example.com/x', 'HTTPS://other.example.com/x', 'Http://other.example.com/x']) {
+        serve({ body: [] });
+        await api.get(whole);
+        expect(calls[0]!.url, whole).toBe(new URL(whole).href);
+      }
       serve({ body: [] });
       await tf.get('/users');
       const fallback = calls[0]!.url;
       u.value(
-        `a path that is not a whole URL goes after \`${clientOpt('baseUrl')}\`, with one \`/\` between them, whether or not \`${clientOpt('baseUrl')}\` ends with \`/\` and whether or not the path starts with one; a whole URL, such as \`https://other.example.com/x\`, is sent as it is; a client with no \`${clientOpt('baseUrl')}\`, \`${exported('tf')}\` among them, sends \`/users\` to \`${fallback}\`.`,
+        `a path that is not a whole URL goes after \`${clientOpt('baseUrl')}\`, with one \`/\` between them, whether or not \`${clientOpt('baseUrl')}\` ends with \`/\` and whether or not the path starts with one; a whole URL, one that starts with \`http:\` or \`https:\` in any case, such as \`https://other.example.com/x\`, goes to that URL, and \`${clientOpt('baseUrl')}\` is not used; a client with no \`${clientOpt('baseUrl')}\`, \`${exported('tf')}\` among them, sends \`/users\` to \`${fallback}\`.`,
       );
     },
   );

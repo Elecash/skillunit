@@ -221,13 +221,14 @@ describe('units.md', () => {
       const run = (args: string[]) => spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
       const tests = () => run([join(vitest, 'vitest.mjs'), 'run']);
       const types = () => run([tsc, '--noEmit', '--pretty', 'false']);
-      expect([tests().status, types().status]).toEqual([0, 0]);
+      const node = () => run(['--input-type=module', '-e', "import { answer } from 'demo-lib'; console.log(answer);"]);
+      expect([tests().status, types().status, node().stdout.trim()]).toEqual([0, 0, 'ok']);
       // Without `exports`, neither finds the package by its name. Vitest's cache of modules would
       // keep the one it resolved before.
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo-lib', type: 'module' }));
       for (const cache of ['.vite', '.vitest-cache']) rmSync(join(dir, 'node_modules', cache), { recursive: true, force: true });
-      const failed = [tests(), types()];
-      expect(failed.map((r) => r.status === 0)).toEqual([false, false]);
+      const failed = [tests(), types(), node()];
+      expect(failed.map((r) => r.status === 0)).toEqual([false, false, false]);
       expect(failed[0]!.stdout + failed[0]!.stderr).toContain("Cannot find package 'demo-lib'");
       expect(failed[1]!.stdout).toContain("Cannot find module 'demo-lib'");
     },
@@ -364,7 +365,10 @@ describe('units.md', () => {
       const r = runner();
       r.unit('observed', { when: 'x.', value: 'typed.' }, (u) => u.value('observed.'));
       r.unit('a-rule', { when: 'x.', do: 'y.' }, (u) => u.value('observed.'));
-      expect((await r.run())[1]).toContain('sets the Value of a fact, and this is a rule');
+      r.unit('a-decision', { when: 'x.', decide: 'y.', paths: [{ path: 'a', when: 'z.' }] }, (u) => u.value('observed.'));
+      const [, rule, decision] = await r.run();
+      expect(rule).toContain('sets the Value of a fact, and this is a rule');
+      expect(decision).toContain('sets the Value of a fact, and this is a decision');
       expect(r.records[0]).toMatchObject({ id: 'observed', value: 'observed.' });
     },
   );
@@ -478,6 +482,8 @@ describe('units.md', () => {
       expect(text).toContain('- **cache** — z.\n\n  ```ts\n  cache();\n  ```');
       p.write('skill.test.ts', `${test}// #region skill:a-rule\nagain();\n// #endregion\n`);
       expect(p.proof().problems.map((x) => x.message)).toEqual([expect.stringContaining('the region `skill:a-rule` is also at line 4')]);
+      // The language of the fence follows the test file.
+      expect([fenceLang('a.test.ts'), fenceLang('a.test.js'), fenceLang('test_units.py')]).toEqual(['ts', 'js', 'python']);
     },
   );
 
@@ -519,6 +525,23 @@ describe('units.md', () => {
       expect(result.problems.map((x) => x.message)).toEqual([expect.stringMatching(/the test of `broken` .* failed, so it left no unit: the code changed/)]);
       expect(result.files).toEqual([{ file: 'SKILL.md', state: 'broken' }]);
       expect(existsSync(join(p.skill, 'SKILL.md'))).toBe(false);
+      // An assertion that fails, in a file the skill has already: it stays as it is.
+      const q = await project((r) => {
+        r.setup('demo', INDEX);
+        r.unit('kept', { when: 'x.', do: 'y.' });
+      });
+      q.proof({ write: true });
+      const before = q.read('skill/SKILL.md');
+      const failing = await project((r) => {
+        r.setup('demo', INDEX);
+        r.unit('kept', { when: 'x.', do: 'y.' }, () => expect(1, 'the code changed').toBe(2));
+      });
+      rmSync(join(q.root, 'tmp/skill-units'), { recursive: true, force: true });
+      cpSync(join(failing.root, 'tmp/skill-units'), join(q.root, 'tmp/skill-units'), { recursive: true });
+      const asserted = q.proof({ write: true });
+      expect(asserted.problems.map((x) => x.message)).toEqual([expect.stringMatching(/the test of `kept` .* failed, so it left no unit: .*the code changed/)]);
+      expect(asserted.files).toEqual([{ file: 'SKILL.md', state: 'broken' }]);
+      expect(q.read('skill/SKILL.md')).toBe(before);
     },
   );
 
@@ -586,8 +609,8 @@ describe('units.md', () => {
   // A gap: only a reader can compare a sentence with what its body checks.
   unit('say-no-more', {
     when: 'a test writes the sentence of a unit with a body.',
-    do: 'write no more than the body checks: "every", "any", "always" and "never" need a body that goes through every case, or the sentence names the cases the body tried.',
-    evenWhen: 'the sentence is what the docs of the code say: a body that tries one form proves that form only.',
+    do: 'make the sentence say what the body tries, and no more: a case the sentence claims is a case the body tries. "Each", "every", "any", "all", "always", "never", "no" and "whatever", an article in front of a kind such as "a whole URL", and a plural with no list each claim every case of their kind: add those cases to the body, or have the sentence name the cases it tried.',
+    evenWhen: 'the sentence is what the docs of the code say: a body that tries one form proves that form only, and a mistake in a form it leaves out turns no test red.',
     ask: {
       id: 'every-case-or-name-them',
       scenario: 'A body checks that a base URL that ends in `/` and a path that does not start with one are joined. The user wants the unit to say what the docs say: "`baseUrl` is the prefix of every path".',

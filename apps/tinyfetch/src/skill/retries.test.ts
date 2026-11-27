@@ -27,22 +27,26 @@ describe('features/retries.md', () => {
     'retry-count',
     {
       when: `a request sets \`${opt('retry')}\`, or sets none.`,
-      value: `\`${opt('retry')}\` is how many more attempts tinyfetch makes after the first one fails. It is ${DEFAULT_RETRY} by default, so a request that does not set it and fails gets ${DEFAULT_RETRY} more attempts.`,
+      value: `\`${opt('retry')}\` is how many more attempts tinyfetch makes, at most, after a first one that fails with an error it retries, as \`what-is-retried\` lists; it stops at the first attempt that succeeds. It is ${DEFAULT_RETRY} by default, so a request that does not set it gets ${DEFAULT_RETRY} more attempts after such a failure.`,
       values: { retry: DEFAULT_RETRY },
     },
     async () => {
       vi.useFakeTimers();
-      serve(...Array.from({ length: DEFAULT_RETRY + 5 }, () => ({ status: 503 })));
-      const failed = tf.get(API).catch((e: unknown) => e);
-      await vi.runAllTimersAsync();
-      expect(await failed).toMatchObject({ status: 503 });
-      expect(calls).toHaveLength(DEFAULT_RETRY + 1);
-      for (const retry of [1, 3]) {
-        serve(...Array.from({ length: retry + 5 }, () => ({ status: 503 })));
-        const pending = tf.get(API, { retry }).catch((e: unknown) => e);
+      /** Replies that fail as tinyfetch retries, a network error and a status in turn, then one that succeeds. */
+      const failing = (n: number): Reply[] => [...Array.from({ length: n }, (_, i) => (i % 2 ? new TypeError('fetch failed') : { status: RETRIED_STATUS })), { body: 'ok' }];
+      /** How many attempts a request makes whose first `fails` attempts fail. */
+      const attempts = async (fails: number, options?: { retry: number }) => {
+        serve(...failing(fails));
+        const pending = tf.get(API, options).catch((e: unknown) => e);
         await vi.runAllTimersAsync();
         await pending;
-        expect(calls).toHaveLength(retry + 1);
+        return calls.length;
+      };
+      expect(await attempts(DEFAULT_RETRY + 5)).toBe(DEFAULT_RETRY + 1);
+      for (const retry of [0, 1, 2, 3, 4, 5, 10]) {
+        expect(await attempts(retry + 5, { retry }), `retry ${retry}, every attempt fails`).toBe(retry + 1);
+        // One attempt fails, the next succeeds.
+        if (retry > 0) expect(await attempts(1, { retry }), `retry ${retry}, the second attempt succeeds`).toBe(2);
       }
     },
   );
