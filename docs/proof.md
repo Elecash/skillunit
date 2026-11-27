@@ -332,8 +332,9 @@ It is an error when:
 - a file the build gives is not in the skill folder;
 - the skill folder has a unit that no test declares, because its test was skipped or deleted, or
   did not run. `--write` takes it out when the proof has no other error;
-- the skill folder holds a Markdown file that no `setup()` declares. `--write` reports it and
-  leaves it there;
+- the skill folder holds a file that no `setup()` declares, at any depth and whatever its name:
+  a dot file, a file in a dot folder or in `node_modules` too, since an agent reads every file of
+  the folder it installs. `--write` reports it and leaves it there;
 - `proof.run` did not exit with 0. The error is on `proof.run` in `skillunit.yaml`, comes first in
   the report, and says the command, how it ended and the last 30 lines of its output, where the
   runner names the test that failed. A test that declares a unit and fails is reported twice: on

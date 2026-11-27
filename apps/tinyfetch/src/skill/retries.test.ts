@@ -27,7 +27,7 @@ describe('features/retries.md', () => {
     'retry-count',
     {
       when: `a request sets \`${opt('retry')}\`, or sets none.`,
-      value: `\`${opt('retry')}\` is how many more attempts tinyfetch makes after the first one fails; it is ${DEFAULT_RETRY} by default${DEFAULT_RETRY === 0 ? ', so a failed request is not sent again' : ''}.`,
+      value: `\`${opt('retry')}\` is how many more attempts tinyfetch makes after the first one fails. It is ${DEFAULT_RETRY} by default, so a request that does not set it and fails gets ${DEFAULT_RETRY} more attempts.`,
       values: { retry: DEFAULT_RETRY },
     },
     async () => {

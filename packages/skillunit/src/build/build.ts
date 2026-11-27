@@ -53,11 +53,11 @@ export interface Build {
 }
 
 /**
- * Every file under `dir`, from `dir`, with `/`, sorted; dot files, dot folders and node_modules
- * left out. With `dotMarkdown`, a Markdown file whose name starts with a dot is listed: the
- * skill folder may not hold one the build does not make.
+ * Every file under `dir`, from `dir`, with `/`, sorted, at any depth and whatever its name: dot
+ * files, dot folders and node_modules too. The skill folder may not hold a file the build does not
+ * make, since an agent reads every file of the folder it installs. A link counts as a file.
  */
-export function listFiles(dir: string, { dotMarkdown = false } = {}): string[] {
+export function listFiles(dir: string): string[] {
   const out: string[] = [];
   const walk = (at: string) => {
     let entries;
@@ -67,11 +67,9 @@ export function listFiles(dir: string, { dotMarkdown = false } = {}): string[] {
       return;
     }
     for (const e of entries) {
-      const listed = dotMarkdown && e.isFile() && e.name.toLowerCase().endsWith('.md');
-      if ((e.name.startsWith('.') && !listed) || e.name === 'node_modules') continue;
       const abs = join(at, e.name);
       if (e.isDirectory()) walk(abs);
-      else if (e.isFile()) out.push(relative(dir, abs).split('\\').join('/'));
+      else out.push(relative(dir, abs).split('\\').join('/'));
     }
   };
   walk(dir);

@@ -200,15 +200,18 @@ describe('checking.md', () => {
   unit(
     'extra-file',
     {
-      when: 'the skill folder has a Markdown file of its own.',
-      value: `a Markdown file in the skill folder that no \`${setup.name}()\` declares is reported, and \`${write}\` leaves it there.`,
+      when: 'the skill folder has a file of its own.',
+      value: `a file in the skill folder that no \`${setup.name}()\` declares is reported, whatever its name and wherever it is, in a dot folder or \`node_modules\` too, and \`${write}\` leaves it there.`,
     },
     async () => {
       const p = await built();
-      p.write('skill/notes.md', '# Notes\n');
-      expect(p.proof().problems.map((x) => [x.file, x.message])).toEqual([['notes.md', expect.stringContaining('no `setup()` declares `notes.md`')]]);
+      const extra = { 'notes.md': '# Notes\n', 'logo.txt': 'logo\n', '.notes.md': '# Notes\n', '.hidden/a.md': '# A\n', 'node_modules/a.md': '# A\n' };
+      for (const [file, text] of Object.entries(extra)) p.write(`skill/${file}`, text);
+      expect(p.proof().problems.map((x) => [x.file, x.message]).sort()).toEqual(
+        Object.keys(extra).sort().map((file) => [file, expect.stringContaining(`no \`setup()\` declares \`${file}\``)]),
+      );
       p.proof({ write: true });
-      expect(p.read('skill/notes.md')).toBe('# Notes\n');
+      for (const [file, text] of Object.entries(extra)) expect(p.read(`skill/${file}`)).toBe(text);
     },
   );
 

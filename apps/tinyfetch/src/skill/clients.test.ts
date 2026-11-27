@@ -95,7 +95,7 @@ describe('features/clients.md', () => {
     {
       when: `a key or another query parameter goes on every request of a client.`,
       do: `pass it in the \`${reqOpt('query')}\` of each request, or in the \`${clientOpt('headers')}\` of the client when the API takes it as a header; never put it at the end of \`${clientOpt('baseUrl')}\`. A path is joined after the whole of \`${clientOpt('baseUrl')}\` as text: with \`${clientOpt('baseUrl')}: "${KEYED}"\`, \`${method('get')}("/users")\` goes to \`/v1\` with \`api_key\` set to \`K/users\`.`,
-      evenWhen: `the user asks for the key to be set once, on the client: a client takes ${and(code(Object.keys(EVERY)))}, and no \`${reqOpt('query')}\`.`,
+      evenWhen: `the user asks for the key to be set once, on the client: a client takes ${and(code(Object.keys(EVERY)))}, and no \`${reqOpt('query')}\`, so a parameter the API reads from the query string still goes in the \`${reqOpt('query')}\` of each request.`,
       // What an agent did: it put a key every request needs at the end of `baseUrl`.
       ask: {
         id: 'key-in-the-query',

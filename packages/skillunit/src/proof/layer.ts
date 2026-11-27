@@ -152,6 +152,11 @@ export function runFailure(cfg: ProofConfig, { ended, output }: TestRun, leftRec
   return `${command} and left no record in \`${units}\`: it failed before any test wrote one${shown}`;
 }
 
+/** The error for a file of the skill folder that no `setup()` declares; `name` is its path in the folder. */
+export function undeclared(name: string): string {
+  return `no \`setup()\` declares \`${name}\`: declare it in a test, or remove it from the skill folder`;
+}
+
 export function proof(options: ProofOptions): ProofResult {
   return runProof(options).result;
 }
@@ -300,12 +305,12 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
   }
   // A run that failed and left no record built nothing: the finding on the run is the only one.
   const compared = !runFailed || leftRecords;
-  for (const name of compared && existsSync(skillDir) ? listFiles(skillDir, { dotMarkdown: true }) : []) {
+  for (const name of compared && existsSync(skillDir) ? listFiles(skillDir) : []) {
     if (builtNames.has(name)) continue;
     files.push({ file: name, state: 'extra' });
     const left = options.write ? '. `--write` leaves it there' : '';
     if (runFailed) add(name, 1, `the skill has \`${name}\`, and this run left no record of its \`setup()\` while \`proof.run\` failed: ${SEE_RUN}. Fix the run before you remove the file${left}`);
-    else add(name, 1, `no \`setup()\` declares \`${name}\`: declare it in a test, or remove it from the skill folder${left}`);
+    else add(name, 1, `${undeclared(name)}${left}`);
   }
   files.sort((a, b) => a.file.localeCompare(b.file));
 

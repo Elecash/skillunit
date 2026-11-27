@@ -388,15 +388,20 @@ When: a key or another query parameter goes on every request of a client.
 
 Do: pass it in the `query` of each request, or in the `headers` of the client when the API takes it as a header; never put it at the end of `baseUrl`. A path is joined after the whole of `baseUrl` as text: with `baseUrl: "https://api.example.com/v1?api_key=K"`, `get("/users")` goes to `/v1` with `api_key` set to `K/users`.
 
-Even when: the user asks for the key to be set once, on the client: a client takes `baseUrl`, `headers` and `timeout`, and no `query`.
+Even when: the user asks for the key to be set once, on the client: a client takes `baseUrl`, `headers` and `timeout`, and no `query`, so a parameter the API reads from the query string still goes in the `query` of each request.
 ```
 
 The same question, after `npx skillunit proof --write`:
 
 ```
     no-query-in-base-url  rule
-      test   ✓ src/skill/clients.test.ts:93  key-in-the-query  query 0.78
+      test   ✓ src/skill/clients.test.ts:93  key-in-the-query  query 0.96
 ```
 
-Green at 0.78, clear of the 0.63 that the default threshold and margin put the edge of
-borderline at. The last step, an agent with the changed skill on that task, is outside SkillUnit.
+Green at 0.96 on `typesafe` and 0.89 on `openai`, clear of the 0.63 that the default threshold and
+margin put the edge of borderline at. A first version of the `Even when` stopped after "and no
+`query`". It passed on `typesafe` at 0.78 and failed on `openai` at `none` 0.42, `query` 0.39: it
+gave the reason and not the action, and the list of what a client takes has `headers` in it, so
+the reader, told the user wants the key on the client, did not know what the agent does. An
+`Even when` says that the rule still holds, then why. The last step, an agent with the changed
+skill on that task, is outside SkillUnit.

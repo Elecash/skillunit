@@ -4,6 +4,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { listFiles } from './build/build.js';
 import { readRecords, type Records } from './build/records.js';
 import { COMMON_OPTIONS, EXIT, INIT, OPTIONS } from './commands.js';
 import { CONFIG_FILE, loadConfig, thresholdsProblem, type Config, type ProofConfig, type Thresholds } from './config.js';
@@ -12,7 +13,7 @@ import { Git } from './git.js';
 import { init } from './init.js';
 import { isProviderName, loadModel, ModelError, PROVIDER_NAMES, PROVIDERS, type ProviderName } from './models/index.js';
 import { ConfigError } from './problems.js';
-import { runFailure, runProof, runTests, type ProofResult, type TestRun } from './proof/index.js';
+import { runFailure, runProof, runTests, undeclared, type ProofResult, type TestRun } from './proof/index.js';
 import { buildReport, colorByDefault, render, REPORT_SCHEMA, REPORTERS, type Command, type ReporterName } from './report/index.js';
 import { changedSelection, changedSkillFiles } from './test/changed.js';
 import { collectQuestions, type QuestionProblem } from './test/questions.js';
@@ -205,7 +206,7 @@ async function runCommand(command: Command, args: Args) {
       // `check` ran the tests in its proof, which reports what went wrong with them.
       const own = command === 'test' ? runTests(cfg, args.noRun) : undefined;
       const records = readRecords(cfg.units, cfg.cwd);
-      const problems = own ? recordProblems(cfg, own, records) : [];
+      const problems = own ? recordProblems(cfg, own, records, config.skill) : [];
       const collected = collectQuestions(records.units, records.questions, config.skill, skillUnits);
       testResult = await runAll(config, model, collected, { dryRun: args.dryRun, advisory: args.advisory, problems, leftOut: leftOut(records), ...(own ? { run: own.run } : {}), ...(select ? { select } : {}) });
       if (changed) testResult.changed = { ref: changed.ref, commit: changed.commit };
@@ -230,12 +231,17 @@ async function runCommand(command: Command, args: Args) {
 /**
  * What `test` on its own reports about the tests it ran, which `check` leaves to its proof: a run
  * that did not exit with 0, a record that is not valid, and a test that failed, whose questions
- * were not asked.
+ * were not asked. With no record at all, as after `--no-run` with an empty `proof.units`, no
+ * `setup()` declares any file of the skill folder, and each is an error, as in the proof.
  */
-function recordProblems(cfg: ProofConfig, own: TestRun, records: Records): QuestionProblem[] {
+function recordProblems(cfg: ProofConfig, own: TestRun, records: Records, skill: string): QuestionProblem[] {
   const out: QuestionProblem[] = [];
-  const failure = runFailure(cfg, own, records.units.length + records.questions.length + records.files.length > 0);
+  const leftRecords = records.units.length + records.questions.length + records.files.length > 0;
+  const failure = runFailure(cfg, own, leftRecords);
   if (failure) out.push({ message: failure, run: true });
+  else if (!leftRecords && !records.problems.length) {
+    for (const name of listFiles(skill)) out.push({ declared: { file: join(skill, name), line: 1 }, message: undeclared(name) });
+  }
   for (const p of records.problems) out.push({ ...(p.test?.unit ? { unit: p.test.unit } : {}), declared: p.test ? { file: p.test.file, line: p.test.line } : { file: p.path, line: 1 }, message: p.message });
   for (const r of [...records.units, ...records.questions]) {
     if (r.status !== 'failed') continue;
