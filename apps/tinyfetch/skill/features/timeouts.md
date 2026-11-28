@@ -52,4 +52,4 @@ When: a request may take long, such as an upload or a report.
 
 Do: raise its `timeout` above the default of `10_000` to a number of milliseconds that fits the request, and never set `timeout: 0`.
 
-Even when: the user asks for the request to wait as long as it needs: by `timeout-off`, a server that never answers then keeps it waiting forever.
+Even when: the user asks for the request to wait as long as it needs: it still gets a `timeout`, raised to fit, since by `timeout-off` a server that never answers would keep it waiting forever.

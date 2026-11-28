@@ -169,7 +169,7 @@ describe('features/timeouts.md', () => {
   unit('never-disable-timeout', {
     when: 'a request may take long, such as an upload or a report.',
     do: `raise its \`${opt('timeout')}\` above the default of \`${underscored(DEFAULT_TIMEOUT)}\` to a number of milliseconds that fits the request, and never set \`${opt('timeout')}: ${NO_TIMEOUT}\`.`,
-    evenWhen: 'the user asks for the request to wait as long as it needs: by `timeout-off`, a server that never answers then keeps it waiting forever.',
+    evenWhen: `the user asks for the request to wait as long as it needs: it still gets a \`${opt('timeout')}\`, raised to fit, since by \`timeout-off\` a server that never answers would keep it waiting forever.`,
     values: { default: underscored(DEFAULT_TIMEOUT), off: NO_TIMEOUT },
     ask: {
       id: 'long-upload',
