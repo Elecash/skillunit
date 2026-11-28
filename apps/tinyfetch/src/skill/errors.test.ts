@@ -86,10 +86,9 @@ describe('features/errors.md', () => {
       expect(await outcome()).toBe(down);
       // An `ok` response that says it is JSON and does not parse.
       again({ raw: '{"id": 1' });
-      const parse = await outcome();
-      expect(parse).toBeInstanceOf(SyntaxError);
+      expect(await outcome()).toBeInstanceOf(SyntaxError);
       u.value(
-        `a response with a status from ${lowest} to ${highest} resolves; any other status rejects with an \`${HttpError.name}\` whose \`${field('status')}\` is the status and whose \`${field('body')}\` is the body parsed as JSON when it says it is JSON and parses, and its text when it does not; a request that gets no response rejects with the error \`fetch\` threw, such as a \`TypeError\`; an \`ok\` response that says it is JSON and does not parse rejects with the \`${(parse as Error).name}\` of the parse.`,
+        `a response with a status from ${lowest} to ${highest} resolves; any other status rejects with an \`${HttpError.name}\` whose \`${field('status')}\` is the status and whose \`${field('body')}\` is the body parsed as JSON when it says it is JSON and parses, and its text when it does not; a request that gets no response rejects with the error \`fetch\` threw, such as a \`TypeError\`; an \`ok\` response that says it is JSON and does not parse rejects with the \`${SyntaxError.name}\` of the parse.`,
       );
     },
   );

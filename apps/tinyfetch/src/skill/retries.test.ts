@@ -81,8 +81,8 @@ describe('features/retries.md', () => {
     },
   );
 
-  // The sentence is what the body observes, case by case: each case is tried more than once, and
-  // its tries must agree.
+  // A list of behaviour: the body writes once what it expects of each case, from the code where
+  // the code has it, asserts what it sees against it, and builds the sentence from what it expects.
   unit(
     'what-is-retried',
     {
@@ -104,34 +104,44 @@ describe('features/retries.md', () => {
     async (u) => {
       const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
       const answer = (reply: Reply) => () => retried(reply);
-      const cases: [string, (() => Promise<boolean>)[]][] = [
-        ['a network error', [answer(new TypeError('fetch failed')), answer(new TypeError('socket hang up'))]],
-        [`a status of ${RETRIED_STATUS} or above with any body`, [...range(RETRIED_STATUS, 599).map((status) => answer({ status })), answer({ status: 503, raw: '{' })]],
-        [`a status under ${RETRIED_STATUS}`, range(300, RETRIED_STATUS - 1).map((status) => answer({ status }))],
-        ['a timeout', [answer({ delay: 50 }), answer({ delay: 80 })]],
-        ['an abort', [() => retried({ delay: 50 }, new Error('the user left')), () => retried({ delay: 50 }, undefined)]],
-        ['an `ok` response that says it is JSON and does not parse', [answer({ raw: '{' }), answer({ raw: 'not json' })]],
+      // Each case: its words in the sentence, whether tinyfetch retries it, and its tries. The code
+      // retries a network error and a status of `RETRIED_STATUS` or above, and nothing else.
+      const cases: { name: string; retried: boolean; tries: (() => Promise<boolean>)[] }[] = [
+        { name: 'a network error', retried: true, tries: [answer(new TypeError('fetch failed')), answer(new TypeError('socket hang up'))] },
+        { name: `a status of ${RETRIED_STATUS} or above with any body`, retried: true, tries: [...range(RETRIED_STATUS, 599).map((status) => answer({ status })), answer({ status: 503, raw: '{' })] },
+        { name: `a status under ${RETRIED_STATUS}`, retried: false, tries: range(300, RETRIED_STATUS - 1).map((status) => answer({ status })) },
+        { name: 'a timeout', retried: false, tries: [answer({ delay: 50 }), answer({ delay: 80 })] },
+        { name: 'an abort', retried: false, tries: [() => retried({ delay: 50 }, new Error('the user left')), () => retried({ delay: 50 }, undefined)] },
+        { name: 'an `ok` response that says it is JSON and does not parse', retried: false, tries: [answer({ raw: '{' }), answer({ raw: 'not json' })] },
       ];
-      const yes: string[] = [];
-      const no: string[] = [];
-      for (const [name, tries] of cases) {
-        const seen = new Set<boolean>();
-        for (const attempt of tries) seen.add(await attempt());
-        expect([...seen], `the tries of ${name} agree`).toHaveLength(1);
-        (seen.has(true) ? yes : no).push(name);
+      const expected = Object.fromEntries(cases.map((c) => [c.name, c.retried]));
+      // What each case did: one outcome when its tries agree, all of them when they do not.
+      const seen: Record<string, boolean | boolean[]> = {};
+      for (const c of cases) {
+        const outcomes = new Set<boolean>();
+        for (const attempt of c.tries) outcomes.add(await attempt());
+        seen[c.name] = outcomes.size === 1 ? [...outcomes][0]! : [...outcomes];
+        expect(seen[c.name], `whether ${c.name} is retried`).toEqual(c.retried);
       }
-      u.value(`${yes.length ? `${and(yes)} ${yes.length > 1 ? 'are' : 'is'} retried` : 'nothing is retried'}${no.length ? `; ${and(no)} never ${no.length > 1 ? 'are' : 'is'}` : ''}.`);
+      expect(seen).toEqual(expected);
+      const named = (retried: boolean) => cases.filter((c) => c.retried === retried).map((c) => c.name);
+      const are = (names: string[]) => (names.length > 1 ? 'are' : 'is');
+      u.value(`${and(named(true))} ${are(named(true))} retried; ${and(named(false))} never ${are(named(false))}.`);
     },
   );
 
   unit('retry-any-method', { when: `the code passes \`${opt('retry')}\` to a request.` }, async (u) => {
-    const all = methods(API);
-    for (const name of Object.keys(all)) {
-      serve({ status: 503 }, { body: {} });
+    // What the body expects: every method of a client, from the code, is sent again.
+    const expected = Object.fromEntries(Object.keys(methods(API)).map((name) => [name, true]));
+    const seen: Record<string, boolean> = {};
+    for (const name of Object.keys(expected)) {
+      serve({ status: RETRIED_STATUS }, { body: {} });
       await retryCall(name);
-      expect(calls, name).toHaveLength(2);
+      seen[name] = calls.length > 1;
+      expect(seen[name], `whether ${name} is sent again`).toBe(expected[name]);
     }
-    u.value(`\`${opt('retry')}\` sends a request again whatever its method, ${and(code(Object.keys(all)))} alike: tinyfetch does not check whether a method is safe to repeat.`);
+    expect(seen).toEqual(expected);
+    u.value(`\`${opt('retry')}\` sends a request again whatever its method, ${and(code(Object.keys(expected).filter((name) => expected[name])))} alike: tinyfetch does not check whether a method is safe to repeat.`);
   });
 
   // A gap: whether the server can take a request twice is not in tinyfetch; `retry-any-method`

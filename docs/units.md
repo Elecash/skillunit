@@ -47,7 +47,7 @@ const users = tf.get("https://api.example.com/users", {
 ```
 ````
 
-- `value` is the sentence, and the body asserts what it says: a change to the waits turns this test red. A body that goes through a list of cases sets the sentence instead, with `u.value(text)`: tinyfetch's `what-is-retried` tries each kind of failure and writes which ones were sent again.
+- `value` is the sentence, and the body asserts what it says: a change to the waits turns this test red. A body that goes through a list of cases sets the sentence instead, with `u.value(text)`: tinyfetch's `what-is-retried` writes whether it expects each kind of failure to be sent again, asserts what each one did against that, and builds the sentence from what it expects.
 - `values` names each number the sentence states. A number that is not there fails the test; see [No value typed twice](proof.md#no-value-typed-twice).
 - `unknown` says, in so many words, what is not there: an option the library does not have, a case the fact does not cover. It becomes the `Unknown` label.
 - The example is the region of the body, and goes under the value.

@@ -121,9 +121,10 @@ each is declared once across the tests.
 
 The body gets a context, and the runner's own context after it:
 
-- `u.value(text)` sets the `Value` of a fact from what the body found going through a list of
-  cases, such as which failures are retried. Any other fact has its sentence in `value`, and its
-  body asserts what the sentence says;
+- `u.value(text)` sets the `Value` of a fact whose body goes through a list of cases, such as
+  which failures are retried. The body writes what it expects of each case, asserts what it sees
+  against that, and builds the sentence from what it expects. Any other fact has its sentence in
+  `value`, and its body asserts what the sentence says;
 - `u.example(lang, text)` adds a block the body produced: a command, a config, an output.
 
 `and()`, `or()` and `code()`, from `skillunit/vitest` and `skillunit/unit` next to `key`, list
@@ -135,14 +136,18 @@ code.
 import { and, unit } from 'skillunit/vitest';
 
 unit('what-is-retried', { when: 'a request with `retry` fails.', values: { 'retried-status': RETRIED_STATUS } }, async (u) => {
-  const retried: string[] = [];
-  const never: string[] = [];
+  // What the body expects of each case, written once: the code retries these two and no other.
+  const expected = { 'a network error': true, [`a status of ${RETRIED_STATUS} or above`]: true, 'a timeout': false };
+  const seen: Record<string, boolean> = {};
   for (const [name, reply] of cases) {
     serve(reply, { body: 'ok' });
     await tf.get('http://x/a', { retry: 1, retryDelay: 1, timeout: 10 }).catch(() => undefined);
-    (calls.length > 1 ? retried : never).push(name);
+    seen[name] = calls.length > 1;
+    expect(seen[name], `whether ${name} is retried`).toBe(expected[name]);
   }
-  u.value(`${and(retried)} are retried; ${and(never)} never are.`);
+  expect(seen).toEqual(expected);
+  const named = (retried: boolean) => Object.keys(expected).filter((name) => expected[name] === retried);
+  u.value(`${and(named(true))} are retried; ${and(named(false))} never are.`);
 });
 ```
 
@@ -668,6 +673,11 @@ the record, not when pytest runs the test.
   assertion edited to match a change, with the sentence above it left as it was, leaves a false
   sentence, and nothing reports it. When a test goes red, fix the code; when the change is meant,
   change the sentence and the body together.
-- A body that goes through a list of cases and writes which did what, as `what-is-retried` above
-  does, passes whatever each case does: a change shows only in the built line. Keep that form for
-  a list, and assert everything else.
+- A body that goes through a list of cases and writes into its sentence only what it saw passes
+  whatever each case does: a regression shows only as a changed line, and `--write` writes it into
+  the skill. So a body that goes through cases writes once what it expects of each one, from the
+  code where the code has it, asserts what it sees against that, and builds the sentence from what
+  it expects, as `what-is-retried` does. A case that changes turns the test red, and the message
+  names it; a change that is meant changes what the body expects, and the sentence with it. A list
+  of the code, such as the exports or the keys of a type, is built from the code as a constant is,
+  and needs no list of its own.

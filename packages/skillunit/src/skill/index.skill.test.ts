@@ -83,18 +83,17 @@ describe('SKILL.md', () => {
     expect(Object.keys(does).sort()).toEqual([INIT, ...Object.keys(OPTIONS)].sort());
     const empty = scratch('init');
     await cli(empty, [INIT, 'skill']);
-    if (!existsSync(join(empty, CONFIG_FILE))) does.init = `does not write \`${CONFIG_FILE}\``;
+    expect(existsSync(join(empty, CONFIG_FILE)), `${INIT} writes ${CONFIG_FILE}`).toBe(true);
+    // What the sentence says each command runs, and what each one's report shows it ran.
+    const expected: Record<Exclude<Command, typeof INIT>, string[]> = { proof: ['proof'], test: ['test'], check: ['proof', 'test'] };
     const p = await built();
     const layers = async (...args: string[]) => {
       const ran = report(await cli(p.root, [...args, '--json']));
-      return [ran.proof && 'proof', ran.test && 'test'].filter(Boolean).join();
+      return (['proof', 'test'] as const).filter((layer) => ran[layer]);
     };
-    // What each command ran, from its report: a command that runs both layers runs proof, then test.
-    const only: Record<string, string> = { proof: 'runs only the proof', test: 'asks only the questions', 'proof,test': `runs \`${command('proof')}\`, then \`${command('test')}\``, '': 'runs neither layer' };
-    const [ofProof, ofTest, ofCheck] = [await layers(command('proof')), await layers(command('test'), '--dry-run'), await layers(command('check'), '--dry-run')];
-    expect(ofProof, 'proof runs the proof').toContain('proof');
-    if (ofTest !== 'test') does.test = only[ofTest]!;
-    if (ofCheck !== 'proof,test') does.check = only[ofCheck]!;
+    const seen = { proof: await layers(command('proof')), test: await layers(command('test'), '--dry-run'), check: await layers(command('check'), '--dry-run') };
+    for (const [name, ran] of Object.entries(expected)) expect(seen[name as keyof typeof seen], `what ${name} runs`).toEqual(ran);
+    expect(seen).toEqual(expected);
     u.value(Object.entries(does).map(([name, what]) => `\`${BIN} ${name}\` ${what}.`).join(' '));
   });
 });

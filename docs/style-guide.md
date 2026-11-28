@@ -118,12 +118,28 @@ together, then run `skillunit proof --write`. Never edit the assertion alone to 
 sentence above it stays, and the skill is then false with every check green. The tests are what
 SkillUnit builds the skill from, so they have to be right.
 
-**`u.value()` is for a sentence that lists what a body found by going through cases.** Which
-failures are retried, which methods a client has: the body tries each case and writes which did
-what. Its words come from the list it went through or from a constant, never from an outcome the
-code does not have. A body that writes prose for an outcome it only imagines stops going red when
-the behaviour changes, and `--write` then writes the new behaviour into the skill as if it were
-meant.
+**`u.value()` is for a sentence that lists cases, and the body asserts what it expects of each.**
+Two lists look alike and are not. A list of the code, such as the exports, the methods of a
+client or the keys of a type, comes from `Object.keys`, `exportNames()` or a constant, and is the
+code as a constant is. A list of behaviour, such as which failures are retried, is what the code
+does in each of several cases, found by running them. Built from what the body saw, it passes
+whatever each case does: with timeouts made retryable by mistake, every test of tinyfetch passed,
+and the proof showed only a changed line and "Run `skillunit proof --write`", which writes the bug
+into the skill. So the body writes once what it expects of each case, from the code where the
+code has it, asserts the cases against it, and builds the sentence from what it expects:
+
+```ts
+const expected = { 'a network error': true, [`a status of ${RETRIED_STATUS} or above`]: true, 'a timeout': false };
+for (const [name, retried] of Object.entries(expected)) expect(seen[name], `whether ${name} is retried`).toBe(retried);
+expect(seen).toEqual(expected);
+const named = (retried: boolean) => Object.keys(expected).filter((name) => expected[name] === retried);
+u.value(`${and(named(true))} are retried; ${and(named(false))} never are.`);
+```
+
+With the mistake, the test goes red and its message names the case that changed: "whether a
+timeout is retried: expected true to be false". The record of a failed test keeps only the
+assertion's message, where an object is cut short, so assert each case with its name before the
+whole object. A change that is meant changes `expected`, and the sentence with it.
 
 **An example is a region with code of the library only.** The lines between `#region
 skill:<id>` and `#endregion` are copied into the skill as they are. Set up the fake server

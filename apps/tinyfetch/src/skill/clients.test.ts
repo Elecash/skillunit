@@ -97,9 +97,11 @@ describe('features/clients.md', () => {
         await api.get(whole);
         expect(calls[0]!.url, whole).toBe(new URL(whole).href);
       }
+      // A client with no `baseUrl` sends a path to `DEFAULT_BASE`.
+      const fallback = `${DEFAULT_BASE}/users`;
       serve({ body: [] });
       await tf.get('/users');
-      const fallback = calls[0]!.url;
+      expect(calls[0]!.url).toBe(fallback);
       u.value(
         `a path that is not a whole URL goes after \`${clientOpt('baseUrl')}\`, with one \`/\` between them, whether or not \`${clientOpt('baseUrl')}\` ends with \`/\` and whether or not the path starts with one; a whole URL, one that starts with \`http:\` or \`https:\` in any case, such as \`https://other.example.com/x\`, goes to that URL, and \`${clientOpt('baseUrl')}\` is not used; a client with no \`${clientOpt('baseUrl')}\`, \`${exported('tf')}\` among them, sends \`/users\` to \`${fallback}\`.`,
       );

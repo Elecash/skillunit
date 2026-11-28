@@ -36,6 +36,9 @@ export interface RenderProblem {
 }
 
 /** Fence languages by the extension of a test file, where the two differ. */
+/** The line above the examples of a rule. */
+export const RULE_EXAMPLES = 'Right:';
+
 const LANG_OF: Record<string, string> = { mjs: 'js', cjs: 'js', mts: 'ts', cts: 'ts', py: 'python', rb: 'ruby', rs: 'rust', kt: 'kotlin', sh: 'sh' };
 
 export function fenceLang(file: string): string {
@@ -87,7 +90,7 @@ export function renderUnit(record: PassedUnit & { abs: string }, regions: Region
     const blocks = [...own.map(fromRegion), ...examples];
     if (blocks.length) {
       blank();
-      at('Right:');
+      at(RULE_EXAMPLES);
       for (const b of blocks) fence(b);
     }
   } else if (record.kind === 'fact') {

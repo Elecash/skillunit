@@ -99,13 +99,13 @@ Value: `unit(id, spec)` with no body declares a unit no test proves. The build w
 
 When: the body of a fact goes through a list of cases and says which did what.
 
-Value: `u.value(text)` in a body sets the value of a fact from what the body found, in place of `value` in the spec. A rule or a decision refuses it.
+Value: `u.value(text)` in a body sets the value of a fact, in place of `value` in the spec. A rule or a decision refuses it.
 
 ### rule: sentence-and-assertion
 
 When: a test writes the sentence of a fact about what the code does.
 
-Do: put the sentence in `value`, its numbers from constants and its names from the types, and assert in the body what it says. Build it with `u.value()` only when the body goes through a list of cases and the sentence says which did what; its words then come from that list or from a constant, never from an outcome the code does not have.
+Do: put the sentence in `value`, its numbers from constants and its names from the types, and assert in the body what it says. Build it with `u.value()` only when the body goes through a list of cases: the body writes once what it expects of each case, from the code where the code has it, asserts what it sees against that, and builds the sentence from what it expects. A list of the code, such as its exports or the keys of a type, is built from the code, as a constant is.
 
 Even when: a sentence built from the outcome would be shorter to write: a test that goes red when the behaviour changes is what tells a regression from a change that is meant.
 

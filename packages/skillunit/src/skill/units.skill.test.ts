@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { and, ask, code, key, or, setup, type SetupSpec, type UnitContext, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
-import { fenceLang } from '../build/render.js';
+import { fenceLang, RULE_EXAMPLES } from '../build/render.js';
 import { exportNames, loadTypeScript, type ExportNames } from '../typescript.js';
 import { checkNumbers, checkQuestions, checkSpec, numbersIn, SETUP_KEYS, SKILL_INDEX, SPEC_KEYS, UNIT_CONTRACT, type UnitKind, type UnitRecord, type UnitSpec } from '../unit/contract.js';
 import { createUnit } from '../unit/create.js';
@@ -264,8 +264,8 @@ describe('units.md', () => {
       [`\`${spec('value')}\``, { when: 'x.', value: 'y.' }, 'fact'],
       [`\`${spec('decide')}\` with \`${spec('paths')}\``, { when: 'x.', decide: 'y.', paths: [{ path: 'a', when: 'z.' }] }, 'decision'],
     ];
-    const made = kinds.map(([keys, s]) => `${keys} a ${checkSpec('a', s)}`);
-    expect(made).toHaveLength(kinds.length);
+    for (const [keys, s, kind] of kinds) expect(checkSpec('a', s), keys).toBe(kind);
+    const made = kinds.map(([keys, , kind]) => `${keys} a ${kind}`);
     expect(() => checkSpec('a', { when: 'x.', do: 'y.', value: 'z.' })).toThrow('are two kinds');
     u.value(`the keys of its spec make the kind of a unit: ${and(made)}. A spec with two of them is refused.`);
   });
@@ -287,20 +287,29 @@ describe('units.md', () => {
       ['fact', { when: sample.when, value: sample.value }],
       ['decision', { when: sample.when, decide: sample.decide, paths: sample.paths }],
     ];
-    const defining = new Set(['when', 'do', 'value', 'decide', 'paths']);
-    const only: string[] = [];
-    for (const k of SPEC_KEYS.filter((k) => !defining.has(k))) {
-      const takes = bases.filter(([, base]) => {
-        try {
-          checkSpec('a', { ...base, [k]: sample[k] });
-          return true;
-        } catch {
-          return false;
-        }
-      });
-      if (takes.length < bases.length) only.push(`\`${k}\` goes only with ${or(takes.map(([kind]) => `a ${kind}`))}`);
-    }
-    expect(only.length).toBeGreaterThan(0);
+    // The kinds that take each key that does not make the kind: what the sentence says, and what
+    // `checkSpec` accepts.
+    const all: UnitKind[] = ['rule', 'fact', 'decision'];
+    const expected: Record<'unknown' | 'evenWhen' | 'values' | 'ask', UnitKind[]> = { unknown: ['fact'], evenWhen: ['rule', 'decision'], values: all, ask: all };
+    const seen = Object.fromEntries(
+      Object.keys(expected).map((k) => [
+        k,
+        bases
+          .filter(([, base]) => {
+            try {
+              checkSpec('a', { ...base, [k]: sample[k as keyof typeof expected] });
+              return true;
+            } catch {
+              return false;
+            }
+          })
+          .map(([kind]) => kind),
+      ]),
+    );
+    for (const [k, kinds] of Object.entries(expected)) expect(seen[k], k).toEqual(kinds);
+    expect(seen).toEqual(expected);
+    expect(Object.keys(expected).sort()).toEqual(SPEC_KEYS.filter((k) => !['when', 'do', 'value', 'decide', 'paths'].includes(k)).sort());
+    const only = (Object.entries(expected) as [string, UnitKind[]][]).filter(([, kinds]) => kinds.length < all.length).map(([k, kinds]) => `\`${k}\` goes only with ${or(kinds.map((kind) => `a ${kind}`))}`);
     expect(() => checkSpec('a', { do: 'y.' })).toThrow('`when` is missing');
     expect(() => checkSpec('a', { when: 'x.', do: 'y.', note: 'z' })).toThrow('unknown key `note`');
     u.value(`a spec takes ${and(code(SPEC_KEYS))}, and no other key; every unit has \`${spec('when')}\`. ${and(only)}.`);
@@ -383,7 +392,7 @@ describe('units.md', () => {
     'u-value',
     {
       when: 'the body of a fact goes through a list of cases and says which did what.',
-      value: `\`u.${ctx('value')}(text)\` in a body sets the value of a fact from what the body found, in place of \`${spec('value')}\` in the spec. A rule or a decision refuses it.`,
+      value: `\`u.${ctx('value')}(text)\` in a body sets the value of a fact, in place of \`${spec('value')}\` in the spec. A rule or a decision refuses it.`,
     },
     async () => {
       const r = runner();
@@ -401,7 +410,7 @@ describe('units.md', () => {
     'sentence-and-assertion',
     {
       when: 'a test writes the sentence of a fact about what the code does.',
-      do: `put the sentence in \`${spec('value')}\`, its numbers from constants and its names from the types, and assert in the body what it says. Build it with \`u.${ctx('value')}()\` only when the body goes through a list of cases and the sentence says which did what; its words then come from that list or from a constant, never from an outcome the code does not have.`,
+      do: `put the sentence in \`${spec('value')}\`, its numbers from constants and its names from the types, and assert in the body what it says. Build it with \`u.${ctx('value')}()\` only when the body goes through a list of cases: the body writes once what it expects of each case, from the code where the code has it, asserts what it sees against that, and builds the sentence from what it expects. A list of the code, such as its exports or the keys of a type, is built from the code, as a constant is.`,
       evenWhen: 'a sentence built from the outcome would be shorter to write: a test that goes red when the behaviour changes is what tells a regression from a change that is meant.',
     },
     async () => {
@@ -420,6 +429,26 @@ describe('units.md', () => {
       const result = p.proof({ write: true });
       expect(result.units[0]).toMatchObject({ id: 'timeout-precedence', state: 'failed' });
       expect(p.read('skill/SKILL.md')).toBe(before);
+      // A list of cases: what the body expects of each, asserted, and the sentence built from it.
+      // The code is `seen`; a change to it makes timeouts retried.
+      const listed = (seen: Record<string, boolean>) => (r: ReturnType<typeof runner>) => {
+        r.setup('demo', INDEX);
+        r.unit('what-is-retried', { when: 'a request fails.' }, (u) => {
+          const expected = { 'a network error': true, 'a timeout': false };
+          for (const [name, retried] of Object.entries(expected)) expect(seen[name], name).toBe(retried);
+          expect(seen).toEqual(expected);
+          const named = (retried: boolean) => Object.keys(expected).filter((name) => expected[name as keyof typeof expected] === retried);
+          u.value(`${and(named(true))} is retried; ${and(named(false))} never is.`);
+        });
+      };
+      const cases = await project(listed({ 'a network error': true, 'a timeout': false }));
+      cases.proof({ write: true });
+      const listedBefore = cases.read('skill/SKILL.md');
+      const regressed = await project(listed({ 'a network error': true, 'a timeout': true }));
+      rmSync(join(cases.root, 'tmp/skill-units'), { recursive: true, force: true });
+      cpSync(join(regressed.root, 'tmp/skill-units'), join(cases.root, 'tmp/skill-units'), { recursive: true });
+      expect(cases.proof({ write: true }).units[0]).toMatchObject({ id: 'what-is-retried', state: 'failed', error: expect.stringContaining('a timeout') });
+      expect(cases.read('skill/SKILL.md')).toBe(listedBefore);
     },
   );
 
@@ -474,12 +503,13 @@ describe('units.md', () => {
     };
     const rule = section('### rule: a-rule');
     const label = rule.split('\n').find((l) => l.endsWith(':') && !l.startsWith('#'))!;
+    expect(label).toBe(RULE_EXAMPLES);
     expect(rule.indexOf(label), 'the blocks are under the label').toBeLessThan(Math.min(rule.indexOf('region();'), rule.indexOf('from the body')));
     expect(rule.indexOf('region();'), 'the regions come first').toBeLessThan(rule.indexOf('from the body'));
     const fact = section('### fact: a-fact');
     expect(fact).toMatch(/Value: v\.\n\n```text\nfrom the body\n```/);
     u.value(
-      `\`u.${ctx('example')}(lang, text)\` adds a fenced block the body produced, after the unit's regions: under \`${label}\` in a rule, and under the value of a fact. A decision refuses it. \`u.${ctx('example')}\` is no assertion, as \`body-asserts\` says: the example above asserts too, so its unit is proved, and the proof's summary and every report count a unit whose body only shows blocks as declared.`,
+      `\`u.${ctx('example')}(lang, text)\` adds a fenced block the body produced, after the unit's regions: under \`${RULE_EXAMPLES}\` in a rule, and under the value of a fact. A decision refuses it. \`u.${ctx('example')}\` is no assertion, as \`body-asserts\` says: the example above asserts too, so its unit is proved, and the proof's summary and every report count a unit whose body only shows blocks as declared.`,
     );
   });
 
@@ -617,16 +647,18 @@ describe('units.md', () => {
   });
 
   unit('text-helpers', { when: 'a sentence lists names or values the body read.' }, (u) => {
-    expect(and(['a', 'b', 'c'])).toBe('a, b and c');
+    const [joined, coded] = ['a, b and c', '`retry` and `timeout`'];
+    expect(and(['a', 'b', 'c'])).toBe(joined);
     expect(or(['a', 'b'])).toBe('a or b');
     expect([and(['a']), and([])]).toEqual(['a', '']);
     expect(code(['retry', 'timeout'])).toEqual(['`retry`', '`timeout`']);
+    expect(and(code(['retry', 'timeout']))).toBe(coded);
     for (const name of [and.name, or.name, code.name]) {
       expect(vitestNames).toContain(name);
       expect(unitNames).toContain(name);
     }
     u.value(
-      `\`${and.name}(items)\` and \`${or.name}(items)\`, from \`${VITEST}\` or \`${UNIT}\` next to \`${key.name}\`, join a list as a sentence does: \`${and.name}(['a', 'b', 'c'])\` is "${and(['a', 'b', 'c'])}", and \`${or.name}\` joins the last two with "or". \`${code.name}(items)\` puts each item in backticks, so \`${and.name}(${code.name}(['retry', 'timeout']))\` is ${and(code(['retry', 'timeout']))}.`,
+      `\`${and.name}(items)\` and \`${or.name}(items)\`, from \`${VITEST}\` or \`${UNIT}\` next to \`${key.name}\`, join a list as a sentence does: \`${and.name}(['a', 'b', 'c'])\` is "${joined}", and \`${or.name}\` joins the last two with "or". \`${code.name}(items)\` puts each item in backticks, so \`${and.name}(${code.name}(['retry', 'timeout']))\` is ${coded}.`,
     );
   });
 
