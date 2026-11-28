@@ -1,6 +1,6 @@
 ---
 name: tinyfetch
-description: Make HTTP requests to JSON APIs with tinyfetch. Use when code calls an HTTP API through tinyfetch, or when the user asks for retries, timeouts or error handling on such calls.
+description: Make HTTP requests to JSON APIs with tinyfetch. Use when code calls an HTTP API through tinyfetch, or when the user asks for retries with `retry`, timeouts with `timeout` or error handling on such calls.
 ---
 
 # tinyfetch
@@ -13,13 +13,13 @@ import { tf } from "tinyfetch";
 
 ## Where to look
 
-| Task                                                      | File                                         |
-| --------------------------------------------------------- | -------------------------------------------- |
-| Make many requests to one API with a client               | [features/clients.md](features/clients.md)   |
-| Handle a request that failed                              | [features/errors.md](features/errors.md)     |
-| Send a request: its method, path, body, headers and query | [features/requests.md](features/requests.md) |
-| Retry a request that failed                               | [features/retries.md](features/retries.md)   |
-| Time out or cancel a request                              | [features/timeouts.md](features/timeouts.md) |
+| Task                                                          | File                                         |
+| ------------------------------------------------------------- | -------------------------------------------- |
+| Make many requests to one API with a client from `create`     | [features/clients.md](features/clients.md)   |
+| Handle a request that failed                                  | [features/errors.md](features/errors.md)     |
+| Send a request: its method, path, body, headers and query     | [features/requests.md](features/requests.md) |
+| Send a request that failed again, with `retry`                | [features/retries.md](features/retries.md)   |
+| Time out a request with `timeout`, or cancel it with `signal` | [features/timeouts.md](features/timeouts.md) |
 
 ## Rules
 

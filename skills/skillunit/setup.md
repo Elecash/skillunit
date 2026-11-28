@@ -1,6 +1,6 @@
 # SkillUnit — setting up a project
 
-The settings file, the decision model, and its key.
+`skillunit.yaml`, the decision model of its `model`, and the key of that model.
 
 ## Rules
 
@@ -63,6 +63,6 @@ Value: the thresholds a verdict is judged with default to `choice` 0.5, `yes` 0.
 
 When: a key of a decision model has to reach a command, on a machine or in CI.
 
-Do: keep it in the environment, or in a `.env` file that git ignores; in CI, give it as a secret. Never write it into `skillunit.yaml` or a file git tracks.
+Do: keep it in the environment, or in a `.env` file that git ignores, where `api-keys` says it is read; in CI, give it as a secret. Never write it into `skillunit.yaml` or a file git tracks.
 
 Even when: the user asks for the key to work for the whole team: each person sets their own, and CI reads the secret.

@@ -194,7 +194,11 @@ sentence, `and()`, `or()` and `code()` from `skillunit/vitest` join them as a se
 `and(code(['retry', 'timeout']))` gives `` `retry` and `timeout` ``.
 
 **The text of a `setup()`** follows the same rule: the description of a file, the `when` of its row
-in the index, and the description of the frontmatter. The build compares them with nothing but
+in the index, and the description of the frontmatter. It is text that no test builds, so a word
+that names a feature of the code goes next to the name of that feature, built from the code:
+"Time out a request, or cancel it with `${opt('signal')}`", not "Time out or cancel a request".
+With the option `signal` removed, the type-check fails on that row, and whoever fixes it reads
+the word next to it; on its own, the word stayed, and every check passed. The build compares them with nothing but
 the number rule. With `query` removed from tinyfetch's code and from the unit that stated it, the
 row of the index still said "…headers and query", and everything passed. The row is now built
 from the type:
@@ -225,21 +229,37 @@ position, so renaming a parameter changes nothing an agent writes.
 
 ## A unit with no body: a gap and its reason
 
+A skill of an API is code written in prose, and it is tested as code. Every claim in it comes
+from a test that checks it, or from a value or a name of the code. Text that no test builds, a
+unit with no body and the text of a `setup()`, carries from the code the value or the name it
+depends on, so that a change in the code changes its line and the proof stops there for someone
+to read it again. And a claim is written once: another unit names it, or builds its words from
+the same value of the code.
+
 A unit with no body is something an agent needs and no test of this code can state: what a server
 does with a repeated request, how long an upload may take, which of two designs to choose. Say
 why in a comment above it. Where part of it can be tested, that part is a unit with a body, and
-the advice stands on it:
+the advice names it, and the value it stands on:
 
 ```ts
 // A gap: whether the server can take a request twice is not in tinyfetch; `retry-any-method`
 // is the part a test states, and this advice stands on it.
 unit('retry-idempotent-only', {
   when: `the code adds \`${opt('retry')}\` to a request.`,
-  do: 'pass `retry` only to GET, HEAD, PUT and DELETE; leave it off POST and PATCH.',
-  evenWhen: 'the network drops now and then; tinyfetch sends a POST again like any other request.',
+  do: `pass \`${opt('retry')}\` only to GET, HEAD, PUT and DELETE; leave it off POST and PATCH. A request that leaves it off has \`${opt('retry')}: ${DEFAULT_RETRY}\`, its default.`,
+  evenWhen: `the network drops now and then: by \`retry-any-method\`, only the code keeps a POST from being sent twice.`,
+  values: { retry: DEFAULT_RETRY },
   ask: { /* … */ },
 });
 ```
+
+The advice is right because `retry` is `0` by default. Without the default in its line, a change
+of `DEFAULT_RETRY` to `1` rebuilt `retry-count` and left this rule as it was, while every POST
+was now sent again, and its question still passed at 1.00. With the default in the line, the
+proof stops at it. Its `Even when` once said "tinyfetch sends a POST again like any other
+request", which is what `retry-any-method` states; with tinyfetch made to stop retrying POST,
+the fact was rebuilt and the copy stayed. It names the fact now. The question of a unit with no
+body is the only check of what is left.
 
 A gap is for what cannot be tested, not for what is slow to test. A body that needs a fake
 server the project does not have yet is a body to write.

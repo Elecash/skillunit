@@ -14,7 +14,7 @@ afterEach(reset);
 setup('clients', {
   file: 'features/clients.md',
   title: 'tinyfetch — clients',
-  when: 'Make many requests to one API with a client',
+  when: `Make many requests to one API with a client from \`${exported('create')}\``,
   description: `What a client made with \`${exported('create')}\` shares between its requests.`,
 });
 

@@ -15,9 +15,9 @@ afterEach(reset);
 
 setup('retries', {
   file: 'features/retries.md',
-  title: 'tinyfetch — retries',
-  when: 'Retry a request that failed',
-  description: 'Which failed requests tinyfetch sends again, how often, and how long it waits in between.',
+  title: `tinyfetch — ${opt('retry')}`,
+  when: `Send a request that failed again, with \`${opt('retry')}\``,
+  description: `Which failed requests \`${opt('retry')}\` sends again, how often, and how long \`${opt('retryDelay')}\` waits in between.`,
 });
 
 const API = 'https://api.example.com/users';
@@ -76,6 +76,7 @@ describe('features/retries.md', () => {
       // #region skill:retry-delay
       const users = tf.get('https://api.example.com/users', { retry: 3, retryDelay: 1_000 });
       // #endregion
+      expect(1_000, 'the example sets a `retryDelay` of its own').not.toBe(DEFAULT_RETRY_DELAY);
       await waits(users, 1_000);
     },
   );
@@ -137,8 +138,9 @@ describe('features/retries.md', () => {
   // is the part a test states, and this advice stands on it.
   unit('retry-idempotent-only', {
     when: `the code adds \`${opt('retry')}\` to a request.`,
-    do: `pass \`${opt('retry')}\` only to ${and([verb('GET'), verb('HEAD'), verb('PUT'), verb('DELETE')])}, which a server can receive twice with the same result; leave it off ${and([verb('POST'), verb('PATCH')])}, where a repeated request can create or change something twice.`,
-    evenWhen: `the network drops now and then, or the API answers 503 now and then; tinyfetch sends a ${verb('POST')} again like any other request, so only the code keeps it from being sent twice.`,
+    do: `pass \`${opt('retry')}\` only to ${and([verb('GET'), verb('HEAD'), verb('PUT'), verb('DELETE')])}, which a server can receive twice with the same result; leave it off ${and([verb('POST'), verb('PATCH')])}, where a repeated request can create or change something twice. A request that leaves it off has \`${opt('retry')}: ${DEFAULT_RETRY}\`, its default.`,
+    evenWhen: `the network drops now and then, or the API answers with a status of ${RETRIED_STATUS} or above now and then: by \`retry-any-method\`, only the code keeps a ${verb('POST')} from being sent twice.`,
+    values: { retry: DEFAULT_RETRY, 'retried-status': RETRIED_STATUS },
     ask: [
       {
         id: 'post-no-retry',

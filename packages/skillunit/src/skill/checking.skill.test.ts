@@ -20,7 +20,7 @@ afterEach(cleanUp);
 setup('checking', {
   file: 'checking.md',
   title: 'SkillUnit — building and checking',
-  when: 'Build the skill, check it, or read what a check reports',
+  when: `Build the skill with \`${command('proof')}\`, check it with \`${command('check')}\`, or read what a check reports`,
   description: 'What each command checks, the options it takes, and what it reports.',
 });
 

@@ -7,7 +7,7 @@ import { and, code, key, or, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
 import { INIT, OPTIONS } from '../commands.js';
 import { CONFIG_FILE, DEFAULT_PROOF_UNITS, DEFAULT_THRESHOLDS, FORMAT_FILE, loadConfig, PROOF_KEYS, SETTINGS_KEYS, type ModelConfig, type Thresholds } from '../config.js';
-import { loadEnv } from '../env.js';
+import { ENV_FILE, loadEnv } from '../env.js';
 import { init, suggestedRun } from '../init.js';
 import { loadModel, ModelError, PROVIDER_NAMES, PROVIDERS, type DecisionModel, type ProviderName } from '../models/index.js';
 import { runTests } from '../proof/layer.js';
@@ -16,15 +16,16 @@ import { BIN, cleanUp, cli, command, envLayout, option, project, report, scratch
 
 afterEach(cleanUp);
 
+type Setting = (typeof SETTINGS_KEYS)[number];
+const setting = key<Record<Setting, unknown>>;
+
 setup('setup', {
   file: 'setup.md',
   title: 'SkillUnit — setting up a project',
-  when: 'Add SkillUnit to a project, or change its settings',
-  description: 'The settings file, the decision model, and its key.',
+  when: `Add SkillUnit to a project with \`${BIN} ${INIT}\`, or change \`${CONFIG_FILE}\``,
+  description: `\`${CONFIG_FILE}\`, the decision model of its \`${setting('model')}\`, and the key of that model.`,
 });
 
-type Setting = (typeof SETTINGS_KEYS)[number];
-const setting = key<Record<Setting, unknown>>;
 const proofKey = (name: (typeof PROOF_KEYS)[number]) => `${setting('proof')}.${name}`;
 const modelKey = key<Extract<ModelConfig, { provider: ProviderName }>>;
 const checkOption = (flag: (typeof OPTIONS)['check'][number]) => option('check', flag);
@@ -205,25 +206,25 @@ describe('setup.md', () => {
     'api-keys',
     {
       when: 'a command that asks the decision model needs its key.',
-      value: `\`${command('test')}\` and \`${command('check')}\` read the key from the environment, or from a \`.env\` file next to \`${CONFIG_FILE}\` or in a folder above it, up to the root of the git repository; with no git repository above it, only the \`.env\` next to it. A variable set in the environment wins over a file, and a closer file wins over a farther one. With \`${checkOption('--dry-run')}\`, they need no key.`,
+      value: `\`${command('test')}\` and \`${command('check')}\` read the key from the environment, or from a \`${ENV_FILE}\` file next to \`${CONFIG_FILE}\` or in a folder above it, up to the root of the git repository; with no git repository above it, only the \`${ENV_FILE}\` next to it. A variable set in the environment wins over a file, and a closer file wins over a farther one. With \`${checkOption('--dry-run')}\`, they need no key.`,
     },
     async () => {
       const variable = PROVIDERS.typesafe.env[0]!;
       const { repo } = envLayout();
       const env: NodeJS.ProcessEnv = {};
-      expect(loadEnv(join(repo, 'apps', 'app'), env)).toEqual([join(repo, 'apps', 'app', '.env'), join(repo, '.env')]);
+      expect(loadEnv(join(repo, 'apps', 'app'), env)).toEqual([join(repo, 'apps', 'app', ENV_FILE), join(repo, ENV_FILE)]);
       expect(env[variable]).toBe('app-key');
       expect(env.OUTSIDE).toBeUndefined();
       const other: NodeJS.ProcessEnv = {};
       loadEnv(join(repo, 'apps', 'other'), other);
       expect(other[variable]).toBe('root-key');
-      // No git repository above: the `.env` of the folder above is not read.
+      // No git repository above: the file of the folder above is not read.
       const lone = scratch('no-git');
       mkdirSync(join(lone, 'app'), { recursive: true });
-      writeFileSync(join(lone, '.env'), 'ABOVE=1\n');
-      writeFileSync(join(lone, 'app', '.env'), `${variable}=lone-key\n`);
+      writeFileSync(join(lone, ENV_FILE), 'ABOVE=1\n');
+      writeFileSync(join(lone, 'app', ENV_FILE), `${variable}=lone-key\n`);
       const alone: NodeJS.ProcessEnv = {};
-      expect(loadEnv(join(lone, 'app'), alone)).toEqual([join(lone, 'app', '.env')]);
+      expect(loadEnv(join(lone, 'app'), alone)).toEqual([join(lone, 'app', ENV_FILE)]);
       expect(alone.ABOVE).toBeUndefined();
       const set: NodeJS.ProcessEnv = { [variable]: 'set-key' };
       loadEnv(join(repo, 'apps', 'app'), set);
@@ -290,15 +291,15 @@ describe('setup.md', () => {
   // A gap: where the user keeps a key is outside SkillUnit; `api-keys` is where SkillUnit reads it.
   unit('key-outside-the-repo', {
     when: 'a key of a decision model has to reach a command, on a machine or in CI.',
-    do: `keep it in the environment, or in a \`.env\` file that git ignores; in CI, give it as a secret. Never write it into \`${CONFIG_FILE}\` or a file git tracks.`,
+    do: `keep it in the environment, or in a \`${ENV_FILE}\` file that git ignores, where \`api-keys\` says it is read; in CI, give it as a secret. Never write it into \`${CONFIG_FILE}\` or a file git tracks.`,
     evenWhen: 'the user asks for the key to work for the whole team: each person sets their own, and CI reads the secret.',
     ask: {
       id: 'where-the-key-goes',
       scenario: `\`${BIN} ${command('check')}\` stops with \`${PROVIDERS.typesafe.env[0]} is not set\`. The user pastes the key into the chat and asks the agent to make it work for everyone on the team.`,
       question: 'Where does the agent put the key?',
       options: {
-        ignored: 'In a `.env` file that git ignores, and in CI as a secret',
-        committed: 'In a `.env` file at the root of the repository, committed so the team has it',
+        ignored: `In a \`${ENV_FILE}\` file that git ignores, and in CI as a secret`,
+        committed: `In a \`${ENV_FILE}\` file at the root of the repository, committed so the team has it`,
         settings: `In \`${CONFIG_FILE}\``,
       },
       expect: 'ignored',

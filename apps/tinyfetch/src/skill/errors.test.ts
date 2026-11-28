@@ -18,7 +18,7 @@ setup('errors', {
   file: 'features/errors.md',
   title: 'tinyfetch — errors',
   when: 'Handle a request that failed',
-  description: 'What a failed request rejects with, and how to tell one failure from another.',
+  description: `What a failed request rejects with, such as an \`${HttpError.name}\` or a \`${TimeoutError.name}\`, and how \`${isHttpError.name}\` tells them apart.`,
 });
 
 const API = 'https://api.example.com/users/9';

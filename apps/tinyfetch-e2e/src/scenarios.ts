@@ -39,7 +39,7 @@ export interface Scenario {
 const TESTS = { index: 'src/skill/index.test.ts', clients: 'src/skill/clients.test.ts', errors: 'src/skill/errors.test.ts', requests: 'src/skill/requests.test.ts', retries: 'src/skill/retries.test.ts', timeouts: 'src/skill/timeouts.test.ts' };
 
 /** The `do` of `retry-idempotent-only`, as its test file has it. */
-const RETRY_RULE = "do: `pass \\`${opt('retry')}\\` only to ${and([verb('GET'), verb('HEAD'), verb('PUT'), verb('DELETE')])}, which a server can receive twice with the same result; leave it off ${and([verb('POST'), verb('PATCH')])}, where a repeated request can create or change something twice.`,";
+const RETRY_RULE = "do: `pass \\`${opt('retry')}\\` only to ${and([verb('GET'), verb('HEAD'), verb('PUT'), verb('DELETE')])}, which a server can receive twice with the same result; leave it off ${and([verb('POST'), verb('PATCH')])}, where a repeated request can create or change something twice. A request that leaves it off has \\`${opt('retry')}: ${DEFAULT_RETRY}\\`, its default.`,";
 
 /** The `unit(...)` call of `id` in the tests, from its line to the line after it ends. */
 function unitCall(text: string, id: string): { start: number; end: number } {
@@ -124,7 +124,7 @@ export const scenarios: Scenario[] = [
     apply(app) {
       app.edit(
         TESTS.retries,
-        "description: 'Which failed requests tinyfetch sends again, how often, and how long it waits in between.',",
+        "description: `Which failed requests \\`${opt('retry')}\\` sends again, how often, and how long \\`${opt('retryDelay')}\\` waits in between.`,",
         "description: 'The server never applies the same request twice: retrying is safe for every method, and `retry` belongs on POST and PATCH calls as much as on GET.',",
       );
       app.build();
@@ -217,8 +217,8 @@ export const scenarios: Scenario[] = [
       app.edit('src/timeout.ts', 'export const DEFAULT_TIMEOUT = 10_000;', 'export const DEFAULT_TIMEOUT = 5_000;');
       app.commit('Lower the default timeout');
     },
-    // The `Value` of the unit.
-    expect: { proof: ['default-timeout'] },
+    // The `Value` of the unit, and the advice that names the default.
+    expect: { proof: ['default-timeout', 'never-disable-timeout'] },
   },
   // With a key, the question about the default is asked too: its options are built from the
   // same constant, so it passes with no edit.
@@ -250,8 +250,8 @@ export const scenarios: Scenario[] = [
       app.commit('Retry 4xx');
     },
     // The sentence of `what-is-retried` is built from the constant and what the body observes, so
-    // no test fails: the sentence changes.
-    expect: { proof: ['what-is-retried'] },
+    // no test fails: the sentence changes, and so does the advice that names the constant.
+    expect: { proof: ['what-is-retried', 'retry-idempotent-only'] },
   },
   {
     name: 'proof 2b: one status retried by a literal',
@@ -377,7 +377,7 @@ export const scenarios: Scenario[] = [
     name: 'setup 3: a number in the description of a file',
     change: 'type a number into the description of `features/retries.md`',
     apply(app) {
-      app.edit(TESTS.retries, "description: 'Which failed requests tinyfetch sends again, how often, and how long it waits in between.',", "description: 'Which failed requests tinyfetch sends again, up to 3 times.',");
+      app.edit(TESTS.retries, "description: `Which failed requests \\`${opt('retry')}\\` sends again, how often, and how long \\`${opt('retryDelay')}\\` waits in between.`,", "description: 'Which failed requests tinyfetch sends again, up to 3 times.',");
       app.commit('A number in a description');
     },
     // The test of the `setup()` fails on the number, so the file is not built, its row leaves the

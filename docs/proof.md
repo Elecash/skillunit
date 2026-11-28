@@ -33,13 +33,16 @@ How to choose the units and what their bodies check is in the [style guide](styl
 belong to that file, in the order they are declared.
 
 ```ts
-import { setup } from 'skillunit/vitest';
+import { key, setup } from 'skillunit/vitest';
+import type { RequestOptions } from 'tinyfetch';
+
+const opt = key<RequestOptions>;
 
 setup('timeouts', {
   file: 'features/timeouts.md',
-  title: 'tinyfetch — timeouts and cancelling',
-  when: 'Time out or cancel a request',
-  description: 'How long a request waits for the server, and how to stop it sooner.',
+  title: `tinyfetch — ${opt('timeout')} and ${opt('signal')}`,
+  when: `Time out a request with \`${opt('timeout')}\`, or cancel it with \`${opt('signal')}\``,
+  description: `How long \`${opt('timeout')}\` lets a request wait for the server, and how \`${opt('signal')}\` stops it sooner.`,
 });
 ```
 
@@ -464,11 +467,11 @@ A file of the skill, declared with `setup()`:
   "id": "timeouts",
   "file": "src/skill/timeouts.test.ts",
   "line": 17,
-  "test": "file timeouts: tinyfetch — timeouts and cancelling",
+  "test": "file timeouts: tinyfetch — timeout and signal",
   "skillFile": "features/timeouts.md",
-  "title": "tinyfetch — timeouts and cancelling",
-  "description": "How long a request waits for the server, and how to stop it sooner.",
-  "when": "Time out or cancel a request"
+  "title": "tinyfetch — timeout and signal",
+  "description": "How long `timeout` lets a request wait for the server, and how `signal` stops it sooner.",
+  "when": "Time out a request with `timeout`, or cancel it with `signal`"
 }
 ```
 

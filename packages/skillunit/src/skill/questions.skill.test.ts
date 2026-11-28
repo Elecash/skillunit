@@ -14,7 +14,7 @@ afterEach(cleanUp);
 setup('questions', {
   file: 'questions.md',
   title: 'SkillUnit — questions for the decision model',
-  when: 'Add or fix a question for the decision model',
+  when: `Add or fix a question for the decision model, with \`${ask.name}()\` or the \`${key<UnitSpec>('ask')}\` of a unit`,
   description: 'How a test declares a question, what the model reads to answer it, and how its answer is judged.',
 });
 

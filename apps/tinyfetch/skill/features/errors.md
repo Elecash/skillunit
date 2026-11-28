@@ -1,6 +1,6 @@
 # tinyfetch — errors
 
-What a failed request rejects with, and how to tell one failure from another.
+What a failed request rejects with, such as an `HttpError` or a `TimeoutError`, and how `isHttpError` tells them apart.
 
 ```ts
 import { isHttpError, tf } from "tinyfetch";

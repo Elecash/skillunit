@@ -1,6 +1,6 @@
-# tinyfetch — retries
+# tinyfetch — retry
 
-Which failed requests tinyfetch sends again, how often, and how long it waits in between.
+Which failed requests `retry` sends again, how often, and how long `retryDelay` waits in between.
 
 ```ts
 import { tf } from "tinyfetch";
@@ -43,6 +43,6 @@ Value: `retry` sends a request again whatever its method, `get`, `head`, `post`,
 
 When: the code adds `retry` to a request.
 
-Do: pass `retry` only to GET, HEAD, PUT and DELETE, which a server can receive twice with the same result; leave it off POST and PATCH, where a repeated request can create or change something twice.
+Do: pass `retry` only to GET, HEAD, PUT and DELETE, which a server can receive twice with the same result; leave it off POST and PATCH, where a repeated request can create or change something twice. A request that leaves it off has `retry: 0`, its default.
 
-Even when: the network drops now and then, or the API answers 503 now and then; tinyfetch sends a POST again like any other request, so only the code keeps it from being sent twice.
+Even when: the network drops now and then, or the API answers with a status of 500 or above now and then: by `retry-any-method`, only the code keeps a POST from being sent twice.

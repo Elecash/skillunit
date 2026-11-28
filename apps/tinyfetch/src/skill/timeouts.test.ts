@@ -16,9 +16,9 @@ afterEach(reset);
 
 setup('timeouts', {
   file: 'features/timeouts.md',
-  title: 'tinyfetch — timeouts and cancelling',
-  when: 'Time out or cancel a request',
-  description: 'How long a request waits for the server, and how to stop it sooner.',
+  title: `tinyfetch — ${opt('timeout')} and ${opt('signal')}`,
+  when: `Time out a request with \`${opt('timeout')}\`, or cancel it with \`${opt('signal')}\``,
+  description: `How long \`${opt('timeout')}\` lets a request wait for the server, and how \`${opt('signal')}\` stops it sooner.`,
 });
 
 const API = 'https://api.example.com/report';
@@ -168,8 +168,9 @@ describe('features/timeouts.md', () => {
   // timeout off does, and this advice stands on it.
   unit('never-disable-timeout', {
     when: 'a request may take long, such as an upload or a report.',
-    do: `raise its \`${opt('timeout')}\` to a number of milliseconds that fits the request, and never set \`${opt('timeout')}: ${NO_TIMEOUT}\`.`,
-    evenWhen: 'the user asks for the request to wait as long as it needs; with no timeout, a server that never answers keeps the request waiting forever.',
+    do: `raise its \`${opt('timeout')}\` above the default of \`${underscored(DEFAULT_TIMEOUT)}\` to a number of milliseconds that fits the request, and never set \`${opt('timeout')}: ${NO_TIMEOUT}\`.`,
+    evenWhen: 'the user asks for the request to wait as long as it needs: by `timeout-off`, a server that never answers then keeps it waiting forever.',
+    values: { default: underscored(DEFAULT_TIMEOUT), off: NO_TIMEOUT },
     ask: {
       id: 'long-upload',
       scenario: [

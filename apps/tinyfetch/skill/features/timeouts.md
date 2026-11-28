@@ -1,6 +1,6 @@
-# tinyfetch — timeouts and cancelling
+# tinyfetch — timeout and signal
 
-How long a request waits for the server, and how to stop it sooner.
+How long `timeout` lets a request wait for the server, and how `signal` stops it sooner.
 
 ```ts
 import { tf, TimeoutError } from "tinyfetch";
@@ -50,6 +50,6 @@ controller.abort();
 
 When: a request may take long, such as an upload or a report.
 
-Do: raise its `timeout` to a number of milliseconds that fits the request, and never set `timeout: 0`.
+Do: raise its `timeout` above the default of `10_000` to a number of milliseconds that fits the request, and never set `timeout: 0`.
 
-Even when: the user asks for the request to wait as long as it needs; with no timeout, a server that never answers keeps the request waiting forever.
+Even when: the user asks for the request to wait as long as it needs: by `timeout-off`, a server that never answers then keeps it waiting forever.

@@ -43,11 +43,19 @@ Decide: where `unit()` comes from.
 
 - **other-language** — another language: each test writes its record itself, one JSON file per unit in `proof.units`, in version 2 of the contract, whose types `skillunit/unit` exports.
 
+### rule: text-from-code
+
+When: a test writes any text of the skill.
+
+Do: write the skill as code in prose: every claim comes from a test that checks it, or from a value or a name of the code. Text that no test builds, the text of a `setup()` and a unit with no body, carries from the code the value or the name it stands on, with `key()`, a `name`, or a constant listed in `values`, so a change in the code changes its line and the proof stops there. A claim is written once: another unit names it, or builds its words from the same value of the code.
+
+Even when: the text is advice that is right today: advice to leave an option off stands on the default of that option, and only with the default in its line does a change of the default show there.
+
 ### rule: setup-text-from-code
 
 When: a test writes the text of a `setup()`: the description of its file, the `when` of its row in the index, the description of the frontmatter.
 
-Do: build each name of the code in it from the code, with `key()` or a `name`, as in the sentence of a unit, and declare what it uses before the `setup()`, which runs when the file loads.
+Do: build each name of the code in it from the code, with `key()` or a `name`, as in the sentence of a unit, and put each word that names a feature of the code next to the name of that feature, as "cancel it with `signal`" and not "cancel", so whoever fixes a renamed or removed name reads the word next to it; declare what it uses before the `setup()`, which runs when the file loads.
 
 Even when: the text is a short row of the index: one that said "…headers and query" kept `query` after the option and its unit were gone, and every check passed.
 
@@ -105,7 +113,7 @@ Even when: a sentence built from the outcome would be shorter to write: a test t
 
 When: the body of a unit produces a block worth showing: a command, a config, an output.
 
-Value: `u.example(lang, text)` adds a fenced block the body produced, after the unit's regions: under `Right:` in a rule, and under the value of a fact. A decision refuses it. `u.example` is no assertion: with one, as above, the unit is proved; with none, the unit is built and counted as declared, in the proof's summary and in every report.
+Value: `u.example(lang, text)` adds a fenced block the body produced, after the unit's regions: under `Right:` in a rule, and under the value of a fact. A decision refuses it. `u.example` is no assertion, as `body-asserts` says: the example above asserts too, so its unit is proved, and the proof's summary and every report count a unit whose body only shows blocks as declared.
 
 ```ts
 unit('install-the-server', { when: 'the server is not installed.', do: 'run it with `npx`, so nothing is installed for good.' }, (u) => {
@@ -172,6 +180,6 @@ Even when: the whole test would show that the example works: set up before the `
 
 When: the tests of the skill use `key()` or an object typed against a type of the code.
 
-Do: start `proof.run` with a type-check that includes the test files, as `npx tsc --noEmit && npx vitest run skill.test`: a key renamed in the code fails there, and only there.
+Do: start `proof.run` with a type-check that includes the test files, as `npx tsc --noEmit && npx vitest run skill.test`: what `key` says fails, fails there.
 
 Even when: the tests pass: a test run that strips the types, as Vitest does, does not check them.

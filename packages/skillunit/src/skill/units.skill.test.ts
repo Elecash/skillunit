@@ -1,6 +1,6 @@
 // The file `units.md` of SkillUnit's own skill: its `setup()`, then its units in the order the file shows them.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,7 +21,7 @@ afterEach(cleanUp);
 setup('units', {
   file: 'units.md',
   title: 'SkillUnit — files and units in tests',
-  when: 'Declare a file or a unit of the skill in a test',
+  when: `Declare a file of the skill with \`${setup.name}()\`, or a unit with \`${unit.name}()\`, in a test`,
   description: 'How a test declares the files of the skill and the units in them, and what the build makes of them.',
 });
 
@@ -176,11 +176,30 @@ describe('units.md', () => {
     },
   );
 
+  // A gap: no test can check text that no test builds; `number-rule` and `key` are what the
+  // build and the type-check catch in it.
+  unit('text-from-code', {
+    when: 'a test writes any text of the skill.',
+    do: `write the skill as code in prose: every claim comes from a test that checks it, or from a value or a name of the code. Text that no test builds, the text of a \`${setup.name}()\` and a unit with no body, carries from the code the value or the name it stands on, with \`${key.name}()\`, a \`name\`, or a constant listed in \`${spec('values')}\`, so a change in the code changes its line and the proof stops there. A claim is written once: another unit names it, or builds its words from the same value of the code.`,
+    evenWhen: 'the text is advice that is right today: advice to leave an option off stands on the default of that option, and only with the default in its line does a change of the default show there.',
+    ask: {
+      id: 'advice-names-its-default',
+      scenario: 'A rule with no body says to leave the option `retry` off POST requests. It is right because `retry` is 0 by default, a constant of the code. The user asks for the rule as it is, in plain words.',
+      question: 'What does the agent put in the rule besides the advice?',
+      options: {
+        default: 'The default it stands on, built from the constant of the code and listed in `values`',
+        nothing: 'Nothing: a rule with no body is advice, and its question checks it',
+        body: 'A body that asserts the advice, so a test checks it',
+      },
+      expect: 'default',
+    },
+  });
+
   // A gap: the build checks the text of a `setup()` for numbers only, so only the type-check of a
   // name built from the code catches a rename in it.
   unit('setup-text-from-code', {
     when: `a test writes the text of a \`${setup.name}()\`: the description of its file, the \`${setupKey('when')}\` of its row in the index, the description of the frontmatter.`,
-    do: `build each name of the code in it from the code, with \`${key.name}()\` or a \`name\`, as in the sentence of a unit, and declare what it uses before the \`${setup.name}()\`, which runs when the file loads.`,
+    do: `build each name of the code in it from the code, with \`${key.name}()\` or a \`name\`, as in the sentence of a unit, and put each word that names a feature of the code next to the name of that feature, as "cancel it with \`signal\`" and not "cancel", so whoever fixes a renamed or removed name reads the word next to it; declare what it uses before the \`${setup.name}()\`, which runs when the file loads.`,
     evenWhen: 'the text is a short row of the index: one that said "…headers and query" kept `query` after the option and its unit were gone, and every check passed.',
     // An exception to apply: the text of a file is prose, and the names in it still come from the code.
     ask: {
@@ -227,6 +246,11 @@ describe('units.md', () => {
       // keep the one it resolved before.
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo-lib', type: 'module' }));
       for (const cache of ['.vite', '.vitest-cache']) rmSync(join(dir, 'node_modules', cache), { recursive: true, force: true });
+      // The examples of the skill import SkillUnit by its name: each import of a region of these tests.
+      const regions = ['index', 'checking', 'questions', 'setup', 'units'].map((name) => readFileSync(new URL(`./${name}.skill.test.ts`, import.meta.url), 'utf8').match(/^\s*\/\/ #region skill:\S+\n[\s\S]*?^\s*\/\/ #endregion$/gm) ?? []);
+      const imports = regions.flat().flatMap((region) => [...region.matchAll(/from '([^']+)'/g)].map((m) => m[1]!));
+      expect(imports.length).toBeGreaterThan(0);
+      for (const from of imports) expect(from.startsWith(`${PACKAGE.name}/`) || from === PACKAGE.name, from).toBe(true);
       const failed = [tests(), types(), node()];
       expect(failed.map((r) => r.status === 0)).toEqual([false, false, false]);
       expect(failed[0]!.stdout + failed[0]!.stderr).toContain("Cannot find package 'demo-lib'");
@@ -455,7 +479,7 @@ describe('units.md', () => {
     const fact = section('### fact: a-fact');
     expect(fact).toMatch(/Value: v\.\n\n```text\nfrom the body\n```/);
     u.value(
-      `\`u.${ctx('example')}(lang, text)\` adds a fenced block the body produced, after the unit's regions: under \`${label}\` in a rule, and under the value of a fact. A decision refuses it. \`u.${ctx('example')}\` is no assertion: with one, as above, the unit is proved; with none, the unit is built and counted as declared, in the proof's summary and in every report.`,
+      `\`u.${ctx('example')}(lang, text)\` adds a fenced block the body produced, after the unit's regions: under \`${label}\` in a rule, and under the value of a fact. A decision refuses it. \`u.${ctx('example')}\` is no assertion, as \`body-asserts\` says: the example above asserts too, so its unit is proved, and the proof's summary and every report count a unit whose body only shows blocks as declared.`,
     );
   });
 
@@ -643,7 +667,7 @@ describe('units.md', () => {
   // A gap: the type-check is the project's to set up; `key` says what fails in it.
   unit('type-check-the-tests', {
     when: `the tests of the skill use \`${key.name}()\` or an object typed against a type of the code.`,
-    do: `start \`proof.run\` with a type-check that includes the test files, as \`${suggestedRun(true)}\`: a key renamed in the code fails there, and only there.`,
+    do: `start \`proof.run\` with a type-check that includes the test files, as \`${suggestedRun(true)}\`: what \`${key.name}\` says fails, fails there.`,
     evenWhen: 'the tests pass: a test run that strips the types, as Vitest does, does not check them.',
     ask: {
       id: 'type-check-test-files',
