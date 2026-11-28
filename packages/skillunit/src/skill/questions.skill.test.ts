@@ -14,7 +14,7 @@ afterEach(cleanUp);
 setup('questions', {
   file: 'questions.md',
   title: 'SkillUnit — questions for the decision model',
-  when: 'Add or fix a question for the decision model',
+  when: `Add or fix a question for the decision model, with \`${ask.name}()\` or the \`${key<UnitSpec>('ask')}\` of a unit`,
   description: 'How a test declares a question, what the model reads to answer it, and how its answer is judged.',
 });
 
@@ -69,6 +69,9 @@ describe('questions.md', () => {
       expect(pass('wait', { wait: choice, now: choice / 2, none: choice / 2 }, true)).toBe(true);
       expect(pass('wait', { wait: choice - 0.01, now: 0.3, none: 0.2 }, true)).toBe(false);
       expect(pass('wait', { wait: choice, now: choice, none: 0 }, true)).toBe(false);
+      // A tie at the top never passes, even above a lower threshold.
+      const low = { ...th, choice: choice / 2 };
+      expect(judge({ ...WAIT }, { probabilities: { wait: 0.4, now: 0.4, none: 0.2 } }, low).pass).toBe(false);
       expect(pass('wait', { wait: 0.3, now: 0.7, none: 0 }, true)).toBe(false);
       expect([pass('yes', { yes, no: 1 - yes }, false), pass('yes', { yes: yes - 0.01, no: 1 - yes + 0.01 }, false)]).toEqual([true, false]);
       expect([pass('no', { yes: no, no: 1 - no }, false), pass('no', { yes: no + 0.01, no: 1 - no - 0.01 }, false)]).toEqual([true, false]);
@@ -95,6 +98,12 @@ describe('questions.md', () => {
       expect((await asked([true, false, false])).pass).toBe(false);
       // Not the first wording: any two of the three.
       expect((await asked([false, true, true])).pass).toBe(true);
+      // Most is more than half: one of two, and two of four, do not pass.
+      for (const [passing, passes] of [[[true, false], false], [[true, true], true], [[true, true, false, false], false], [[true, false, true, true], true]] as [boolean[], boolean][]) {
+        const many = { ...WAIT, scenarios: passing.map((_, i) => `Phrasing ${i + 1}.`) };
+        const model = stub((request) => Object.fromEntries(request.questions.map((x, i) => [x.id, { probabilities: passing[i] ? { wait: 0.9, now: 0.1, none: 0 } : { wait: 0.1, now: 0.9, none: 0 } }])));
+        expect((await read(model.model, buildRequest('# Skill', [many]), [many], DEFAULT_THRESHOLDS)).verdicts[0]!.pass, passing.join()).toBe(passes);
+      }
       expect((await asked([true, true, false])).variantsPass).toEqual([true, true, false]);
     },
   );
@@ -103,7 +112,7 @@ describe('questions.md', () => {
     'borderline',
     {
       when: 'a verdict is close to its threshold.',
-      value: `a verdict within \`${threshold('margin')}\`, ${margin} by default, of its threshold is marked borderline: the next run may decide it the other way. A borderline pass still passes.`,
+      value: `a verdict is marked borderline when the next run may decide it the other way: a right answer within \`${threshold('margin')}\`, ${margin} by default, of \`${threshold('choice')}\`, or tied at the top; a wrong answer whose expected option is within \`${threshold('margin')}\` of it, whatever the threshold; a yes or no verdict within \`${threshold('margin')}\` of its threshold. A borderline pass still passes.`,
       values: { margin },
     },
     async () => {
@@ -114,6 +123,22 @@ describe('questions.md', () => {
       expect(ran.summary.borderline).toBe(1);
       const far = stub((request) => Object.fromEntries(request.questions.map((x) => [x.id, { probabilities: { wait: choice + margin * 2, now: 1 - choice - margin * 2, none: 0 } }])));
       expect((await runAll(skillProject(), far.model, collected({ ...question('wait'), ...WAIT, file: 'SKILL.md', sections: [], withFiles: [], declared: { file: '/p/a.test.ts', line: 1 } }))).requests[0]!.verdicts[0]!.borderline).toBe(false);
+      const th = { ...DEFAULT_THRESHOLDS };
+      const verdict = (expect: string, probabilities: Record<string, number>, options = true) => judge({ ...WAIT, expect, ...(options ? {} : { options: undefined }) }, { probabilities }, th);
+      const rest = (top: number) => (1 - top) / 2;
+      // Right, under the threshold and near it: borderline, and failed.
+      expect(verdict('wait', { wait: choice - margin / 2, now: rest(choice - margin / 2), none: rest(choice - margin / 2) })).toMatchObject({ pass: false, borderline: true });
+      // Tied at the top, far above the threshold or not.
+      expect(verdict('wait', { wait: 0.45, now: 0.45, none: 0.1 })).toMatchObject({ pass: false, borderline: true });
+      // Wrong, with the expected option close behind, far from the threshold; and far behind.
+      const behind = choice - margin - 0.03;
+      expect(Math.abs(behind - choice), 'far from the threshold').toBeGreaterThan(margin);
+      expect(verdict('wait', { now: behind + 0.02, wait: behind, none: 1 - 2 * behind - 0.02 })).toMatchObject({ answer: 'now', pass: false, borderline: true });
+      expect(verdict('wait', { now: 0.8, wait: 0.1, none: 0.1 })).toMatchObject({ pass: false, borderline: false });
+      // Yes or no, near the threshold and far from it.
+      expect(verdict('yes', { yes: yes - margin / 2, no: 1 - yes + margin / 2 }, false)).toMatchObject({ pass: false, borderline: true });
+      expect(verdict('yes', { yes: 1, no: 0 }, false).borderline).toBe(false);
+      expect(verdict('no', { yes: no + margin / 2, no: 1 - no - margin / 2 }, false)).toMatchObject({ pass: false, borderline: true });
     },
   );
 

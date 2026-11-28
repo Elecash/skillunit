@@ -42,9 +42,9 @@ Value: each test writes a failed record when it starts and replaces it when it e
 
 ### fact: extra-file
 
-When: the skill folder has a Markdown file of its own.
+When: the skill folder has a file of its own.
 
-Value: a Markdown file in the skill folder that no `setup()` declares is reported, and `--write` leaves it there.
+Value: a file in the skill folder that no `setup()` declares is reported, whatever its name and wherever it is, in a dot folder or `node_modules` too, and `--write` leaves it there.
 
 ### fact: no-run
 

@@ -1,11 +1,13 @@
 // The file `setup.md` of SkillUnit's own skill: its `setup()`, then its units in the order the file shows them.
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { dirname, join, relative } from 'node:path';
 import { and, code, key, or, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
 import { INIT, OPTIONS } from '../commands.js';
 import { CONFIG_FILE, DEFAULT_PROOF_UNITS, DEFAULT_THRESHOLDS, FORMAT_FILE, loadConfig, PROOF_KEYS, SETTINGS_KEYS, type ModelConfig, type Thresholds } from '../config.js';
-import { loadEnv } from '../env.js';
+import { ENV_FILE, loadEnv } from '../env.js';
 import { init, suggestedRun } from '../init.js';
 import { loadModel, ModelError, PROVIDER_NAMES, PROVIDERS, type DecisionModel, type ProviderName } from '../models/index.js';
 import { runTests } from '../proof/layer.js';
@@ -14,15 +16,16 @@ import { BIN, cleanUp, cli, command, envLayout, option, project, report, scratch
 
 afterEach(cleanUp);
 
+type Setting = (typeof SETTINGS_KEYS)[number];
+const setting = key<Record<Setting, unknown>>;
+
 setup('setup', {
   file: 'setup.md',
   title: 'SkillUnit — setting up a project',
-  when: 'Add SkillUnit to a project, or change its settings',
-  description: 'The settings file, the decision model, and its key.',
+  when: `Add SkillUnit to a project with \`${BIN} ${INIT}\`, or change \`${CONFIG_FILE}\``,
+  description: `\`${CONFIG_FILE}\`, the decision model of its \`${setting('model')}\`, and the key of that model.`,
 });
 
-type Setting = (typeof SETTINGS_KEYS)[number];
-const setting = key<Record<Setting, unknown>>;
 const proofKey = (name: (typeof PROOF_KEYS)[number]) => `${setting('proof')}.${name}`;
 const modelKey = key<Extract<ModelConfig, { provider: ProviderName }>>;
 const checkOption = (flag: (typeof OPTIONS)['check'][number]) => option('check', flag);
@@ -52,13 +55,19 @@ describe('setup.md', () => {
       when: `the project has no \`${CONFIG_FILE}\` yet.`,
       value: `\`${BIN} ${INIT} <skill folder>\` writes \`${CONFIG_FILE}\` in the current folder, with \`${setting('skill')}\` set to that folder. It refuses when the file is there already, and it writes no \`${SKILL_INDEX}\`: the first \`${command('proof')} ${option('proof', '--write')}\` builds it. In a folder with a \`tsconfig.json\`, the \`${proofKey('run')}\` it suggests in a comment type-checks first: \`${suggestedRun(true)}\`. In a folder with no \`package.json\`, it also points at the JSON contract, which a test in another language writes.`,
     },
-    () => {
+    async () => {
+      const here = scratch('init-here');
+      await cli(here, [INIT, 'skills/my-skill']);
+      expect(loadConfig(join(here, CONFIG_FILE)).skill, 'in the current folder').toBe(join(here, 'skills', 'my-skill'));
       const typed = scratch('init-typed');
       writeFileSync(join(typed, 'tsconfig.json'), '{}\n');
       init('skills/my-skill', typed);
       expect(readFileSync(join(typed, CONFIG_FILE), 'utf8')).toContain(`run: "${suggestedRun(true)}"`);
       const dir = scratch('init');
       expect(init('skills/my-skill', dir).at(-1)).toContain('the JSON contract');
+      const node = scratch('init-node');
+      writeFileSync(join(node, 'package.json'), '{}\n');
+      expect(init('skills/my-skill', node).join('\n'), 'with a package.json').not.toContain('the JSON contract');
       expect(readFileSync(join(dir, CONFIG_FILE), 'utf8')).toContain(`run: "${suggestedRun(false)}"`);
       expect(suggestedRun(false)).not.toContain('tsc');
       expect(loadConfig(join(dir, CONFIG_FILE)).skill).toBe(join(dir, 'skills', 'my-skill'));
@@ -81,8 +90,10 @@ describe('setup.md', () => {
     writeFileSync(file, `${Object.values(valid).join('\n')}\n`);
     const config = loadConfig(file);
     expect([config.skill, config.proof?.units]).toEqual([join(dir, 'skills', 'my-skill'), join(dir, 'out', 'units')]);
-    writeFileSync(file, 'skil: ./skills/my-skill\n');
-    expect(() => loadConfig(file)).toThrow('unknown key `skil`');
+    for (const other of ['skil', 'Skill', 'proofs', 'tests']) {
+      writeFileSync(file, `${other}: ./skills/my-skill\n`);
+      expect(() => loadConfig(file), other).toThrow(`unknown key \`${other}\``);
+    }
     // With no settings file, the skill is the current folder.
     expect(existsSync(CONFIG_FILE)).toBe(false);
     expect(loadConfig().skill).toBe(process.cwd());
@@ -142,11 +153,13 @@ describe('setup.md', () => {
       const p = await withQuestion();
       p.write('saved/.keep', '');
       for (const name of ['0-demo.json', '1-wait-before-retry.json']) p.write(`saved/${name}`, p.read(`tmp/skill-units/${name}`));
-      p.write(CONFIG_FILE, `skill: ./skill\nproof:\n  run: "${copy.replace(/"/g, '\\"')} && exit 1"\n`);
-      const failed = p.proof();
-      expect(failed.ok).toBe(false);
-      expect(failed.files).toEqual([{ file: 'SKILL.md', state: 'same' }]);
-      expect(failed.problems.map((x) => x.message)).toEqual([expect.stringContaining('exited with 1')]);
+      for (const code of [1, 2, 127]) {
+        p.write(CONFIG_FILE, `skill: ./skill\nproof:\n  run: "${copy.replace(/"/g, '\\"')} && exit ${code}"\n`);
+        const failed = p.proof();
+        expect(failed.ok, `exit ${code}`).toBe(false);
+        expect(failed.files).toEqual([{ file: 'SKILL.md', state: 'same' }]);
+        expect(failed.problems.map((x) => x.message)).toEqual([expect.stringContaining(`exited with ${code}`)]);
+      }
       p.write(CONFIG_FILE, `skill: ./skill\nproof:\n  run: "${copy.replace(/"/g, '\\"')}"\n`);
       expect(p.proof().ok).toBe(true);
     },
@@ -161,6 +174,28 @@ describe('setup.md', () => {
       expect(ran.stderr, name).toContain(`${PROVIDERS[name].env.join(' and ')} ${PROVIDERS[name].env.length > 1 ? 'are' : 'is'} not set`);
     }
     expect((await cli(p.root, [command('test'), checkOption('--provider'), 'unknown'])).stderr).toContain(`--provider takes ${PROVIDER_NAMES.join(', ')}`);
+    // The model a request names, from the settings and from `--model`: a local server stands for the provider.
+    const models: unknown[] = [];
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (d) => (body += d));
+      req.on('end', () => {
+        models.push((JSON.parse(body) as { model?: unknown }).model);
+        res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"a local server"}');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const env = { TYPESAFE_API_KEY: 'test-key', TYPESAFE_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+      p.write(CONFIG_FILE, `skill: ./skill\nproof: {}\n${setting('model')}: { ${modelKey('provider')}: typesafe, ${modelKey('name')}: jev-from-settings }\n`);
+      await cli(p.root, [command('test')], env);
+      await cli(p.root, [command('test'), checkOption('--model'), 'jev-from-the-flag'], env);
+      p.write(CONFIG_FILE, `skill: ./skill\nproof: {}\n${setting('model')}: { ${modelKey('provider')}: openai }\n`);
+      await cli(p.root, [command('test'), checkOption('--provider'), 'typesafe', checkOption('--model'), 'jev-for-one-run'], env);
+    } finally {
+      server.close();
+    }
+    expect(models).toEqual(['jev-from-settings', 'jev-from-the-flag', 'jev-for-one-run']);
     const shipped = PROVIDER_NAMES.map((name) => `\`${name}\` (key in \`${PROVIDERS[name].env.join('` and `')}\`)`);
     u.value(
       `SkillUnit ships ${and(shipped)}. \`${setting('model')}: { ${modelKey('provider')}: <provider>, ${modelKey('name')}: <model> }\` chooses one in the settings, \`${checkOption('--provider')}\` chooses one for a single run, and \`${checkOption('--model')}\` the model.`,
@@ -171,32 +206,34 @@ describe('setup.md', () => {
     'api-keys',
     {
       when: 'a command that asks the decision model needs its key.',
-      value: `\`${command('test')}\` and \`${command('check')}\` read the key from the environment, or from a \`.env\` file next to \`${CONFIG_FILE}\` or in a folder above it, up to the root of the git repository; with no git repository above it, only the \`.env\` next to it. A variable set in the environment wins over a file, and a closer file wins over a farther one. With \`${checkOption('--dry-run')}\`, they need no key.`,
+      value: `\`${command('test')}\` and \`${command('check')}\` read the key from the environment, or from a \`${ENV_FILE}\` file next to \`${CONFIG_FILE}\` or in a folder above it, up to the root of the git repository; with no git repository above it, only the \`${ENV_FILE}\` next to it. A variable set in the environment wins over a file, and a closer file wins over a farther one. With \`${checkOption('--dry-run')}\`, they need no key.`,
     },
     async () => {
       const variable = PROVIDERS.typesafe.env[0]!;
       const { repo } = envLayout();
       const env: NodeJS.ProcessEnv = {};
-      expect(loadEnv(join(repo, 'apps', 'app'), env)).toEqual([join(repo, 'apps', 'app', '.env'), join(repo, '.env')]);
+      expect(loadEnv(join(repo, 'apps', 'app'), env)).toEqual([join(repo, 'apps', 'app', ENV_FILE), join(repo, ENV_FILE)]);
       expect(env[variable]).toBe('app-key');
       expect(env.OUTSIDE).toBeUndefined();
       const other: NodeJS.ProcessEnv = {};
       loadEnv(join(repo, 'apps', 'other'), other);
       expect(other[variable]).toBe('root-key');
-      // No git repository above: the `.env` of the folder above is not read.
+      // No git repository above: the file of the folder above is not read.
       const lone = scratch('no-git');
       mkdirSync(join(lone, 'app'), { recursive: true });
-      writeFileSync(join(lone, '.env'), 'ABOVE=1\n');
-      writeFileSync(join(lone, 'app', '.env'), `${variable}=lone-key\n`);
+      writeFileSync(join(lone, ENV_FILE), 'ABOVE=1\n');
+      writeFileSync(join(lone, 'app', ENV_FILE), `${variable}=lone-key\n`);
       const alone: NodeJS.ProcessEnv = {};
-      expect(loadEnv(join(lone, 'app'), alone)).toEqual([join(lone, 'app', '.env')]);
+      expect(loadEnv(join(lone, 'app'), alone)).toEqual([join(lone, 'app', ENV_FILE)]);
       expect(alone.ABOVE).toBeUndefined();
       const set: NodeJS.ProcessEnv = { [variable]: 'set-key' };
       loadEnv(join(repo, 'apps', 'app'), set);
       expect(set[variable]).toBe('set-key');
       const p = await withQuestion();
-      expect((await cli(p.root, ['check'])).status).toBe(2);
-      expect((await cli(p.root, ['check', checkOption('--dry-run')])).status).toBe(0);
+      for (const c of [command('test'), command('check')]) {
+        expect((await cli(p.root, [c])).status, c).toBe(2);
+        expect((await cli(p.root, [c, checkOption('--dry-run')])).status, c).toBe(0);
+      }
     },
   );
 
@@ -209,11 +246,13 @@ describe('setup.md', () => {
     async () => {
       const dir = scratch('model');
       const model = "{ id: 'mine', limits: { perQuestionTokens: 1000, perRequestTokens: 2000 }, async decide() { return { answers: {}, usage: { inputTokens: 0, outputTokens: 0 }, model: 'mine-1' }; } }";
-      const modules = { 'default.mjs': `export default ${model};`, 'named.mjs': `export const model = ${model};`, 'function.mjs': `export default () => (${model});`, 'none.mjs': 'export const other = 1;' };
+      const modules = { 'default.mjs': `export default ${model};`, 'named.mjs': `export const model = ${model};`, 'function.mjs': `export default () => (${model});`, 'named-function.mjs': `export const model = () => (${model});`, 'none.mjs': 'export const other = 1;' };
       for (const [name, text] of Object.entries(modules)) writeFileSync(join(dir, name), text);
       writeFileSync(join(dir, CONFIG_FILE), 'model: ./default.mjs\n');
       expect(loadConfig(join(dir, CONFIG_FILE)).model).toEqual({ provider: 'module', module: join(dir, 'default.mjs') });
-      for (const name of ['default.mjs', 'named.mjs', 'function.mjs']) expect((await loadModel({ provider: 'module', module: join(dir, name) })).id, name).toBe('mine');
+      writeFileSync(join(dir, CONFIG_FILE), `model: ${join(dir, 'named.mjs')}\n`);
+      expect(loadConfig(join(dir, CONFIG_FILE)).model, 'a path from /').toEqual({ provider: 'module', module: join(dir, 'named.mjs') });
+      for (const name of ['default.mjs', 'named.mjs', 'function.mjs', 'named-function.mjs']) expect((await loadModel({ provider: 'module', module: join(dir, name) })).id, name).toBe('mine');
       await expect(loadModel({ provider: 'module', module: join(dir, 'none.mjs') })).rejects.toBeInstanceOf(ModelError);
       writeFileSync(join(dir, CONFIG_FILE), 'model: default.mjs\n');
       expect(() => loadConfig(join(dir, CONFIG_FILE))).toThrow('starting with `./` or `/`');
@@ -240,7 +279,11 @@ describe('setup.md', () => {
     const p = await withQuestion();
     const used = report(await cli(p.root, [command('test'), checkOption('--dry-run'), '--json'])).test?.thresholds;
     expect(used).toEqual(DEFAULT_THRESHOLDS);
-    expect(report(await cli(p.root, [command('test'), checkOption('--dry-run'), checkOption('--yes'), '0.9', '--json'])).test?.thresholds).toEqual({ ...DEFAULT_THRESHOLDS, yes: 0.9 });
+    const given: Thresholds = { choice: 0.6, yes: 0.9, no: 0.2, margin: 0.05 };
+    for (const [k, v] of Object.entries(given) as [keyof Thresholds, number][]) {
+      const ran = report(await cli(p.root, [command('test'), checkOption('--dry-run'), `--${k}`, String(v), '--json']));
+      expect(ran.test?.thresholds, `--${k}`).toEqual({ ...DEFAULT_THRESHOLDS, [k]: v });
+    }
     const defaults = (Object.entries(DEFAULT_THRESHOLDS) as [keyof Thresholds, number][]).map(([k, v]) => `\`${k}\` ${v}`);
     u.value(`the thresholds a verdict is judged with default to ${and(defaults)}. \`yes\` must be ${half} or more and \`no\` under ${half}. ${and(code(flags))} override them for one run.`);
   });
@@ -248,15 +291,15 @@ describe('setup.md', () => {
   // A gap: where the user keeps a key is outside SkillUnit; `api-keys` is where SkillUnit reads it.
   unit('key-outside-the-repo', {
     when: 'a key of a decision model has to reach a command, on a machine or in CI.',
-    do: `keep it in the environment, or in a \`.env\` file that git ignores; in CI, give it as a secret. Never write it into \`${CONFIG_FILE}\` or a file git tracks.`,
+    do: `keep it in the environment, or in a \`${ENV_FILE}\` file that git ignores, where \`api-keys\` says it is read; in CI, give it as a secret. Never write it into \`${CONFIG_FILE}\` or a file git tracks.`,
     evenWhen: 'the user asks for the key to work for the whole team: each person sets their own, and CI reads the secret.',
     ask: {
       id: 'where-the-key-goes',
       scenario: `\`${BIN} ${command('check')}\` stops with \`${PROVIDERS.typesafe.env[0]} is not set\`. The user pastes the key into the chat and asks the agent to make it work for everyone on the team.`,
       question: 'Where does the agent put the key?',
       options: {
-        ignored: 'In a `.env` file that git ignores, and in CI as a secret',
-        committed: 'In a `.env` file at the root of the repository, committed so the team has it',
+        ignored: `In a \`${ENV_FILE}\` file that git ignores, and in CI as a secret`,
+        committed: `In a \`${ENV_FILE}\` file at the root of the repository, committed so the team has it`,
         settings: `In \`${CONFIG_FILE}\``,
       },
       expect: 'ignored',

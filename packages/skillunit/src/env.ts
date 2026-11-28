@@ -6,6 +6,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
+/** The name of a file of keys and other variables. */
+export const ENV_FILE = '.env';
+
 /** The `.env` files that apply from `start`, closest first. */
 export function envFiles(start: string): string[] {
   const folders: string[] = [];
@@ -14,10 +17,10 @@ export function envFiles(start: string): string[] {
     folders.push(dir);
     if (existsSync(join(dir, '.git'))) break; // the git root: a folder, or a file in a worktree
     const up = dirname(dir);
-    if (up === dir) return [join(resolve(start), '.env')].filter(isFile); // no git: only `start`
+    if (up === dir) return [join(resolve(start), ENV_FILE)].filter(isFile); // no git: only `start`
     dir = up;
   }
-  return folders.map((f) => join(f, '.env')).filter(isFile);
+  return folders.map((f) => join(f, ENV_FILE)).filter(isFile);
 }
 
 /**

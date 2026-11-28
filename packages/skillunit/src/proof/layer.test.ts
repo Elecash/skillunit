@@ -256,15 +256,17 @@ describe('a skill folder edited by hand', () => {
     expect(errors(run(root))[0]).toMatch(/check-status error: .* the skill has `console\.log\(error\);`\. Run `skillunit proof --write` to update the skill\. .* \[test \.\.\/tests\/a\.test\.ts:2\]$/);
   });
 
-  it('a file no setup() declares, Markdown or not, and a Markdown file whose name starts with a dot; other dot-files are left alone', () => {
+  it('a file no setup() declares, at any depth and whatever its name: dot files, dot folders and node_modules too', () => {
     const root = written();
     writeFileSync(join(root, 'skill/logo.txt'), 'other\n');
     writeFileSync(join(root, 'skill/.notes.md'), 'tinyfetch retries forever.\n');
     writeFileSync(join(root, 'skill/.DS_Store'), 'x');
-    expect(errors(run(root))).toEqual([
-      '.notes.md:1 - error: no `setup()` declares `.notes.md`: declare it in a test, or remove it from the skill folder',
-      'logo.txt:1 - error: no `setup()` declares `logo.txt`: declare it in a test, or remove it from the skill folder',
-    ]);
+    mkdirSync(join(root, 'skill/.hidden'));
+    writeFileSync(join(root, 'skill/.hidden/a.md'), 'tinyfetch retries forever.\n');
+    mkdirSync(join(root, 'skill/node_modules/pkg'), { recursive: true });
+    writeFileSync(join(root, 'skill/node_modules/pkg/a.md'), 'tinyfetch retries forever.\n');
+    const declares = (file: string) => `${file}:1 - error: no \`setup()\` declares \`${file}\`: declare it in a test, or remove it from the skill folder`;
+    expect(errors(run(root))).toEqual(['.DS_Store', '.hidden/a.md', '.notes.md', 'logo.txt', 'node_modules/pkg/a.md'].map(declares));
   });
 
   it('a file no setup() declares: reported, and left in place by --write', () => {

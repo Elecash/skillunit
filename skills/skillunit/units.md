@@ -43,11 +43,19 @@ Decide: where `unit()` comes from.
 
 - **other-language** — another language: each test writes its record itself, one JSON file per unit in `proof.units`, in version 2 of the contract, whose types `skillunit/unit` exports.
 
+### rule: text-from-code
+
+When: a test writes any text of the skill.
+
+Do: write the skill as code in prose: every claim comes from a test that checks it, or from a value or a name of the code. Text that no test builds, the text of a `setup()` and a unit with no body, carries from the code the value or the name it stands on, with `key()`, a `name`, or a constant listed in `values`, so a change in the code changes its line and the proof stops there. A claim is written once: another unit names it, or builds its words from the same value of the code.
+
+Even when: the text is advice that is right today: advice to leave an option off stands on the default of that option, and only with the default in its line does a change of the default show there.
+
 ### rule: setup-text-from-code
 
 When: a test writes the text of a `setup()`: the description of its file, the `when` of its row in the index, the description of the frontmatter.
 
-Do: build each name of the code in it from the code, with `key()` or a `name`, as in the sentence of a unit, and declare what it uses before the `setup()`, which runs when the file loads.
+Do: build each name of the code in it from the code, with `key()` or a `name`, as in the sentence of a unit, and put each word that names a feature of the code next to the name of that feature, as "cancel it with `signal`" and not "cancel", so whoever fixes a renamed or removed name reads the word next to it; declare what it uses before the `setup()`, which runs when the file loads.
 
 Even when: the text is a short row of the index: one that said "…headers and query" kept `query` after the option and its unit were gone, and every check passed.
 
@@ -91,13 +99,13 @@ Value: `unit(id, spec)` with no body declares a unit no test proves. The build w
 
 When: the body of a fact goes through a list of cases and says which did what.
 
-Value: `u.value(text)` in a body sets the value of a fact from what the body found, in place of `value` in the spec. A rule or a decision refuses it.
+Value: `u.value(text)` in a body sets the value of a fact, in place of `value` in the spec. A rule or a decision refuses it.
 
 ### rule: sentence-and-assertion
 
 When: a test writes the sentence of a fact about what the code does.
 
-Do: put the sentence in `value`, its numbers from constants and its names from the types, and assert in the body what it says. Build it with `u.value()` only when the body goes through a list of cases and the sentence says which did what; its words then come from that list or from a constant, never from an outcome the code does not have.
+Do: put the sentence in `value`, its numbers from constants and its names from the types, and assert in the body what it says. Build it with `u.value()` only when the body goes through a list of cases: the body writes once what it expects of each case, from the code where the code has it, asserts what it sees against that, and builds the sentence from what it expects. A list of the code, such as its exports or the keys of a type, is built from the code, as a constant is.
 
 Even when: a sentence built from the outcome would be shorter to write: a test that goes red when the behaviour changes is what tells a regression from a change that is meant.
 
@@ -105,7 +113,7 @@ Even when: a sentence built from the outcome would be shorter to write: a test t
 
 When: the body of a unit produces a block worth showing: a command, a config, an output.
 
-Value: `u.example(lang, text)` adds a fenced block the body produced, after the unit's regions: under `Right:` in a rule, and under the value of a fact. A decision refuses it. `u.example` is no assertion: with one, as above, the unit is proved; with none, the unit is built and counted as declared, in the proof's summary and in every report.
+Value: `u.example(lang, text)` adds a fenced block the body produced, after the unit's regions: under `Right:` in a rule, and under the value of a fact. A decision refuses it. `u.example` is no assertion, as `body-asserts` says: the example above asserts too, so its unit is proved, and the proof's summary and every report count a unit whose body only shows blocks as declared.
 
 ```ts
 unit('install-the-server', { when: 'the server is not installed.', do: 'run it with `npx`, so nothing is installed for good.' }, (u) => {
@@ -156,9 +164,9 @@ Value: `and(items)` and `or(items)`, from `skillunit/vitest` or `skillunit/unit`
 
 When: a test writes the sentence of a unit with a body.
 
-Do: write no more than the body checks: "every", "any", "always" and "never" need a body that goes through every case, or the sentence names the cases the body tried.
+Do: make the sentence say what the body tries, and no more: a case the sentence claims is a case the body tries. "Each", "every", "any", "all", "always", "never", "no" and "whatever", an article in front of a kind such as "a whole URL", and a plural with no list each claim every case of their kind: add those cases to the body, or have the sentence name the cases it tried.
 
-Even when: the sentence is what the docs of the code say: a body that tries one form proves that form only.
+Even when: the sentence is what the docs of the code say: a body that tries one form proves that form only, and a mistake in a form it leaves out turns no test red.
 
 ### rule: example-is-library-code
 
@@ -172,6 +180,6 @@ Even when: the whole test would show that the example works: set up before the `
 
 When: the tests of the skill use `key()` or an object typed against a type of the code.
 
-Do: start `proof.run` with a type-check that includes the test files, as `npx tsc --noEmit && npx vitest run skill.test`: a key renamed in the code fails there, and only there.
+Do: start `proof.run` with a type-check that includes the test files, as `npx tsc --noEmit && npx vitest run skill.test`: what `key` says fails, fails there.
 
 Even when: the tests pass: a test run that strips the types, as Vitest does, does not check them.

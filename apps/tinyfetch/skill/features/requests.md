@@ -36,7 +36,7 @@ await tf.post("https://api.example.com/users", { name: "Ada" });
 
 When: the code sets `content-type` in `headers`.
 
-Value: a request with a body sends `content-type: application/json`, which replaces a `content-type` of `headers`, so tinyfetch sends no other kind of body; a request with no body sends the `content-type` of `headers` as it is, and none when it sets none.
+Value: a request with a body sends `content-type: application/json`, which replaces a `content-type` of `headers`, its own or its client's, so tinyfetch sends no other kind of body; a request with no body sends the `content-type` of `headers` as it is, and none when it sets none.
 
 ### fact: headers
 
@@ -48,7 +48,7 @@ Value: a request sends `accept: application/json`, then the `headers` of its cli
 
 When: the code passes `query`.
 
-Value: each key of `query` is set on the query string of the URL, as `String(value)` and encoded; a key the path already has takes the new value, and the other keys of the path stay.
+Value: each key of `query` is set on the query string of the URL, as `String(value)` and encoded, whether its value is a string, a number or a boolean, and `0`, `false` and `''` too; a key the path already has takes the new value, and the other keys of the path stay.
 
 ```ts
 await tf.get("https://api.example.com/users", {

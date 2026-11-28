@@ -71,8 +71,9 @@ them about the skill folder as it is. It does not build or compare the skill; th
 
 A question whose unit the skill folder does not have, or whose file is not there, cannot be
 asked; it fails the run where it is declared. On its own, `test` also reports what `check` leaves
-to its proof: a run of the tests that did not exit with 0, a record that is not valid, and a test
-that failed, whose questions were not asked.
+to its proof: a run of the tests that did not exit with 0, a record that is not valid, a test
+that failed, whose questions were not asked, and, when `proof.units` holds no record at all, each
+file of the skill folder, which no `setup()` declares, with the message of the proof.
 
 ## Exit codes
 

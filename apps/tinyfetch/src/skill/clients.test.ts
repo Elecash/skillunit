@@ -3,18 +3,18 @@
 // #region skill:clients
 import { create } from 'tinyfetch';
 // #endregion
-import { tf, type ClientOptions, type RequestOptions } from 'tinyfetch';
+import { tf, TimeoutError, type ClientOptions, type RequestOptions } from 'tinyfetch';
 import { and, code, key, setup, unit } from 'skillunit/vitest';
-import { afterEach, describe, expect } from 'vitest';
+import { afterEach, describe, expect, vi } from 'vitest';
 import { DEFAULT_BASE, JSON_TYPE } from '../request.js';
-import { calls, exported, method, reset, serve } from './helpers.js';
+import { calls, exported, method, methods, reset, serve } from './helpers.js';
 
 afterEach(reset);
 
 setup('clients', {
   file: 'features/clients.md',
   title: 'tinyfetch — clients',
-  when: 'Make many requests to one API with a client',
+  when: `Make many requests to one API with a client from \`${exported('create')}\``,
   description: `What a client made with \`${exported('create')}\` shares between its requests.`,
 });
 
@@ -35,6 +35,18 @@ describe('features/clients.md', () => {
     // #endregion
     await api.get('/users');
     expect(calls[0]!.url).toBe(`${every.baseUrl}/users`);
+    // Each request of the client gets the three: its `baseUrl`, its `headers` and its `timeout`.
+    for (const [name, call] of Object.entries(methods('/users', api))) {
+      serve({ body: {} });
+      await call();
+      expect([calls[0]!.url, new Headers(calls[0]!.init.headers).get('x-team')], name).toEqual([`${every.baseUrl}/users`, every.headers['x-team']]);
+      vi.useFakeTimers();
+      serve({ delay: 100 * every.timeout, body: {} });
+      const late = call().catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(every.timeout);
+      expect(await late, name).toMatchObject({ name: TimeoutError.name, timeout: every.timeout });
+      vi.useRealTimers();
+    }
     // What `tf` sends, next to a client made with nothing.
     serve({ body: {} }, { body: {} });
     await tf.get('/users');
@@ -79,14 +91,19 @@ describe('features/clients.md', () => {
         }
       }
       expect(sent).toEqual(Array.from({ length: 4 }, () => 'https://api.example.com/v1/users'));
-      serve({ body: [] });
-      await api.get('https://other.example.com/x');
-      expect(calls[0]!.url).toBe('https://other.example.com/x');
+      // A whole URL, `http:` or `https:`, in any case: `baseUrl` is not used.
+      for (const whole of ['https://other.example.com/x', 'http://other.example.com/x', 'HTTPS://other.example.com/x', 'Http://other.example.com/x']) {
+        serve({ body: [] });
+        await api.get(whole);
+        expect(calls[0]!.url, whole).toBe(new URL(whole).href);
+      }
+      // A client with no `baseUrl` sends a path to `DEFAULT_BASE`.
+      const fallback = `${DEFAULT_BASE}/users`;
       serve({ body: [] });
       await tf.get('/users');
-      const fallback = calls[0]!.url;
+      expect(calls[0]!.url).toBe(fallback);
       u.value(
-        `a path that is not a whole URL goes after \`${clientOpt('baseUrl')}\`, with one \`/\` between them, whether or not \`${clientOpt('baseUrl')}\` ends with \`/\` and whether or not the path starts with one; a whole URL, such as \`https://other.example.com/x\`, is sent as it is; a client with no \`${clientOpt('baseUrl')}\`, \`${exported('tf')}\` among them, sends \`/users\` to \`${fallback}\`.`,
+        `a path that is not a whole URL goes after \`${clientOpt('baseUrl')}\`, with one \`/\` between them, whether or not \`${clientOpt('baseUrl')}\` ends with \`/\` and whether or not the path starts with one; a whole URL, one that starts with \`http:\` or \`https:\` in any case, such as \`https://other.example.com/x\`, goes to that URL, and \`${clientOpt('baseUrl')}\` is not used; a client with no \`${clientOpt('baseUrl')}\`, \`${exported('tf')}\` among them, sends \`/users\` to \`${fallback}\`.`,
       );
     },
   );
@@ -95,7 +112,7 @@ describe('features/clients.md', () => {
     {
       when: `a key or another query parameter goes on every request of a client.`,
       do: `pass it in the \`${reqOpt('query')}\` of each request, or in the \`${clientOpt('headers')}\` of the client when the API takes it as a header; never put it at the end of \`${clientOpt('baseUrl')}\`. A path is joined after the whole of \`${clientOpt('baseUrl')}\` as text: with \`${clientOpt('baseUrl')}: "${KEYED}"\`, \`${method('get')}("/users")\` goes to \`/v1\` with \`api_key\` set to \`K/users\`.`,
-      evenWhen: `the user asks for the key to be set once, on the client: a client takes ${and(code(Object.keys(EVERY)))}, and no \`${reqOpt('query')}\`.`,
+      evenWhen: `the user asks for the key to be set once, on the client: a client takes ${and(code(Object.keys(EVERY)))}, and no \`${reqOpt('query')}\`, so a parameter the API reads from the query string still goes in the \`${reqOpt('query')}\` of each request.`,
       // What an agent did: it put a key every request needs at the end of `baseUrl`.
       ask: {
         id: 'key-in-the-query',

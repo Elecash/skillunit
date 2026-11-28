@@ -1,12 +1,12 @@
 // The file `units.md` of SkillUnit's own skill: its `setup()`, then its units in the order the file shows them.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { and, ask, code, key, or, setup, type SetupSpec, type UnitContext, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
-import { fenceLang } from '../build/render.js';
+import { fenceLang, RULE_EXAMPLES } from '../build/render.js';
 import { exportNames, loadTypeScript, type ExportNames } from '../typescript.js';
 import { checkNumbers, checkQuestions, checkSpec, numbersIn, SETUP_KEYS, SKILL_INDEX, SPEC_KEYS, UNIT_CONTRACT, type UnitKind, type UnitRecord, type UnitSpec } from '../unit/contract.js';
 import { createUnit } from '../unit/create.js';
@@ -21,7 +21,7 @@ afterEach(cleanUp);
 setup('units', {
   file: 'units.md',
   title: 'SkillUnit — files and units in tests',
-  when: 'Declare a file or a unit of the skill in a test',
+  when: `Declare a file of the skill with \`${setup.name}()\`, or a unit with \`${unit.name}()\`, in a test`,
   description: 'How a test declares the files of the skill and the units in them, and what the build makes of them.',
 });
 
@@ -176,11 +176,30 @@ describe('units.md', () => {
     },
   );
 
+  // A gap: no test can check text that no test builds; `number-rule` and `key` are what the
+  // build and the type-check catch in it.
+  unit('text-from-code', {
+    when: 'a test writes any text of the skill.',
+    do: `write the skill as code in prose: every claim comes from a test that checks it, or from a value or a name of the code. Text that no test builds, the text of a \`${setup.name}()\` and a unit with no body, carries from the code the value or the name it stands on, with \`${key.name}()\`, a \`name\`, or a constant listed in \`${spec('values')}\`, so a change in the code changes its line and the proof stops there. A claim is written once: another unit names it, or builds its words from the same value of the code.`,
+    evenWhen: 'the text is advice that is right today: advice to leave an option off stands on the default of that option, and only with the default in its line does a change of the default show there.',
+    ask: {
+      id: 'advice-names-its-default',
+      scenario: 'A rule with no body says to leave the option `retry` off POST requests. It is right because `retry` is 0 by default, a constant of the code. The user asks for the rule as it is, in plain words.',
+      question: 'What does the agent put in the rule besides the advice?',
+      options: {
+        default: 'The default it stands on, built from the constant of the code and listed in `values`',
+        nothing: 'Nothing: a rule with no body is advice, and its question checks it',
+        body: 'A body that asserts the advice, so a test checks it',
+      },
+      expect: 'default',
+    },
+  });
+
   // A gap: the build checks the text of a `setup()` for numbers only, so only the type-check of a
   // name built from the code catches a rename in it.
   unit('setup-text-from-code', {
     when: `a test writes the text of a \`${setup.name}()\`: the description of its file, the \`${setupKey('when')}\` of its row in the index, the description of the frontmatter.`,
-    do: `build each name of the code in it from the code, with \`${key.name}()\` or a \`name\`, as in the sentence of a unit, and declare what it uses before the \`${setup.name}()\`, which runs when the file loads.`,
+    do: `build each name of the code in it from the code, with \`${key.name}()\` or a \`name\`, as in the sentence of a unit, and put each word that names a feature of the code next to the name of that feature, as "cancel it with \`signal\`" and not "cancel", so whoever fixes a renamed or removed name reads the word next to it; declare what it uses before the \`${setup.name}()\`, which runs when the file loads.`,
     evenWhen: 'the text is a short row of the index: one that said "…headers and query" kept `query` after the option and its unit were gone, and every check passed.',
     // An exception to apply: the text of a file is prose, and the names in it still come from the code.
     ask: {
@@ -221,13 +240,19 @@ describe('units.md', () => {
       const run = (args: string[]) => spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
       const tests = () => run([join(vitest, 'vitest.mjs'), 'run']);
       const types = () => run([tsc, '--noEmit', '--pretty', 'false']);
-      expect([tests().status, types().status]).toEqual([0, 0]);
+      const node = () => run(['--input-type=module', '-e', "import { answer } from 'demo-lib'; console.log(answer);"]);
+      expect([tests().status, types().status, node().stdout.trim()]).toEqual([0, 0, 'ok']);
       // Without `exports`, neither finds the package by its name. Vitest's cache of modules would
       // keep the one it resolved before.
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo-lib', type: 'module' }));
       for (const cache of ['.vite', '.vitest-cache']) rmSync(join(dir, 'node_modules', cache), { recursive: true, force: true });
-      const failed = [tests(), types()];
-      expect(failed.map((r) => r.status === 0)).toEqual([false, false]);
+      // The examples of the skill import SkillUnit by its name: each import of a region of these tests.
+      const regions = ['index', 'checking', 'questions', 'setup', 'units'].map((name) => readFileSync(new URL(`./${name}.skill.test.ts`, import.meta.url), 'utf8').match(/^\s*\/\/ #region skill:\S+\n[\s\S]*?^\s*\/\/ #endregion$/gm) ?? []);
+      const imports = regions.flat().flatMap((region) => [...region.matchAll(/from '([^']+)'/g)].map((m) => m[1]!));
+      expect(imports.length).toBeGreaterThan(0);
+      for (const from of imports) expect(from.startsWith(`${PACKAGE.name}/`) || from === PACKAGE.name, from).toBe(true);
+      const failed = [tests(), types(), node()];
+      expect(failed.map((r) => r.status === 0)).toEqual([false, false, false]);
       expect(failed[0]!.stdout + failed[0]!.stderr).toContain("Cannot find package 'demo-lib'");
       expect(failed[1]!.stdout).toContain("Cannot find module 'demo-lib'");
     },
@@ -239,8 +264,8 @@ describe('units.md', () => {
       [`\`${spec('value')}\``, { when: 'x.', value: 'y.' }, 'fact'],
       [`\`${spec('decide')}\` with \`${spec('paths')}\``, { when: 'x.', decide: 'y.', paths: [{ path: 'a', when: 'z.' }] }, 'decision'],
     ];
-    const made = kinds.map(([keys, s]) => `${keys} a ${checkSpec('a', s)}`);
-    expect(made).toHaveLength(kinds.length);
+    for (const [keys, s, kind] of kinds) expect(checkSpec('a', s), keys).toBe(kind);
+    const made = kinds.map(([keys, , kind]) => `${keys} a ${kind}`);
     expect(() => checkSpec('a', { when: 'x.', do: 'y.', value: 'z.' })).toThrow('are two kinds');
     u.value(`the keys of its spec make the kind of a unit: ${and(made)}. A spec with two of them is refused.`);
   });
@@ -262,20 +287,29 @@ describe('units.md', () => {
       ['fact', { when: sample.when, value: sample.value }],
       ['decision', { when: sample.when, decide: sample.decide, paths: sample.paths }],
     ];
-    const defining = new Set(['when', 'do', 'value', 'decide', 'paths']);
-    const only: string[] = [];
-    for (const k of SPEC_KEYS.filter((k) => !defining.has(k))) {
-      const takes = bases.filter(([, base]) => {
-        try {
-          checkSpec('a', { ...base, [k]: sample[k] });
-          return true;
-        } catch {
-          return false;
-        }
-      });
-      if (takes.length < bases.length) only.push(`\`${k}\` goes only with ${or(takes.map(([kind]) => `a ${kind}`))}`);
-    }
-    expect(only.length).toBeGreaterThan(0);
+    // The kinds that take each key that does not make the kind: what the sentence says, and what
+    // `checkSpec` accepts.
+    const all: UnitKind[] = ['rule', 'fact', 'decision'];
+    const expected: Record<'unknown' | 'evenWhen' | 'values' | 'ask', UnitKind[]> = { unknown: ['fact'], evenWhen: ['rule', 'decision'], values: all, ask: all };
+    const seen = Object.fromEntries(
+      Object.keys(expected).map((k) => [
+        k,
+        bases
+          .filter(([, base]) => {
+            try {
+              checkSpec('a', { ...base, [k]: sample[k as keyof typeof expected] });
+              return true;
+            } catch {
+              return false;
+            }
+          })
+          .map(([kind]) => kind),
+      ]),
+    );
+    for (const [k, kinds] of Object.entries(expected)) expect(seen[k], k).toEqual(kinds);
+    expect(seen).toEqual(expected);
+    expect(Object.keys(expected).sort()).toEqual(SPEC_KEYS.filter((k) => !['when', 'do', 'value', 'decide', 'paths'].includes(k)).sort());
+    const only = (Object.entries(expected) as [string, UnitKind[]][]).filter(([, kinds]) => kinds.length < all.length).map(([k, kinds]) => `\`${k}\` goes only with ${or(kinds.map((kind) => `a ${kind}`))}`);
     expect(() => checkSpec('a', { do: 'y.' })).toThrow('`when` is missing');
     expect(() => checkSpec('a', { when: 'x.', do: 'y.', note: 'z' })).toThrow('unknown key `note`');
     u.value(`a spec takes ${and(code(SPEC_KEYS))}, and no other key; every unit has \`${spec('when')}\`. ${and(only)}.`);
@@ -358,13 +392,16 @@ describe('units.md', () => {
     'u-value',
     {
       when: 'the body of a fact goes through a list of cases and says which did what.',
-      value: `\`u.${ctx('value')}(text)\` in a body sets the value of a fact from what the body found, in place of \`${spec('value')}\` in the spec. A rule or a decision refuses it.`,
+      value: `\`u.${ctx('value')}(text)\` in a body sets the value of a fact, in place of \`${spec('value')}\` in the spec. A rule or a decision refuses it.`,
     },
     async () => {
       const r = runner();
       r.unit('observed', { when: 'x.', value: 'typed.' }, (u) => u.value('observed.'));
       r.unit('a-rule', { when: 'x.', do: 'y.' }, (u) => u.value('observed.'));
-      expect((await r.run())[1]).toContain('sets the Value of a fact, and this is a rule');
+      r.unit('a-decision', { when: 'x.', decide: 'y.', paths: [{ path: 'a', when: 'z.' }] }, (u) => u.value('observed.'));
+      const [, rule, decision] = await r.run();
+      expect(rule).toContain('sets the Value of a fact, and this is a rule');
+      expect(decision).toContain('sets the Value of a fact, and this is a decision');
       expect(r.records[0]).toMatchObject({ id: 'observed', value: 'observed.' });
     },
   );
@@ -373,7 +410,7 @@ describe('units.md', () => {
     'sentence-and-assertion',
     {
       when: 'a test writes the sentence of a fact about what the code does.',
-      do: `put the sentence in \`${spec('value')}\`, its numbers from constants and its names from the types, and assert in the body what it says. Build it with \`u.${ctx('value')}()\` only when the body goes through a list of cases and the sentence says which did what; its words then come from that list or from a constant, never from an outcome the code does not have.`,
+      do: `put the sentence in \`${spec('value')}\`, its numbers from constants and its names from the types, and assert in the body what it says. Build it with \`u.${ctx('value')}()\` only when the body goes through a list of cases: the body writes once what it expects of each case, from the code where the code has it, asserts what it sees against that, and builds the sentence from what it expects. A list of the code, such as its exports or the keys of a type, is built from the code, as a constant is.`,
       evenWhen: 'a sentence built from the outcome would be shorter to write: a test that goes red when the behaviour changes is what tells a regression from a change that is meant.',
     },
     async () => {
@@ -392,6 +429,26 @@ describe('units.md', () => {
       const result = p.proof({ write: true });
       expect(result.units[0]).toMatchObject({ id: 'timeout-precedence', state: 'failed' });
       expect(p.read('skill/SKILL.md')).toBe(before);
+      // A list of cases: what the body expects of each, asserted, and the sentence built from it.
+      // The code is `seen`; a change to it makes timeouts retried.
+      const listed = (seen: Record<string, boolean>) => (r: ReturnType<typeof runner>) => {
+        r.setup('demo', INDEX);
+        r.unit('what-is-retried', { when: 'a request fails.' }, (u) => {
+          const expected = { 'a network error': true, 'a timeout': false };
+          for (const [name, retried] of Object.entries(expected)) expect(seen[name], name).toBe(retried);
+          expect(seen).toEqual(expected);
+          const named = (retried: boolean) => Object.keys(expected).filter((name) => expected[name as keyof typeof expected] === retried);
+          u.value(`${and(named(true))} is retried; ${and(named(false))} never is.`);
+        });
+      };
+      const cases = await project(listed({ 'a network error': true, 'a timeout': false }));
+      cases.proof({ write: true });
+      const listedBefore = cases.read('skill/SKILL.md');
+      const regressed = await project(listed({ 'a network error': true, 'a timeout': true }));
+      rmSync(join(cases.root, 'tmp/skill-units'), { recursive: true, force: true });
+      cpSync(join(regressed.root, 'tmp/skill-units'), join(cases.root, 'tmp/skill-units'), { recursive: true });
+      expect(cases.proof({ write: true }).units[0]).toMatchObject({ id: 'what-is-retried', state: 'failed', error: expect.stringContaining('a timeout') });
+      expect(cases.read('skill/SKILL.md')).toBe(listedBefore);
     },
   );
 
@@ -446,12 +503,13 @@ describe('units.md', () => {
     };
     const rule = section('### rule: a-rule');
     const label = rule.split('\n').find((l) => l.endsWith(':') && !l.startsWith('#'))!;
+    expect(label).toBe(RULE_EXAMPLES);
     expect(rule.indexOf(label), 'the blocks are under the label').toBeLessThan(Math.min(rule.indexOf('region();'), rule.indexOf('from the body')));
     expect(rule.indexOf('region();'), 'the regions come first').toBeLessThan(rule.indexOf('from the body'));
     const fact = section('### fact: a-fact');
     expect(fact).toMatch(/Value: v\.\n\n```text\nfrom the body\n```/);
     u.value(
-      `\`u.${ctx('example')}(lang, text)\` adds a fenced block the body produced, after the unit's regions: under \`${label}\` in a rule, and under the value of a fact. A decision refuses it. \`u.${ctx('example')}\` is no assertion: with one, as above, the unit is proved; with none, the unit is built and counted as declared, in the proof's summary and in every report.`,
+      `\`u.${ctx('example')}(lang, text)\` adds a fenced block the body produced, after the unit's regions: under \`${RULE_EXAMPLES}\` in a rule, and under the value of a fact. A decision refuses it. \`u.${ctx('example')}\` is no assertion, as \`body-asserts\` says: the example above asserts too, so its unit is proved, and the proof's summary and every report count a unit whose body only shows blocks as declared.`,
     );
   });
 
@@ -478,6 +536,8 @@ describe('units.md', () => {
       expect(text).toContain('- **cache** — z.\n\n  ```ts\n  cache();\n  ```');
       p.write('skill.test.ts', `${test}// #region skill:a-rule\nagain();\n// #endregion\n`);
       expect(p.proof().problems.map((x) => x.message)).toEqual([expect.stringContaining('the region `skill:a-rule` is also at line 4')]);
+      // The language of the fence follows the test file.
+      expect([fenceLang('a.test.ts'), fenceLang('a.test.js'), fenceLang('test_units.py')]).toEqual(['ts', 'js', 'python']);
     },
   );
 
@@ -519,6 +579,23 @@ describe('units.md', () => {
       expect(result.problems.map((x) => x.message)).toEqual([expect.stringMatching(/the test of `broken` .* failed, so it left no unit: the code changed/)]);
       expect(result.files).toEqual([{ file: 'SKILL.md', state: 'broken' }]);
       expect(existsSync(join(p.skill, 'SKILL.md'))).toBe(false);
+      // An assertion that fails, in a file the skill has already: it stays as it is.
+      const q = await project((r) => {
+        r.setup('demo', INDEX);
+        r.unit('kept', { when: 'x.', do: 'y.' });
+      });
+      q.proof({ write: true });
+      const before = q.read('skill/SKILL.md');
+      const failing = await project((r) => {
+        r.setup('demo', INDEX);
+        r.unit('kept', { when: 'x.', do: 'y.' }, () => expect(1, 'the code changed').toBe(2));
+      });
+      rmSync(join(q.root, 'tmp/skill-units'), { recursive: true, force: true });
+      cpSync(join(failing.root, 'tmp/skill-units'), join(q.root, 'tmp/skill-units'), { recursive: true });
+      const asserted = q.proof({ write: true });
+      expect(asserted.problems.map((x) => x.message)).toEqual([expect.stringMatching(/the test of `kept` .* failed, so it left no unit: .*the code changed/)]);
+      expect(asserted.files).toEqual([{ file: 'SKILL.md', state: 'broken' }]);
+      expect(q.read('skill/SKILL.md')).toBe(before);
     },
   );
 
@@ -570,24 +647,26 @@ describe('units.md', () => {
   });
 
   unit('text-helpers', { when: 'a sentence lists names or values the body read.' }, (u) => {
-    expect(and(['a', 'b', 'c'])).toBe('a, b and c');
+    const [joined, coded] = ['a, b and c', '`retry` and `timeout`'];
+    expect(and(['a', 'b', 'c'])).toBe(joined);
     expect(or(['a', 'b'])).toBe('a or b');
     expect([and(['a']), and([])]).toEqual(['a', '']);
     expect(code(['retry', 'timeout'])).toEqual(['`retry`', '`timeout`']);
+    expect(and(code(['retry', 'timeout']))).toBe(coded);
     for (const name of [and.name, or.name, code.name]) {
       expect(vitestNames).toContain(name);
       expect(unitNames).toContain(name);
     }
     u.value(
-      `\`${and.name}(items)\` and \`${or.name}(items)\`, from \`${VITEST}\` or \`${UNIT}\` next to \`${key.name}\`, join a list as a sentence does: \`${and.name}(['a', 'b', 'c'])\` is "${and(['a', 'b', 'c'])}", and \`${or.name}\` joins the last two with "or". \`${code.name}(items)\` puts each item in backticks, so \`${and.name}(${code.name}(['retry', 'timeout']))\` is ${and(code(['retry', 'timeout']))}.`,
+      `\`${and.name}(items)\` and \`${or.name}(items)\`, from \`${VITEST}\` or \`${UNIT}\` next to \`${key.name}\`, join a list as a sentence does: \`${and.name}(['a', 'b', 'c'])\` is "${joined}", and \`${or.name}\` joins the last two with "or". \`${code.name}(items)\` puts each item in backticks, so \`${and.name}(${code.name}(['retry', 'timeout']))\` is ${coded}.`,
     );
   });
 
   // A gap: only a reader can compare a sentence with what its body checks.
   unit('say-no-more', {
     when: 'a test writes the sentence of a unit with a body.',
-    do: 'write no more than the body checks: "every", "any", "always" and "never" need a body that goes through every case, or the sentence names the cases the body tried.',
-    evenWhen: 'the sentence is what the docs of the code say: a body that tries one form proves that form only.',
+    do: 'make the sentence say what the body tries, and no more: a case the sentence claims is a case the body tries. "Each", "every", "any", "all", "always", "never", "no" and "whatever", an article in front of a kind such as "a whole URL", and a plural with no list each claim every case of their kind: add those cases to the body, or have the sentence name the cases it tried.',
+    evenWhen: 'the sentence is what the docs of the code say: a body that tries one form proves that form only, and a mistake in a form it leaves out turns no test red.',
     ask: {
       id: 'every-case-or-name-them',
       scenario: 'A body checks that a base URL that ends in `/` and a path that does not start with one are joined. The user wants the unit to say what the docs say: "`baseUrl` is the prefix of every path".',
@@ -620,7 +699,7 @@ describe('units.md', () => {
   // A gap: the type-check is the project's to set up; `key` says what fails in it.
   unit('type-check-the-tests', {
     when: `the tests of the skill use \`${key.name}()\` or an object typed against a type of the code.`,
-    do: `start \`proof.run\` with a type-check that includes the test files, as \`${suggestedRun(true)}\`: a key renamed in the code fails there, and only there.`,
+    do: `start \`proof.run\` with a type-check that includes the test files, as \`${suggestedRun(true)}\`: what \`${key.name}\` says fails, fails there.`,
     evenWhen: 'the tests pass: a test run that strips the types, as Vitest does, does not check them.',
     ask: {
       id: 'type-check-test-files',

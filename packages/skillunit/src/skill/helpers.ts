@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Config } from '../config.js';
 import { CONFIG_FILE, DEFAULT_THRESHOLDS, loadConfig } from '../config.js';
+import { ENV_FILE } from '../env.js';
 import { PROVIDER_NAMES, PROVIDERS } from '../models/providers.js';
 import { runProof, type ProofResult } from '../proof/layer.js';
 import type { CheckReport } from '../report/types.js';
@@ -75,9 +76,9 @@ export function envLayout() {
   mkdirSync(join(repo, '.git'), { recursive: true });
   mkdirSync(join(repo, 'apps', 'app'), { recursive: true });
   mkdirSync(join(repo, 'apps', 'other'), { recursive: true });
-  writeFileSync(join(outside, '.env'), 'OUTSIDE=1\n');
-  writeFileSync(join(repo, '.env'), 'TYPESAFE_API_KEY=root-key\n');
-  writeFileSync(join(repo, 'apps', 'app', '.env'), 'TYPESAFE_API_KEY=app-key\n');
+  writeFileSync(join(outside, ENV_FILE), 'OUTSIDE=1\n');
+  writeFileSync(join(repo, ENV_FILE), 'TYPESAFE_API_KEY=root-key\n');
+  writeFileSync(join(repo, 'apps', 'app', ENV_FILE), 'TYPESAFE_API_KEY=app-key\n');
   return { outside, repo };
 }
 

@@ -1,6 +1,6 @@
 # tinyfetch — errors
 
-What a failed request rejects with, and how to tell one failure from another.
+What a failed request rejects with, such as an `HttpError` or a `TimeoutError`, and how `isHttpError` tells them apart.
 
 ```ts
 import { isHttpError, tf } from "tinyfetch";
@@ -24,7 +24,7 @@ Value: it rejects as a request with no `retry` does, with the error of its last 
 
 When: the code catches the error of a request.
 
-Do: test it with `isHttpError(error)`, not `instanceof HttpError`: `isHttpError` is also true for an `HttpError` of another copy of tinyfetch, and it is false for a `TimeoutError`, a `TypeError` of the network, `null`, and an object with a `status` that is not an `Error`.
+Do: test it with `isHttpError(error)`, not `instanceof HttpError`: `isHttpError` is also true for an `HttpError` of another copy of tinyfetch, and it is false for a `TimeoutError`, a `TypeError` of the network, `null`, and an object that is not an `Error`, even one whose `name` is `'HttpError'` and whose `status` is a number.
 
 Right:
 

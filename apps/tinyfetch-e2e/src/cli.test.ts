@@ -10,6 +10,22 @@ afterAll(() => App.removeAll());
 
 const run = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
 
+/**
+ * A project with a skill and the one record its tests would leave: the `setup()` of `SKILL.md`,
+ * with no unit and no question, so the questions are none. Without `proof.run`, `test` reads it.
+ */
+function tinyProject(prefix: string): { root: string; settings: string } {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  mkdirSync(join(root, 'skill'));
+  writeFileSync(join(root, 'skill', 'SKILL.md'), '---\nname: tiny\ndescription: A tiny skill.\n---\n\n# Tiny\n\nRetry only GET requests.\n');
+  mkdirSync(join(root, 'tmp/skill-units'), { recursive: true });
+  const record = { skillunit: 2, id: 'tiny', file: 'tiny.test.ts', line: 1, test: 'file tiny: Tiny', status: 'passed', kind: 'file', skillFile: 'SKILL.md', title: 'Tiny', description: 'A tiny skill.', frontmatter: { name: 'tiny', description: 'A tiny skill.' } };
+  writeFileSync(join(root, 'tmp/skill-units/tiny.json'), `${JSON.stringify(record, null, 2)}\n`);
+  const settings = 'skill: ./skill\nproof: {}\n';
+  writeFileSync(join(root, 'skillunit.yaml'), settings);
+  return { root, settings };
+}
+
 describe('exit 2 with a JSON reporter', () => {
   it('prints the error as JSON on stdout as well as on stderr', () => {
     for (const args of [['proof', '--reporter', 'json', '--bogus'], ['check', '--json', '--config', 'missing.yaml']]) {
@@ -32,6 +48,29 @@ describe('exit 2 with a JSON reporter', () => {
     const result = run('lint');
     expect(result.status).toBe(2);
     expect(result.stderr).toBe('skillunit: unknown command "lint". Run `skillunit --help`.\n');
+  });
+});
+
+describe('--no-run with no records', () => {
+  // A skill folder and no record in `proof.units`: no `setup()` declares any file.
+  const root = mkdtempSync(join(tmpdir(), 'skillunit-no-records-'));
+  mkdirSync(join(root, 'skill/features'), { recursive: true });
+  writeFileSync(join(root, 'skill/SKILL.md'), '# Skill\n');
+  writeFileSync(join(root, 'skill/features/a.md'), '# A\n');
+  writeFileSync(join(root, 'skillunit.yaml'), 'skill: ./skill\nproof: {}\n');
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const command = (name: string) => spawnSync(process.execPath, [CLI, name, '--no-run', '--dry-run', '--reporter', 'json'], { cwd: root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
+
+  it('fails test as it fails check, with the same messages', () => {
+    const test = command('test');
+    const check = command('check');
+    expect([test.status, check.status]).toEqual([1, 1]);
+    const [t, c] = [JSON.parse(test.stdout), JSON.parse(check.stdout)];
+    expect([t.ok, c.ok]).toEqual([false, false]);
+    const messages = (problems: { message: string }[]) => problems.map((p) => p.message).sort();
+    const expected = ['SKILL.md', 'features/a.md'].map((f) => `no \`setup()\` declares \`${f}\`: declare it in a test, or remove it from the skill folder`);
+    expect(messages(c.proof.problems)).toEqual(expected);
+    expect(messages(t.test.problems)).toEqual(expected);
   });
 });
 
@@ -69,13 +108,7 @@ describe('a report through a pipe', () => {
 
 describe('the decision model provider', () => {
   // Outside any git repository, so no .env above it supplies a key.
-  const project = mkdtempSync(join(tmpdir(), 'skillunit-provider-'));
-  // A skill whose `proof.run` declares nothing: the questions are none.
-  const skill = '---\nname: tiny\ndescription: A tiny skill.\n---\n\n# Tiny\n\nRetry only GET requests.\n';
-  mkdirSync(join(project, 'skill'));
-  writeFileSync(join(project, 'skill', 'SKILL.md'), skill);
-  const settings = 'skill: ./skill\nproof: { run: "true" }\n';
-  writeFileSync(join(project, 'skillunit.yaml'), settings);
+  const { root: project, settings } = tinyProject('skillunit-provider-');
   writeFileSync(join(project, 'mine.mjs'), "export default { id: 'mine', limits: { perQuestionTokens: 1000, perRequestTokens: 2000 }, decide: async () => { throw new Error('not sent'); } };\n");
   writeFileSync(join(project, 'module.yaml'), `${settings}model: ./mine.mjs\n`);
   afterAll(() => rmSync(project, { recursive: true, force: true }));
@@ -139,12 +172,7 @@ describe('the table reporter by unit', () => {
 });
 
 describe('the thresholds of a yes/no question', () => {
-  const project = mkdtempSync(join(tmpdir(), 'skillunit-thresholds-'));
-  const skill = '---\nname: tiny\ndescription: A tiny skill.\n---\n\n# Tiny\n\nRetry only GET requests.\n';
-  mkdirSync(join(project, 'skill'));
-  writeFileSync(join(project, 'skill', 'SKILL.md'), skill);
-  const settings = 'skill: ./skill\nproof: { run: "true" }\n';
-  writeFileSync(join(project, 'skillunit.yaml'), settings);
+  const { root: project, settings } = tinyProject('skillunit-thresholds-');
   writeFileSync(join(project, 'low-yes.yaml'), `${settings}thresholds: { yes: 0.3 }\n`);
   afterAll(() => rmSync(project, { recursive: true, force: true }));
 

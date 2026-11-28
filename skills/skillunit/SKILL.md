@@ -15,10 +15,10 @@ import { ask, setup, unit } from 'skillunit/vitest';
 
 | Task | File |
 | --- | --- |
-| Build the skill, check it, or read what a check reports | [checking.md](checking.md) |
-| Add or fix a question for the decision model | [questions.md](questions.md) |
-| Add SkillUnit to a project, or change its settings | [setup.md](setup.md) |
-| Declare a file or a unit of the skill in a test | [units.md](units.md) |
+| Build the skill with `proof`, check it with `check`, or read what a check reports | [checking.md](checking.md) |
+| Add or fix a question for the decision model, with `ask()` or the `ask` of a unit | [questions.md](questions.md) |
+| Add SkillUnit to a project with `skillunit init`, or change `skillunit.yaml` | [setup.md](setup.md) |
+| Declare a file of the skill with `setup()`, or a unit with `unit()`, in a test | [units.md](units.md) |
 
 ## Rules
 

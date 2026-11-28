@@ -20,7 +20,7 @@ afterEach(cleanUp);
 setup('checking', {
   file: 'checking.md',
   title: 'SkillUnit — building and checking',
-  when: 'Build the skill, check it, or read what a check reports',
+  when: `Build the skill with \`${command('proof')}\`, check it with \`${command('check')}\`, or read what a check reports`,
   description: 'What each command checks, the options it takes, and what it reports.',
 });
 
@@ -68,6 +68,7 @@ describe('checking.md', () => {
     const refused = await cli(p.root, [command('test'), write]);
     expect(refused.status).toBe(EXIT.usage);
     expect(refused.stderr).toContain(`test does not take ${write}`);
+    for (const c of commands) expect((await cli(p.root, [c, '--bogus'])).status, `${c} --bogus`).toBe(EXIT.usage);
     const groups = new Map<string, string[]>();
     for (const c of commands) groups.set(OPTIONS[c].join(' '), [...(groups.get(OPTIONS[c].join(' ')) ?? []), c]);
     const takes = [...groups.values()].map((same) => `${and(code(same))} ${same.length > 1 ? 'take' : 'takes'} ${and(code(OPTIONS[same[0] as keyof typeof OPTIONS]))}.`);
@@ -143,6 +144,17 @@ describe('checking.md', () => {
       const wrote = p.proof({ write: true });
       expect([p.read('skill/SKILL.md'), p.read('skill/retries.md')]).toEqual(before);
       expect(wrote.problems).toContainEqual(expect.objectContaining({ file: 'SKILL.md', severity: 'warning', message: expect.stringContaining(`\`${write}\` left \`SKILL.md\` as it is`) }));
+      // The records of both files, and not of the unit of `retries.md`: the unit is the one reported.
+      const unit = await built();
+      for (const name of ['0-demo.json', '1-read-the-docs.json', '2-retries.json']) unit.write(`saved/${name}`, unit.read(`tmp/skill-units/${name}`));
+      unit.write('restore.mjs', "import { copyFileSync } from 'node:fs';\nfor (const name of ['0-demo.json', '1-read-the-docs.json', '2-retries.json']) copyFileSync(`saved/${name}`, `tmp/skill-units/${name}`);\nprocess.exit(1);\n");
+      unit.write(CONFIG_FILE, 'skill: ./skill\nproof:\n  run: "node restore.mjs"\n');
+      const retries = unit.read('skill/retries.md');
+      expect(unit.proof().problems.filter((x) => !x.run)).toEqual([
+        expect.objectContaining({ file: 'retries.md', unit: 'wait-before-retry', message: expect.stringContaining('this run left no record of it while `proof.run` failed: see the finding on the run') }),
+      ]);
+      unit.proof({ write: true });
+      expect(unit.read('skill/retries.md')).toBe(retries);
     },
   );
 
@@ -167,6 +179,14 @@ describe('checking.md', () => {
       expect(failed.problems).toEqual([expect.objectContaining({ run: true, message: expect.stringContaining('left no record in `tmp/skill-units`: it failed before any test wrote one. Its output:\na.ts(1,14): error TS2322') })]);
       expect(failed.files).toEqual([]);
       expect([p.read('skill/SKILL.md'), p.read('skill/retries.md')]).toEqual(before);
+      // An output longer than that: its first lines, and how many more.
+      p.write('long.mjs', `for (let i = 1; i <= ${RUN_LINES + 5}; i++) console.log(\`error \${i}\`);\nprocess.exit(2);\n`);
+      p.write(CONFIG_FILE, 'skill: ./skill\nproof:\n  run: "node long.mjs"\n');
+      const [long] = p.proof().problems;
+      const shown = Array.from({ length: RUN_LINES }, (_, i) => `error ${i + 1}`).join('\n');
+      expect(long!.message).toContain(`The start of its output:\n${shown}\n… and 5 more lines`);
+      expect(long!.message).not.toContain(`error ${RUN_LINES + 1}`);
+      p.write(CONFIG_FILE, `skill: ./skill\nproof:\n  run: "node ${JSON.stringify(tsc).slice(1, -1)} --noEmit --pretty false && node tests.mjs"\n`);
       p.write('a.ts', 'export const retries: number = 2;\n');
       expect(p.proof().ok, 'with no type error, the proof passes').toBe(true);
     },
@@ -200,15 +220,18 @@ describe('checking.md', () => {
   unit(
     'extra-file',
     {
-      when: 'the skill folder has a Markdown file of its own.',
-      value: `a Markdown file in the skill folder that no \`${setup.name}()\` declares is reported, and \`${write}\` leaves it there.`,
+      when: 'the skill folder has a file of its own.',
+      value: `a file in the skill folder that no \`${setup.name}()\` declares is reported, whatever its name and wherever it is, in a dot folder or \`node_modules\` too, and \`${write}\` leaves it there.`,
     },
     async () => {
       const p = await built();
-      p.write('skill/notes.md', '# Notes\n');
-      expect(p.proof().problems.map((x) => [x.file, x.message])).toEqual([['notes.md', expect.stringContaining('no `setup()` declares `notes.md`')]]);
+      const extra = { 'notes.md': '# Notes\n', 'logo.txt': 'logo\n', '.notes.md': '# Notes\n', '.hidden/a.md': '# A\n', 'node_modules/a.md': '# A\n' };
+      for (const [file, text] of Object.entries(extra)) p.write(`skill/${file}`, text);
+      expect(p.proof().problems.map((x) => [x.file, x.message]).sort()).toEqual(
+        Object.keys(extra).sort().map((file) => [file, expect.stringContaining(`no \`setup()\` declares \`${file}\``)]),
+      );
       p.proof({ write: true });
-      expect(p.read('skill/notes.md')).toBe('# Notes\n');
+      for (const [file, text] of Object.entries(extra)) expect(p.read(`skill/${file}`)).toBe(text);
     },
   );
 
@@ -226,6 +249,10 @@ describe('checking.md', () => {
       expect(result.ok).toBe(true);
       expect(result.run).toEqual({ skipped: 'no-run' });
       expect(result.summary.units).toBe(2);
+      for (const c of [command('test'), command('check')]) {
+        const ran = report(await cli(p.root, [c, option('check', '--no-run'), dryRun, '--json']));
+        expect([ran.ok, ran.proof?.configured ? ran.proof.run : ran.test?.run], c).toEqual([true, { skipped: 'no-run' }]);
+      }
       expect(p.proof().ok).toBe(false);
     },
   );
@@ -244,6 +271,10 @@ describe('checking.md', () => {
       expect(ran.requests[0]).toMatchObject({ verdicts: [{ id: 'retry-get', answer: '(dry run)' }] });
       expect(ran.requests[0]!.estimatedTokens).toBeGreaterThan(0);
       expect(ran.requests[1]!.error).toContain('no heading "Timeouts"');
+      const small = stub(() => new Error('nothing should be sent'), { perQuestionTokens: 10, perRequestTokens: 20 });
+      const large = await runAll(config, small.model, collected(question('retry-get')), { dryRun: true });
+      expect(small.calls).toHaveLength(0);
+      expect(large.requests[0]!.error).toMatch(/^too large: /);
     },
   );
 
@@ -278,12 +309,14 @@ describe('checking.md', () => {
       git('add', '-A');
       git('commit', '-q', '-m', 'skill');
       git('checkout', '-q', '-b', 'feature');
+      p.write('skill/SKILL.md', `${p.read('skill/SKILL.md')}\nA line committed on the branch.\n`);
+      git('commit', '-q', '-am', 'on the branch');
       edit(p);
       p.write('skill/new.md', '# New\n');
       const changed = changedSkillFiles(p.skill, 'main');
-      expect(changed.files.sort()).toEqual(['new.md', 'retries.md']);
+      expect(changed.files.sort()).toEqual(['SKILL.md', 'new.md', 'retries.md']);
       const select = changedSelection(changed);
-      expect([question('in-retries', { file: 'retries.md' }), question('in-index', { file: 'SKILL.md' }), question('with-retries', { file: 'SKILL.md', withFiles: ['retries.md'] })].map(select)).toEqual([true, false, true]);
+      expect([question('in-retries', { file: 'retries.md' }), question('in-index', { file: 'SKILL.md' }), question('with-retries', { file: 'SKILL.md', withFiles: ['retries.md'] }), question('in-errors', { file: 'errors.md' })].map(select)).toEqual([true, true, true, false]);
       const repo = new Git(p.root);
       expect(defaultBase(repo)).toBe('main');
       git('update-ref', 'refs/remotes/origin/develop', 'HEAD');

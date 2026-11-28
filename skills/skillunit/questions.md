@@ -26,7 +26,7 @@ Value: each phrasing is asked on its own, and the question passes when most of t
 
 When: a verdict is close to its threshold.
 
-Value: a verdict within `margin`, 0.13 by default, of its threshold is marked borderline: the next run may decide it the other way. A borderline pass still passes.
+Value: a verdict is marked borderline when the next run may decide it the other way: a right answer within `margin`, 0.13 by default, of `choice`, or tied at the top; a wrong answer whose expected option is within `margin` of it, whatever the threshold; a yes or no verdict within `margin` of its threshold. A borderline pass still passes.
 
 ### fact: what-the-model-reads
 

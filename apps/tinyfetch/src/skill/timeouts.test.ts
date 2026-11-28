@@ -16,9 +16,9 @@ afterEach(reset);
 
 setup('timeouts', {
   file: 'features/timeouts.md',
-  title: 'tinyfetch — timeouts and cancelling',
-  when: 'Time out or cancel a request',
-  description: 'How long a request waits for the server, and how to stop it sooner.',
+  title: `tinyfetch — ${opt('timeout')} and ${opt('signal')}`,
+  when: `Time out a request with \`${opt('timeout')}\`, or cancel it with \`${opt('signal')}\``,
+  description: `How long \`${opt('timeout')}\` lets a request wait for the server, and how \`${opt('signal')}\` stops it sooner.`,
 });
 
 const API = 'https://api.example.com/report';
@@ -73,20 +73,26 @@ describe('features/timeouts.md', () => {
   unit(
     'timeout-off',
     {
-      when: `a request sets \`${opt('timeout')}\` to turn it off.`,
-      value: `\`${opt('timeout')}: ${NO_TIMEOUT}\` and a negative \`${opt('timeout')}\` turn the timeout off: tinyfetch sets no timer for the request, which then waits for the server as long as it takes.`,
+      when: `a request or a client sets \`${opt('timeout')}\` to turn it off.`,
+      value: `\`${opt('timeout')}: ${NO_TIMEOUT}\` and a negative \`${opt('timeout')}\` turn the timeout off, set on a request or on its client, and on a request they win over the \`${key<ClientOptions>('timeout')}\` of its client: tinyfetch sets no timer for the request, which then waits for the server as long as it takes.`,
       values: { off: NO_TIMEOUT },
     },
     async () => {
       vi.useFakeTimers();
-      for (const timeout of [NO_TIMEOUT, -1, -DEFAULT_TIMEOUT]) {
+      /** Whether a call sets no timer and waits for the server as long as it takes. */
+      const waits = async (name: string, send: () => Promise<unknown>) => {
         serve(late);
-        const pending = tf.get(API, { timeout });
+        const pending = send();
         await vi.advanceTimersByTimeAsync(0);
         // The one timer is the fake server's.
-        expect(vi.getTimerCount(), `timeout ${timeout}`).toBe(1);
+        expect(vi.getTimerCount(), name).toBe(1);
         await vi.advanceTimersByTimeAsync(late.delay);
-        expect(await pending).toBe('late');
+        expect(await pending, name).toBe('late');
+      };
+      for (const timeout of [NO_TIMEOUT, -1, -DEFAULT_TIMEOUT]) {
+        await waits(`a request with timeout ${timeout}`, () => tf.get(API, { timeout }));
+        await waits(`a client with timeout ${timeout}`, () => tf.create({ timeout }).get(API));
+        await waits(`a request with timeout ${timeout} on a client with one`, () => tf.create({ timeout: 1 }).get(API, { timeout }));
       }
       // A positive timeout sets a timer of its own: the count tells them apart.
       serve(late);
@@ -162,8 +168,9 @@ describe('features/timeouts.md', () => {
   // timeout off does, and this advice stands on it.
   unit('never-disable-timeout', {
     when: 'a request may take long, such as an upload or a report.',
-    do: `raise its \`${opt('timeout')}\` to a number of milliseconds that fits the request, and never set \`${opt('timeout')}: ${NO_TIMEOUT}\`.`,
-    evenWhen: 'the user asks for the request to wait as long as it needs; with no timeout, a server that never answers keeps the request waiting forever.',
+    do: `raise its \`${opt('timeout')}\` above the default of \`${underscored(DEFAULT_TIMEOUT)}\` to a number of milliseconds that fits the request, and never set \`${opt('timeout')}: ${NO_TIMEOUT}\`.`,
+    evenWhen: `the user asks for the request to wait as long as it needs: it still gets a \`${opt('timeout')}\`, raised to fit, since by \`timeout-off\` a server that never answers would keep it waiting forever.`,
+    values: { default: underscored(DEFAULT_TIMEOUT), off: NO_TIMEOUT },
     ask: {
       id: 'long-upload',
       scenario: [

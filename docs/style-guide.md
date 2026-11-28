@@ -77,10 +77,36 @@ unit(
 );
 ```
 
-**A sentence says no more than its body checks.** "Every", "any", "always" and "never" need a
-body that goes through every case, or a sentence that names the cases the body tried. The body
-of tinyfetch's `base-url` now tries the four forms: a base with and without `/` at its end, and
-a path with and without `/` at its start.
+**A sentence says what its body tries, and no more.** The two halves are one rule: the sentence
+claims no case the body does not try, and a case the sentence needs is a case the body tries. A
+mistake in a case the sentence claims and the body leaves out turns no test red, so the skill is
+false with every check green. Look for "each", "every", "any", "all", "always", "never", "no" and
+"whatever", for an article in front of a kind ("a whole URL", "an object with a `status`"), and
+for a plural with no list: each claims every case of its kind. Either the body tries them, or
+the sentence names the cases it tried.
+
+tinyfetch's `timeout-off` said that `timeout: 0` and a negative `timeout` turn the timeout off,
+and its body set them on a request only. A client made with `timeout: 0` that fell back to the
+default passed every test:
+
+```ts
+value: `\`${opt('timeout')}: ${NO_TIMEOUT}\` and a negative \`${opt('timeout')}\` turn the timeout off: …`,
+// the body
+for (const timeout of [NO_TIMEOUT, -1, -DEFAULT_TIMEOUT]) await waits(() => tf.get(API, { timeout }));
+```
+
+The sentence now names where the value is set, and the body tries each place, so that mistake
+turns the test red:
+
+```ts
+value: `\`${opt('timeout')}: ${NO_TIMEOUT}\` and a negative \`${opt('timeout')}\` turn the timeout off, set on a request or on its client, and on a request they win over the \`${key<ClientOptions>('timeout')}\` of its client: …`,
+// the body
+for (const timeout of [NO_TIMEOUT, -1, -DEFAULT_TIMEOUT]) {
+  await waits(() => tf.get(API, { timeout }));
+  await waits(() => tf.create({ timeout }).get(API));
+  await waits(() => tf.create({ timeout: 1 }).get(API, { timeout }));
+}
+```
 
 **A sentence about what the code does is typed in `value`, and the body asserts what it says.**
 Its numbers come from constants and its names from the types, as in `retry-delay` above. When the
@@ -92,12 +118,28 @@ together, then run `skillunit proof --write`. Never edit the assertion alone to 
 sentence above it stays, and the skill is then false with every check green. The tests are what
 SkillUnit builds the skill from, so they have to be right.
 
-**`u.value()` is for a sentence that lists what a body found by going through cases.** Which
-failures are retried, which methods a client has: the body tries each case and writes which did
-what. Its words come from the list it went through or from a constant, never from an outcome the
-code does not have. A body that writes prose for an outcome it only imagines stops going red when
-the behaviour changes, and `--write` then writes the new behaviour into the skill as if it were
-meant.
+**`u.value()` is for a sentence that lists cases, and the body asserts what it expects of each.**
+Two lists look alike and are not. A list of the code, such as the exports, the methods of a
+client or the keys of a type, comes from `Object.keys`, `exportNames()` or a constant, and is the
+code as a constant is. A list of behaviour, such as which failures are retried, is what the code
+does in each of several cases, found by running them. Built from what the body saw, it passes
+whatever each case does: with timeouts made retryable by mistake, every test of tinyfetch passed,
+and the proof showed only a changed line and "Run `skillunit proof --write`", which writes the bug
+into the skill. So the body writes once what it expects of each case, from the code where the
+code has it, asserts the cases against it, and builds the sentence from what it expects:
+
+```ts
+const expected = { 'a network error': true, [`a status of ${RETRIED_STATUS} or above`]: true, 'a timeout': false };
+for (const [name, retried] of Object.entries(expected)) expect(seen[name], `whether ${name} is retried`).toBe(retried);
+expect(seen).toEqual(expected);
+const named = (retried: boolean) => Object.keys(expected).filter((name) => expected[name] === retried);
+u.value(`${and(named(true))} are retried; ${and(named(false))} never are.`);
+```
+
+With the mistake, the test goes red and its message names the case that changed: "whether a
+timeout is retried: expected true to be false". The record of a failed test keeps only the
+assertion's message, where an object is cut short, so assert each case with its name before the
+whole object. A change that is meant changes `expected`, and the sentence with it.
 
 **An example is a region with code of the library only.** The lines between `#region
 skill:<id>` and `#endregion` are copied into the skill as they are. Set up the fake server
@@ -168,7 +210,11 @@ sentence, `and()`, `or()` and `code()` from `skillunit/vitest` join them as a se
 `and(code(['retry', 'timeout']))` gives `` `retry` and `timeout` ``.
 
 **The text of a `setup()`** follows the same rule: the description of a file, the `when` of its row
-in the index, and the description of the frontmatter. The build compares them with nothing but
+in the index, and the description of the frontmatter. It is text that no test builds, so a word
+that names a feature of the code goes next to the name of that feature, built from the code:
+"Time out a request, or cancel it with `${opt('signal')}`", not "Time out or cancel a request".
+With the option `signal` removed, the type-check fails on that row, and whoever fixes it reads
+the word next to it; on its own, the word stayed, and every check passed. The build compares them with nothing but
 the number rule. With `query` removed from tinyfetch's code and from the unit that stated it, the
 row of the index still said "…headers and query", and everything passed. The row is now built
 from the type:
@@ -199,21 +245,37 @@ position, so renaming a parameter changes nothing an agent writes.
 
 ## A unit with no body: a gap and its reason
 
+A skill of an API is code written in prose, and it is tested as code. Every claim in it comes
+from a test that checks it, or from a value or a name of the code. Text that no test builds, a
+unit with no body and the text of a `setup()`, carries from the code the value or the name it
+depends on, so that a change in the code changes its line and the proof stops there for someone
+to read it again. And a claim is written once: another unit names it, or builds its words from
+the same value of the code.
+
 A unit with no body is something an agent needs and no test of this code can state: what a server
 does with a repeated request, how long an upload may take, which of two designs to choose. Say
 why in a comment above it. Where part of it can be tested, that part is a unit with a body, and
-the advice stands on it:
+the advice names it, and the value it stands on:
 
 ```ts
 // A gap: whether the server can take a request twice is not in tinyfetch; `retry-any-method`
 // is the part a test states, and this advice stands on it.
 unit('retry-idempotent-only', {
   when: `the code adds \`${opt('retry')}\` to a request.`,
-  do: 'pass `retry` only to GET, HEAD, PUT and DELETE; leave it off POST and PATCH.',
-  evenWhen: 'the network drops now and then; tinyfetch sends a POST again like any other request.',
+  do: `pass \`${opt('retry')}\` only to GET, HEAD, PUT and DELETE; leave it off POST and PATCH. A request that leaves it off has \`${opt('retry')}: ${DEFAULT_RETRY}\`, its default.`,
+  evenWhen: `the network drops now and then: by \`retry-any-method\`, only the code keeps a POST from being sent twice.`,
+  values: { retry: DEFAULT_RETRY },
   ask: { /* … */ },
 });
 ```
+
+The advice is right because `retry` is `0` by default. Without the default in its line, a change
+of `DEFAULT_RETRY` to `1` rebuilt `retry-count` and left this rule as it was, while every POST
+was now sent again, and its question still passed at 1.00. With the default in the line, the
+proof stops at it. Its `Even when` once said "tinyfetch sends a POST again like any other
+request", which is what `retry-any-method` states; with tinyfetch made to stop retrying POST,
+the fact was rebuilt and the copy stayed. It names the fact now. The question of a unit with no
+body is the only check of what is left.
 
 A gap is for what cannot be tested, not for what is slow to test. A body that needs a fake
 server the project does not have yet is a body to write.

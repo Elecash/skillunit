@@ -5,11 +5,14 @@ import { tf } from 'tinyfetch';
 // #endregion
 import * as tinyfetch from 'tinyfetch';
 import { exportNames } from 'skillunit/typescript';
-import { and, code, setup, unit } from 'skillunit/vitest';
+import type { RequestOptions } from 'tinyfetch';
+import { and, code, key, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect, vi } from 'vitest';
 import { methods, reset, serve } from './helpers.js';
 
 afterEach(reset);
+
+const opt = key<RequestOptions>;
 
 setup('tinyfetch', {
   file: 'SKILL.md',
@@ -17,7 +20,7 @@ setup('tinyfetch', {
   description: 'tinyfetch is a small HTTP client for JSON APIs, built on `fetch`.',
   frontmatter: {
     name: 'tinyfetch',
-    description: 'Make HTTP requests to JSON APIs with tinyfetch. Use when code calls an HTTP API through tinyfetch, or when the user asks for retries, timeouts or error handling on such calls.',
+    description: `Make HTTP requests to JSON APIs with tinyfetch. Use when code calls an HTTP API through tinyfetch, or when the user asks for retries with \`${opt('retry')}\`, timeouts with \`${opt('timeout')}\` or error handling on such calls.`,
   },
 });
 

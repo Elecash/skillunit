@@ -25,7 +25,8 @@ describe('the proof of tinyfetch', () => {
     expect(unit.message).toMatch(/^this line is not what the build gives: the build has `Value: the request waits 5 seconds \('timeout: 5_000'\), .*`, the skill has `Value: the request waits 10 seconds \('timeout: 10_000'\), .*`\. Run `skillunit proof --write` to update the skill\./);
     expect(unit.lines.skill).toBe(unit.lines.build.replace('5 seconds', '10 seconds').replace('5_000', '10_000'));
     expect(unit.origin).toEqual({ kind: 'test', file: `../${TIMEOUTS}`, line: lineOf(app.read(TIMEOUTS), "'default-timeout',") - 1, unit: 'default-timeout' });
-    expect(errors(check)).toHaveLength(1);
+    // The advice that names the default changes with it.
+    expect(errors(check).map((p) => p.unit)).toEqual(['default-timeout', 'never-disable-timeout']);
 
     const write = app.run('proof', '--write');
     expect(write.code).toBe(0);

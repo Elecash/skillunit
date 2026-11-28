@@ -96,9 +96,9 @@ Another JavaScript runner works too, and so does another language: see [Another 
 ```ts
 setup('retries', {
   file: 'features/retries.md',
-  title: 'tinyfetch — retries',
-  when: 'Retry a request that failed',
-  description: 'Which failed requests tinyfetch sends again, how often, and how long it waits in between.',
+  title: `tinyfetch — ${opt('retry')}`,
+  when: `Send a request that failed again, with \`${opt('retry')}\``,
+  description: `Which failed requests \`${opt('retry')}\` sends again, how often, and how long \`${opt('retryDelay')}\` waits in between.`,
 });
 
 unit(
@@ -116,6 +116,7 @@ unit(
     // #region skill:retry-delay
     const users = tf.get('https://api.example.com/users', { retry: 3, retryDelay: 1_000 });
     // #endregion
+    expect(1_000, 'the example sets a `retryDelay` of its own').not.toBe(DEFAULT_RETRY_DELAY);
     await waits(users, 1_000);
   },
 );
@@ -126,9 +127,9 @@ The sentence is in `value`, and the body asserts what it says, so a change to th
 `npx skillunit proof --write` runs the tests and writes `skill/features/retries.md`. Here it is with its other units left out:
 
 ````md
-# tinyfetch — retries
+# tinyfetch — retry
 
-Which failed requests tinyfetch sends again, how often, and how long it waits in between.
+Which failed requests `retry` sends again, how often, and how long `retryDelay` waits in between.
 
 ```ts
 import { tf } from "tinyfetch";
