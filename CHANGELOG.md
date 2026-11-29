@@ -1,3 +1,14 @@
+## 0.5.2 (2026-11-29)
+
+### 🩹 Fixes
+
+- merge headers ([#14](https://github.com/Elecash/skillunit/pull/14))
+- misc bugs ([#15](https://github.com/Elecash/skillunit/pull/15))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.5.1 (2026-11-27)
 
 ### 🩹 Fixes
