@@ -361,6 +361,76 @@ describe('a unit declared twice, and a region with no owner', () => {
   });
 });
 
+describe('a record that names a file the proof cannot read', () => {
+  const URL_FILE = 'http://localhost:3000/__cypress/tests?p=cypress/e2e/skill.cy.js';
+  const unreadable = (what: string, file: string) =>
+    `the record of ${what} says it is declared in \`${file}\`, which is not a file the proof can read. The record's \`file\` must be the test file: an absolute path, or a path from the folder of skillunit.yaml. For a runner in a browser, the \`write\` given to \`createUnit\` must put the spec's path there`;
+  const CHECK = 'tmp/skill-units/check-status.0002.json';
+  /** GOOD, with the records of `paths` (all of them by default) declared in `file`. */
+  const declaredIn = (file: string, paths: string[] = Object.keys(RECORDS)) => ({
+    ...GOOD,
+    ...Object.fromEntries(Object.entries(RECORDS).map(([path, text]) => [path, paths.includes(path) ? text.replace('tests/a.test.ts', file) : text])),
+  });
+
+  it.each([
+    ['a URL, as a bundle has', URL_FILE],
+    ['a path that is gone', 'tests/gone.test.ts'],
+    ['a folder', 'tests'],
+  ])('%s: the proof fails on the unit, which is not proved', (_what, file) => {
+    const root = project(declaredIn(file, [CHECK]));
+    const r = run(root);
+    expect(r.ok).toBe(false);
+    expect(errors(r)).toContain(`../${CHECK}:1 check-status error: ${unreadable('the unit `check-status`', file)}`);
+    expect(r.units.find((u) => u.id === 'check-status')).toMatchObject({ kind: 'rule', from: 'test', state: 'failed', error: unreadable('the unit `check-status`', file) });
+    expect(r.summary).toMatchObject({ units: 4, proved: 2, declared: 1, failed: 1 });
+  });
+
+  it('a unit, a unit with no body, a setup() and an ask(): each is reported', () => {
+    const question = { id: 'which-file', scenario: 'A request failed.', question: 'Which file?', options: { helper: 'a', status: 'b' }, expect: 'helper' };
+    const asked = `${JSON.stringify({ skillunit: 2, status: 'passed', kind: 'question', id: 'which-file', file: URL_FILE, line: 568, test: 't', skillFile: 'SKILL.md', ask: [question] })}\n`;
+    const r = run(project({ ...declaredIn(URL_FILE), 'tmp/skill-units/which-file.0009.json': asked }));
+    expect(errors(r)).toEqual([
+      `../tmp/skill-units/by-hand.0004.json:1 by-hand error: ${unreadable('the unit `by-hand`', URL_FILE)}`,
+      `../${CHECK}:1 check-status error: ${unreadable('the unit `check-status`', URL_FILE)}`,
+      `../tmp/skill-units/default-timeout.0001.json:1 default-timeout error: ${unreadable('the unit `default-timeout`', URL_FILE)}`,
+      `../tmp/skill-units/demo.0000.json:1 - error: ${unreadable("`setup('demo')`", URL_FILE)}`,
+      `../tmp/skill-units/one-client-per-api.0003.json:1 one-client-per-api error: ${unreadable('the unit `one-client-per-api`', URL_FILE)}`,
+      `../tmp/skill-units/which-file.0009.json:1 - error: ${unreadable("`ask('which-file')`", URL_FILE)}`,
+    ]);
+  });
+
+  it.each([
+    ['of a unit', [CHECK]],
+    ['of its setup()', ['tmp/skill-units/demo.0000.json']],
+  ])('--write leaves the file of the skill as it is when the record is the one %s: the build has not all its examples', (_what, paths) => {
+    const root = project(declaredIn(URL_FILE, paths));
+    mkdirSync(join(root, 'skill'));
+    writeFileSync(join(root, 'skill/SKILL.md'), BUILT);
+    const r = run(root, {}, { write: true });
+    expect(r.ok).toBe(false);
+    expect(r.files).toEqual([{ file: 'SKILL.md', state: 'broken' }]);
+    expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
+  });
+
+  it('a failed unit keeps the message of its test', () => {
+    const r = run(project({ ...GOOD, [CHECK]: failed('check-status', 20, 'expected 500 to be 404').replace('tests/a.test.ts', URL_FILE) }));
+    expect(r.units.find((u) => u.id === 'check-status')).toMatchObject({ state: 'failed', error: 'expected 500 to be 404' });
+    expect(errors(r)).toContain(`../${CHECK}:1 check-status error: ${unreadable('the unit `check-status`', URL_FILE)}`);
+  });
+
+  it('an absolute path is read as any other', () => {
+    const root = project(GOOD);
+    writeFileSync(join(root, CHECK), RECORDS[CHECK].replace('tests/a.test.ts', join(root, 'tests/a.test.ts')));
+    expect(errors(run(root, {}, { write: true }))).toEqual([]);
+    expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
+  });
+
+  it('a record that names no file is one that is not valid, with a body or not', () => {
+    const r = run(project(declaredIn('', ['tmp/skill-units/by-hand.0004.json'])));
+    expect(errors(r)).toContain('../tmp/skill-units/by-hand.0004.json:1 - error: by-hand.0004.json: `file` must be the test file, from the folder of skillunit.yaml');
+  });
+});
+
 describe('questions in a record', () => {
   const rule = (ask: unknown) => record('check-status', 20, { kind: 'rule', when: 'a request failed.', do: 'test the error with `isHttpError` first.', ask });
   const question = { scenario: 'A request failed.', question: 'What does the agent test first?', options: { helper: 'isHttpError', status: 'the status' }, expect: 'helper' };

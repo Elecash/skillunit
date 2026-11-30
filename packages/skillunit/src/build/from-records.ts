@@ -30,7 +30,7 @@
  * Every line comes from a test: the `setup()` of the file, or a unit.
  */
 import type { Region } from '../proof/regions.js';
-import { SKILL_INDEX, type FailedUnit, type PassedFile, type PassedUnit } from '../unit/contract.js';
+import { SKILL_INDEX, type FailedUnit, type PassedFile, type PassedUnit, type UnitKind } from '../unit/contract.js';
 import type { Build, BuildProblem, BuiltFile, BuiltUnit, LineOrigin } from './build.js';
 import type { ReadFile, ReadUnit } from './records.js';
 import { fenceLang, renderUnit } from './render.js';
@@ -40,6 +40,8 @@ export interface RecordsInput {
   files: ReadFile[];
   /** The `skill:` regions of the test files, by id; `file` is absolute. */
   regions: Map<string, Region>;
+  /** The records whose test file cannot be read, with what is wrong. Their regions are missing, so the file of the skill they are in is not built. */
+  unreadable?: Map<unknown, string>;
   /** A path as messages show it: from the project. */
   shown?: (abs: string) => string;
 }
@@ -110,7 +112,7 @@ export function buildFromRecords(input: RecordsInput): Build {
       out.push(text);
       origins.push({ kind: 'test', file: from.abs, line: from.line, ...(unit ? { unit } : {}) });
     };
-    let broken = false;
+    let broken = input.unreadable?.has(f) ?? false;
     if (f.frontmatter) {
       at('---');
       at(`name: ${f.frontmatter.name}`);
@@ -148,6 +150,12 @@ export function buildFromRecords(input: RecordsInput): Build {
       if (u.status === 'failed') {
         units.push({ ...base, kind: null, from: 'test', state: 'failed', error: (u as FailedUnit).error });
         add(u.abs, u.line, `the test of \`${u.id}\` (${place(u)}) failed, so it left no unit: ${(u as FailedUnit).error}`, u.id);
+        broken = true;
+        continue;
+      }
+      const unreadable = input.unreadable?.get(u);
+      if (unreadable !== undefined) {
+        units.push({ ...base, kind: u.kind as UnitKind, from: (u as PassedUnit).body === false ? 'declared' : 'test', state: 'failed', error: unreadable });
         broken = true;
         continue;
       }

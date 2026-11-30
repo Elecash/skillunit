@@ -17,8 +17,9 @@ interface Target {
 
 const targets = new Map<string, Target>();
 
-export function writeUnit(record: UnitRecord, key: string): string {
-  const { root, units } = unitsTarget(process.cwd());
+/** Writes a record. `from` is the folder the search for `skillunit.yaml` starts at. */
+export function writeUnit(record: UnitRecord, key: string, from = process.cwd()): string {
+  const { root, units } = unitsTarget(from);
   const file = isAbsolute(record.file) ? relative(root, record.file).split('\\').join('/') : record.file;
   mkdirSync(units, { recursive: true });
   const path = join(units, `${record.id}.${hash(key)}.json`);
@@ -27,8 +28,8 @@ export function writeUnit(record: UnitRecord, key: string): string {
 }
 
 /** Deletes the file `writeUnit` writes for `record` and `key`, when it is there. */
-export function removeUnit(record: UnitRecord, key: string): void {
-  rmSync(join(unitsTarget(process.cwd()).units, `${record.id}.${hash(key)}.json`), { force: true });
+export function removeUnit(record: UnitRecord, key: string, from = process.cwd()): void {
+  rmSync(join(unitsTarget(from).units, `${record.id}.${hash(key)}.json`), { force: true });
 }
 
 /** The folder of the nearest `skillunit.yaml` at or above `from`, and its `proof.units`. */

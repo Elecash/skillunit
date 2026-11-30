@@ -206,7 +206,7 @@ a name the module exports.
 `module` is the type of the library's entry, imported with `import type * as Tinyfetch from
 'tinyfetch'`. tinyfetch's tests name an export with `exported = key<typeof Tinyfetch>`, so a
 renamed export fails the type-check at every sentence that names it. To list names in a
-sentence, `and()`, `or()` and `code()` from `skillunit/vitest` join them as a sentence does:
+sentence, `and()`, `or()` and `code()`, from the entry of the runner, join them as a sentence does:
 `and(code(['retry', 'timeout']))` gives `` `retry` and `timeout` ``.
 
 **The text of a `setup()`** follows the same rule: the description of a file, the `when` of its row

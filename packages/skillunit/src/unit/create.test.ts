@@ -1,6 +1,7 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { checkNumbers, numbersIn, type UnitRecord, type UnitSpec } from './contract.js';
-import { callerPlace, createUnit, pathOf, type RunnerIt, type UnitBody } from './create.js';
+import { callerPlace, createUnit, pathOf, type CreateUnitOptions, type RunnerIt, type UnitBody, type UnitSteps } from './create.js';
 
 interface Registered {
   name: string;
@@ -140,6 +141,16 @@ describe('what the body gives', () => {
       { skillunit: 2, id: 'default-timeout', file: expect.any(String), line: expect.any(Number), test: 'fact default-timeout: 10 seconds.', status: 'failed', error: 'expected 5000 to be 10000' },
       expect.objectContaining({ id: 'retry-delay', status: 'failed', error: 'a string' }),
     ]);
+  });
+
+  it('an error that is not `instanceof Error`, from another realm or with only a message: its message is the error of the record', async () => {
+    const r = runner();
+    const foreign = runInNewContext('new Error("x")');
+    expect(foreign).not.toBeInstanceOf(Error);
+    const thrown = [foreign, { message: 'x' }, { message: 'x', code: 'ERR_ASSERTION', actual: 1 }, runInNewContext('new TypeError("")'), { message: '' }, { code: 1 }, null];
+    thrown.forEach((error, i) => r.unit(`unit-${'abcdefg'[i]}`, { when: 'x.', do: 'y.' }, () => Promise.reject(error)));
+    for (const [i, t] of r.tests.entries()) expect(await Promise.resolve(t.fn({ n: 1 })).catch((e: unknown) => e)).toBe(thrown[i]);
+    expect(r.records.map((x) => (x.record as { error?: string }).error)).toEqual(['x', 'x', 'x', 'TypeError', 'the test failed', '{"code":1}', 'null']);
   });
 
   it('a test that does not finish keeps a failed record that says so, from its start', async () => {
@@ -620,6 +631,36 @@ describe('skip, only, and the runner', () => {
     expect(() => r.unit.skip('one-client', { when: 'x.', do: 'y.' }, noop)).toThrow("unit.skip: the runner's `it` has no `skip`");
   });
 
+  it('gives the runner functions that declare no parameter, which no runner reads as one that calls `done` or takes fixtures', () => {
+    const r = runner();
+    r.unit('one-client', { when: 'x.', do: 'y.' }, (_u, _ctx) => {});
+    r.unit('never-disable-timeout', { when: 'x.', do: 'y.' });
+    r.unit.skip('retry-delay', { when: 'x.', do: 'y.' }, noop);
+    r.unit.only('default-timeout', { when: 'x.', do: 'y.' }, noop);
+    r.setup('retries', { file: 'features/retries.md', title: 'Retries', when: 'Retry a request', description: 'How a request is retried.' });
+    r.ask('which-file', { file: 'SKILL.md', scenario: 'A request hangs.', question: 'Which file?', options: { timeouts: 'timeouts', errors: 'errors' }, expect: 'timeouts' });
+    expect(r.tests.map((t) => t.fn.length)).toEqual([0, 0, 0, 0, 0, 0]);
+    // Playwright Test reads the source of the function: a parameter of any form, a rest one too, is refused.
+    for (const t of r.tests) expect(t.fn.toString()).toMatch(/^async function\s*\(\s*\)/);
+  });
+
+  it('the context is the first argument when the runner passes one, or else `this`', async () => {
+    const seen: unknown[] = [];
+    const tests: ((this: unknown, ...args: unknown[]) => unknown)[] = [];
+    const fake = ((_name: string, fn: (typeof tests)[number]) => void tests.push(fn)) as RunnerIt<unknown>;
+    const { unit, ask, setup } = createUnit(fake, { write: () => {}, locate: (ctx) => void seen.push(ctx) as undefined });
+    const bodies: unknown[] = [];
+    unit('one-client', { when: 'x.', do: 'y.' }, (_u, ctx) => void bodies.push(ctx));
+    ask('which-file', { file: 'SKILL.md', scenario: 'A request hangs.', question: 'Which file?', options: { timeouts: 'timeouts', errors: 'errors' }, expect: 'timeouts' });
+    setup('retries', { file: 'features/retries.md', title: 'Retries', when: 'Retry a request', description: 'How a request is retried.' });
+    const argument = { from: 'argument' };
+    const self = { from: 'this' };
+    for (const t of tests) await t.call(self, argument);
+    for (const t of tests) await t.call(self);
+    expect(seen).toEqual([argument, argument, argument, self, self, self]);
+    expect(bodies).toEqual([argument, self]);
+  });
+
   it('passes what follows the body to the runner, such as a timeout', () => {
     const r = runner();
     r.unit('one-client', { when: 'x.', do: 'y.' }, noop, 5000);
@@ -637,6 +678,181 @@ describe('skip, only, and the runner', () => {
   });
 });
 
+describe('the `test` option', () => {
+  const file = { file: 'features/retries.md', title: 'Retries', when: 'Retry a request', description: 'How a request is retried.' };
+  const question = { file: 'SKILL.md', scenario: 'A request hangs.', question: 'Which file?', options: { timeouts: 'timeouts', errors: 'errors' }, expect: 'timeouts' };
+
+  /** A runner that gets the steps of each test, and runs none of them itself. */
+  function stepped(options: Partial<CreateUnitOptions<{ n: number }>> = {}) {
+    const tests: { how: string; title: string; steps: UnitSteps; rest: unknown[] }[] = [];
+    const fake = (() => {}) as RunnerIt<{ n: number }>;
+    let calls: string[] = [];
+    fake.skip = () => void calls.push('skip');
+    fake.only = () => void calls.push('only');
+    const { records, write, remove } = keyed((record) => record);
+    const made = createUnit<{ n: number }>(fake, {
+      write,
+      remove,
+      test: (register, title, steps, ...rest) => {
+        calls = [];
+        register(title, () => {});
+        tests.push({ how: calls[0] ?? '', title, steps: steps({ n: 1 }), rest });
+      },
+      ...options,
+    });
+    return { ...made, tests, records };
+  }
+
+  it('gets the runner\'s `it`, `it.skip` or `it.only`, the title, and what follows the body, for unit(), ask() and setup()', () => {
+    const r = stepped();
+    r.unit('one-client', { when: 'x.', do: 'y.' }, noop, 5000, 'more');
+    r.unit.skip('retry-delay', { when: 'x.', value: 'y.' }, noop);
+    r.unit.only('default-timeout', { when: 'x.', value: 'y.' }, noop);
+    r.setup.only('retries', file);
+    r.ask.skip('which-file', question, 10);
+    expect(r.tests.map((t) => [t.how, t.title, t.rest])).toEqual([
+      ['', 'rule one-client: y.', [5000, 'more']],
+      ['skip', 'fact retry-delay: y.', []],
+      ['only', 'fact default-timeout: y.', []],
+      ['only', 'file retries: Retries', []],
+      ['skip', 'question which-file: Which file?', [10]],
+    ]);
+  });
+
+  it('a test whose steps never reach `end` keeps the record that says it did not finish', async () => {
+    const r = stepped();
+    r.unit('one-client', { when: 'x.', do: 'y.' }, noop);
+    r.setup('retries', file);
+    r.ask('which-file', question);
+    for (const t of r.tests) {
+      await t.steps.start();
+      await t.steps.body();
+    }
+    expect(r.records.map((x) => [x.id, x.status, (x as { error?: string }).error])).toEqual(
+      ['one-client', 'retries', 'which-file'].map((id) => [id, 'failed', 'the test did not finish, because it timed out or the run stopped before it ended']),
+    );
+  });
+
+  it('`end(error)` writes the failed record with that error\'s message, and does not throw', async () => {
+    const r = stepped();
+    r.unit('one-client', { when: 'x.', do: 'y.', ask: { scenario: 's.', question: 'q?', expect: 'yes' } }, noop);
+    r.setup('retries', file);
+    r.ask('which-file', question);
+    for (const t of r.tests) {
+      await t.steps.start();
+      await t.steps.body();
+      await t.steps.end(new Error('expected 1 to equal 10000'));
+    }
+    expect(r.records.map((x) => [x.id, x.status, (x as { error?: string }).error])).toEqual(['one-client', 'retries', 'which-file'].map((id) => [id, 'failed', 'expected 1 to equal 10000']));
+    expect(r.records[0]).toMatchObject({ ask: [{ id: 'one-client' }] });
+  });
+
+  it('what a passed body must have done is checked by `end()`, not before', async () => {
+    const r = stepped({ assertions: () => 0 });
+    r.unit('no-value', { when: 'x.' }, noop);
+    r.unit('typed-number', { when: 'x.', do: 'wait 10 seconds.' }, (u) => void u);
+    r.unit('asserts-nothing', { when: 'x.', do: 'y.' }, noop);
+    for (const [i, message] of [/the fact has no Value/, /the number 10 in `Do`/, /the body made no assertion/].entries()) {
+      const { steps } = r.tests[i]!;
+      await steps.start();
+      await steps.body();
+      await expect(steps.end()).rejects.toThrow(message);
+      expect(r.records[i]).toMatchObject({ status: 'failed', error: expect.stringMatching(message) });
+    }
+  });
+
+  it('a body whose work goes on after it returned: the assertions of both count, and `end` sees the value set late', async () => {
+    let count = 0;
+    const r = stepped({ assertions: () => count });
+    let later = () => {};
+    r.unit('default-timeout', { when: 'x.' }, (u) => void (later = () => (count++, u.value('seen late.'))));
+    const { steps } = r.tests[0]!;
+    await steps.start();
+    steps.body();
+    later();
+    await steps.end();
+    expect(r.records[0]).toMatchObject({ status: 'passed', value: 'seen late.' });
+  });
+
+  it('a spec with a mistake: `start` throws, and `end` with an error or none keeps the mistake in the record', async () => {
+    const r = stepped();
+    r.unit('a-unit', { when: 'x.', do: 'y.', value: 'z.' }, noop);
+    r.unit('no-spec', null as never, noop);
+    r.setup('retries', { ...file, title: '' });
+    r.ask('which-file', { ...question, expect: 'index' });
+    for (const [i, message] of [/`do` and `value` are two kinds/, /the spec must be an object/, /`title` must be text/, /`expect` is "index"/].entries()) {
+      const { steps } = r.tests[i]!;
+      await expect(steps.start()).rejects.toThrow(message);
+      await steps.end(new Error('the hook of the runner'));
+      expect(r.records[i]).toMatchObject({ status: 'failed', error: expect.stringMatching(message) });
+      await expect(steps.end()).rejects.toThrow(message);
+    }
+  });
+
+  it('`end` called again replaces what it wrote, as a runner that reports a failure late needs', async () => {
+    const r = stepped();
+    r.unit('one-client', { when: 'x.', do: 'y.' }, noop);
+    const { steps } = r.tests[0]!;
+    await steps.start();
+    await steps.body();
+    await steps.end();
+    expect(r.records[0]!.status).toBe('passed');
+    await steps.end(new Error('Expected 1 to be 2.'));
+    expect(r.records).toEqual([expect.objectContaining({ status: 'failed', error: 'Expected 1 to be 2.' })]);
+  });
+
+  it('`end()` with no error, after a body that threw: the unit did not pass', async () => {
+    const r = stepped();
+    r.unit('one-client', { when: 'x.', do: 'y.' }, () => {
+      throw new Error('at once');
+    });
+    r.unit('retry-delay', { when: 'x.', do: 'y.' }, () => Promise.reject(new Error('later')));
+    for (const { steps } of r.tests) {
+      await steps.start();
+      await Promise.resolve()
+        .then(() => steps.body())
+        .catch(() => {});
+      await steps.end();
+    }
+    expect(r.records.map((x) => [x.status, (x as { error?: string }).error])).toEqual([['failed', 'at once'], ['failed', 'later']]);
+  });
+
+  it('gives back what the body returned, and leaves a thenable that is no promise alone', () => {
+    const r = stepped();
+    const chain = { then: () => expect.unreachable('a chain of commands is for the runner to run') };
+    r.unit('one-client', { when: 'x.', do: 'y.' }, () => chain);
+    expect(r.tests[0]!.steps.body()).toBe(chain);
+  });
+
+  it('`end` with an error the runner throws to skip a test takes the record out', async () => {
+    const r = stepped({ isSkip: (e) => e === 'skip' });
+    r.unit('one-client', { when: 'x.', do: 'y.' }, noop);
+    const { steps } = r.tests[0]!;
+    await steps.start();
+    expect(r.records).toHaveLength(1);
+    await steps.end('skip');
+    expect(r.records).toEqual([]);
+  });
+});
+
+describe('the message of an error', () => {
+  it('has no colours: the record is a file, and a runner may put them in whatever the terminal is', async () => {
+    const r = runner();
+    r.unit('one-client', { when: 'x.', do: 'y.' }, () => {
+      throw new Error('Expected: \u001b[32m2\u001b[39m');
+    });
+    await r.run();
+    expect(r.records[0]!.record).toMatchObject({ error: 'Expected: 2' });
+  });
+
+  it('a body that throws `undefined` fails its unit, as any other error', async () => {
+    const r = runner();
+    r.unit('one-client', { when: 'x.', do: 'y.' }, () => Promise.reject(undefined));
+    await Promise.resolve(r.tests[0]!.fn({ n: 1 })).catch(() => {});
+    expect(r.records[0]!.record).toMatchObject({ status: 'failed', error: 'undefined' });
+  });
+});
+
 describe('the place in a stack', () => {
   it('skips the frames of the helper and of Node, and reads V8 and other engines', () => {
     const own = pathOf(new URL('./create.ts', import.meta.url).href);
@@ -646,6 +862,13 @@ describe('the place in a stack', () => {
     expect(callerPlace(['unit@http://localhost/x.js:1:1', 'suite@file:///p/b.test.js:30:9'].join('\n'))).toEqual({ file: 'http://localhost/x.js', line: 1 });
     expect(callerPlace(['    at node:internal/x:1:1', '    at <anonymous>'].join('\n'))).toBeUndefined();
     expect(callerPlace(undefined)).toBeUndefined();
+  });
+
+  it.each(['/p/My Project/a.test.js', '/p/@work/a.test.js', '/p/p (old)/a.test.js', 'C:/Users/My Name/a.test.js'])('reads a path with spaces, `@` and parentheses whole, and not the frame after it: %s', (file) => {
+    const after = '    at run (/p/node_modules/runner/index.js:1:1)';
+    expect(callerPlace(['Error', `    at f (${file}:7:3)`, after].join('\n'))).toEqual({ file, line: 7 });
+    expect(callerPlace(['Error', `    at ${file}:7:3`, after].join('\n'))).toEqual({ file, line: 7 });
+    if (file.startsWith('/')) expect(callerPlace(['Error', `    at ${new URL(`file://${file}`).href}:7:3`, after].join('\n'))).toEqual({ file, line: 7 });
   });
 
   it('reads a Windows file URL as a Windows path', () => {

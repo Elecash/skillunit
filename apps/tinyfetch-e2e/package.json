@@ -17,5 +17,9 @@
   "scripts": {
     "typecheck": "node ../../tools/tsc.mjs --noEmit",
     "e2e": "vitest run"
+  },
+  "devDependencies": {
+    "vite": "^8.0.0",
+    "webpack": "^5.0.0"
   }
 }

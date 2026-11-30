@@ -14,7 +14,9 @@ skillunit init [skill]              create skillunit.yaml here, for that skill f
 Run `skillunit init skills/my-skill` from the project root. It writes `skillunit.yaml` there,
 with `skill: ./skills/my-skill`, and `proof` commented out. Every other command
 runs from that folder with no `--config`. When the folder has no `SKILL.md`, it gives the steps
-that build one from the tests, `skillunit proof --write` last.
+that build one from the tests, `skillunit proof --write` last. It reads the `devDependencies` of
+`package.json`, and gives the import of the entry of the [runner](proof.md#runners) it finds there,
+or the list of entries when it finds none or several.
 
 ## Options
 

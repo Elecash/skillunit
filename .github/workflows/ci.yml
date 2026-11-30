@@ -14,7 +14,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Without the binary of Cypress, which is cached on its own below.
       - run: npm ci
+        env:
+          CYPRESS_INSTALL_BINARY: 0
       # Typecheck, build and test every project; `check` runs the tests again through `proof.run`.
       - run: npx nx run-many -t typecheck build test
       # Needs no API key: proof, and the questions can be asked, their headings exist and requests fit.
@@ -23,6 +26,17 @@ jobs:
         run: node ../../packages/skillunit/dist/cli.js check --dry-run --reporter github
       # The acceptance scenarios that need no model. Those that do are skipped without a key.
       - run: npx nx e2e tinyfetch-e2e
+      # The same tests of a skill on each runner SkillUnit has an entry for. npm installs the runners
+      # with the workspace, except Bun and the binary of Cypress; with `CI` set, a missing one fails.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.x
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx cypress install
+      - run: npx nx e2e runners-e2e
 
   skill:
     # SkillUnit checks its own skill against TypeSafe. Skipped on forks, which get no secrets.
@@ -41,6 +55,8 @@ jobs:
       - if: env.TYPESAFE_API_KEY == ''
         run: echo "::warning title=Model tests did not run::TYPESAFE_API_KEY is not set for this repository, so the skill's questions and the scenarios that ask the model were skipped."
       - run: npm ci
+        env:
+          CYPRESS_INSTALL_BINARY: 0
       # The build and the tests; `check` runs the tests again through `proof.run` and builds the skills.
       - run: npx nx run-many -t build test -p skillunit tinyfetch
       - if: env.TYPESAFE_API_KEY != ''

@@ -127,8 +127,7 @@ The body gets a context, and the runner's own context after it:
   `value`, and its body asserts what the sentence says;
 - `u.example(lang, text)` adds a block the body produced: a command, a config, an output.
 
-`and()`, `or()` and `code()`, from `skillunit/vitest` and `skillunit/unit` next to `key`, list
-what the body read as a sentence does: `and(['a', 'b', 'c'])` is `a, b and c`, `or()` joins with
+`and()`, `or()` and `code()`, from every entry next to `key`, list what the body read as a sentence does: `and(['a', 'b', 'c'])` is `a, b and c`, `or()` joins with
 `or`, and `code()` puts each item in backticks, so `and(code(names))` lists names of the code as
 code.
 
@@ -186,9 +185,9 @@ body ends, so a test that times out, or a run that stops, leaves a unit whose te
 
 ### What a body is counted as
 
-`skillunit/vitest` counts the assertions of Vitest's `expect`, `expect.soft` included, and of
-the `expect` of the test context when the body uses it, from the start of the body to its end:
-an assertion in a `beforeEach` does not count.
+Where the [runner](#runners) counts assertions, a body is held to them, from its start to its end:
+an assertion in a `beforeEach` does not count. `skillunit/vitest` counts those of Vitest's
+`expect`, `expect.soft` included, and of the `expect` of the test context when the body uses it.
 
 | The body | The unit |
 | --- | --- |
@@ -204,25 +203,149 @@ unit `response-body`: the body made no assertion, so no test proves this unit. A
 what the unit says, or declare it with no body: `unit(id, spec)` is a unit no test proves
 ```
 
-### Another runner
+### Runners
 
-`skillunit/vitest` binds Vitest's `it`. For another runner, `skillunit/unit` exports
-`createUnit(it, options)`, which gives `unit`, `ask` and `setup`. `options.write(record, key)`
-replaces the function that writes the file, for a runner that cannot write files itself, such as
-one in a browser. It is called twice for each test, with the same `key`: the second record
-replaces the first. `options.remove(record, key)` takes out what `write` wrote for a test skipped
-from inside its body; without it, that test keeps the record that says it did not finish.
-`options.assertions(ctx)` returns how many assertions the test has made so far; with it, a body
-is counted as the table above says. Without it nothing is counted, so a project
-that asserts with `node:assert` under Vitest, which Vitest does not count, makes its own helper
-with `createUnit(it)` and no `assertions`.
+Each runner has an entry. They export the same names: `unit`, `ask`, `setup`, `key`, `and`, `or`
+and `code`. The examples of these docs import from `skillunit/vitest`; on another runner, import
+from its entry instead.
+
+| Import from | Runner | Tested with | Counts assertions | Besides a body that throws, it reads |
+| --- | --- | --- | --- | --- |
+| `skillunit/vitest` | Vitest | 5.1 | yes | `ctx.skip()`, `expect.soft`, a timeout |
+| `skillunit/node-test` | `node:test` | Node 22 | no | `t.skip()`, a timeout |
+| `skillunit/jest` | Jest | 30.5 | yes | a snapshot that does not match |
+| `skillunit/mocha` | Mocha | 12.0 | no | `ctx.skip()`, a timeout |
+| `skillunit/jasmine` | Jasmine | 7.0 | no | `pending()`, an `expect` that fails, `fail()`, a timeout |
+| `skillunit/bun` | Bun | 1.4 | no | nothing more |
+| `skillunit/playwright` | Playwright Test | 1.65 | no | `test.skip()`, `test.fixme()`, `expect.soft`, a timeout |
+| `skillunit/cypress` | Cypress | 16.4 | yes | `ctx.skip()`, a command that fails, an error after the body, a timeout |
+
+CI runs the same tests of a skill on all of them, with those versions, and checks that each one
+builds the same `SKILL.md`, byte for byte. The test files are JavaScript in ES modules; Vitest
+runs them in TypeScript too, as this repository's own.
+
+The body gets the runner's own context as its second argument: the test context of Vitest and
+`node:test`, the `this` of a test in Mocha, Jasmine and Cypress, and `testInfo` in Playwright
+Test, which passes no fixture, so there is no `page`. Jest and Bun have none to give. What follows
+the body is the runner's too: a timeout in Vitest, Jest, Jasmine and Bun, the options of the test
+in `node:test`, its details in Playwright Test and its configuration in Cypress. Mocha takes
+nothing there; a body sets its timeout with `ctx.timeout(ms)`.
+
+What to know of each one:
+
+- **Jest** runs in ESM mode: `NODE_OPTIONS=--experimental-vm-modules npx jest`. In CommonJS it
+  cannot load the package.
+- **Jest and Cypress** count the assertions of their own `expect`, as Vitest does. A body that
+  asserts with something else, such as `node:assert` in Jest, has made none, and its test fails.
+  In Cypress, `.should()` and `assert` count too, and a `cy.get()` or a `cy.contains()` with no
+  `.should()` does not.
+- **Jest and Bun** do not say that a test timed out. A body that ends after its timeout leaves the
+  record of a unit that passed. The run still fails, and the proof with it.
+- **Jasmine** runs without `--parallel`, whose workers do not say which expectations failed. The
+  entry refuses to load there.
+- **`node:test`** runs `unit.only` with `--test-only`, as it runs its own `it.only`.
+
+#### Cypress
+
+A browser writes no files, so Cypress has two halves. The spec imports `skillunit/cypress`, and
+`setupNodeEvents` registers the task that writes the records:
+
+```js
+// cypress.config.js
+import { defineConfig } from 'cypress';
+import { skillunit } from 'skillunit/cypress/plugin';
+
+export default defineConfig({
+  e2e: {
+    setupNodeEvents(on, config) {
+      skillunit(on, config);
+    },
+  },
+});
+```
+
+```js
+// cypress/e2e/skill.cy.js
+import { unit } from 'skillunit/cypress';
+
+unit('default-timeout', { when: 'a request sets no `timeout`.', value: `it waits ${DEFAULT_TIMEOUT / 1000} seconds.`, values: { seconds: DEFAULT_TIMEOUT / 1000 } }, () => {
+  cy.wrap(null).then(() => resolveTimeout()).should('equal', DEFAULT_TIMEOUT);
+});
+```
+
+The unit ends after the commands of its body, so a body made only of commands is checked as any
+other, and a command that fails gives the unit its message. A body may handle a failure with
+`cy.on('fail')`.
+
+The stack of a declaration names the bundle, and the source map of the bundle says the file and
+the line. With no source map, the record gets the spec, at the line that has the unit's id. An id
+made when the test runs is nowhere in that text, so its record gets the first line of the spec,
+and a unit that another file declares gets the spec in place of that file: the regions of that
+file are then not read. Cypress makes source maps unless its preprocessor is told not to.
+
+Install `skillunit` from npm. Cypress compiles a package linked from outside `node_modules`, and
+then follows the import of the Node writer and fails.
+
+#### Any other runner
+
+`skillunit/unit` exports `createUnit(it, options)`, which gives `unit`, `ask` and `setup` for a
+runner with an `it`:
 
 ```ts
-import { it } from 'node:test';
+import { it } from 'some-runner';
 import { createUnit } from 'skillunit/unit';
 
 export const { unit, ask, setup } = createUnit(it);
 ```
+
+`unit.skip` and `unit.only` use `it.skip` and `it.only`. A runner that names them another way gets
+them on the `it` it passes: `Object.assign((...args) => it(...args), { skip: xit, only: fit })`.
+The function given to `it` declares no parameter. Its context is the first argument the runner
+passes, or `this` when it passes none. Every option may be left out:
+
+| Option | |
+| --- | --- |
+| `write(record, key)` | replaces the function that writes the file. It is called twice for each test, with the same `key`: the second record replaces the first |
+| `remove(record, key)` | takes out what `write` wrote for a test skipped from inside its body; with a `write` and no `remove`, that test keeps the record that says it did not finish |
+| `isSkip(error)` | says that an error is the one the runner throws to skip a test from inside it |
+| `failure(ctx)` | the message of a failure the runner recorded and did not throw, such as a soft assertion |
+| `assertions(ctx)` | how many assertions the test has made so far; with it, a body is [counted](#what-a-body-is-counted-as), and without it nothing is |
+| `locate(ctx)` | the `file` and the `line` of the test, when the runner knows them; otherwise they come from the stack |
+| `test(register, title, steps, ...rest)` | registers the test, for a runner whose test does not end with the promise of its function, or that gives its context another way |
+
+**A runner in a browser** needs a `write`, and the `file` of each record it writes must be the path
+of the test file, from the folder of `skillunit.yaml` or absolute. The stack gives it the address
+of a bundle, and a record that names a file the proof cannot read fails the proof.
+
+`test` gets the runner's `it`, `it.skip` or `it.only` as `register`, and `steps(ctx)`, which it
+calls inside the test and which gives the three steps of one run: `start()` writes the record that
+says the test did not finish, `body()` runs the body, and `end(error)` writes how the test ended,
+with an error or with none. `end()` checks what a body that passed must have done, and throws when
+it did not. Without `test`, this is what `createUnit` does:
+
+```ts
+createUnit(it, {
+  test: (register, title, steps, ...rest) =>
+    register(
+      title,
+      async function () {
+        const test = steps(arguments.length ? arguments[0] : this);
+        await test.start();
+        try {
+          await test.body();
+        } catch (error) {
+          await test.end(error);
+          throw error;
+        }
+        await test.end();
+      },
+      ...rest,
+    ),
+});
+```
+
+A project that asserts with `node:assert` under Vitest or Jest, which do not count it, makes its
+own helper with `createUnit(it)` and no `assertions`.
 
 ### No value typed twice
 
@@ -267,7 +390,7 @@ holds a record written by a test in another language to the same check when it r
 A name a sentence gives in code comes from the code too, so a rename fails a test or changes the
 skill:
 
-- `key<T>(name)`, from `skillunit/vitest` or `skillunit/unit`, returns `name` and accepts only a
+- `key<T>(name)`, from every entry and from `skillunit/unit`, returns `name` and accepts only a
   key of `T`: `key<RequestOptions>('retry')`. A key renamed in the code fails the type-check of
   every test that still names it. With the type of a module, after
   `import type * as tinyfetch from 'tinyfetch'`, `key<typeof tinyfetch>('create')` accepts only a
@@ -337,6 +460,9 @@ It is an error when:
 - a unit belongs to no `setup()`, or to one that left no record;
 - no `setup()` declares `SKILL.md`;
 - a region belongs to no unit and no file, or its id is in two places;
+- a record names a file the proof cannot read, such as the address of a bundle or a path that is
+  gone. The examples of that file would be left out of the skill, so its unit is reported as
+  failed, and `--write` leaves the file of the skill as it is;
 - a file the build gives is not in the skill folder;
 - the skill folder has a unit that no test declares, because its test was skipped or deleted, or
   did not run. `--write` takes it out when the proof has no other error;
@@ -459,8 +585,8 @@ it failed on.
 ## The JSON contract
 
 A test in another language declares the skill by writing the same files: one JSON object each,
-under any name that ends in `.json`, in the `proof.units` folder. `file` is the test file from the
-folder of `skillunit.yaml`, and `line` the line of the declaration. The contract is at version 2.
+under any name that ends in `.json`, in the `proof.units` folder. `file` is the test file, from the
+folder of `skillunit.yaml` or absolute, which the proof reads, and `line` the line of the declaration. The contract is at version 2.
 
 A file of the skill, declared with `setup()`:
 
@@ -665,10 +791,10 @@ the record, not when pytest runs the test.
   calls no `u.value()` fails its test, and one that only calls `u.example()` leaves a unit
   counted as declared, not proved. It does not catch `expect(true).toBe(true)`, which counts as
   an assertion; only a reader of the test does.
-- The count of assertions comes from the runner. `skillunit/vitest` counts Vitest's `expect`; a
-  helper made with `createUnit` and no `assertions`, and the pytest fixture above, count nothing,
-  so a body there that asserts nothing still leaves its unit. A body that counts as asserting can
-  still assert something other than what its sentence says.
+- The count of assertions comes from the runner, and not every [runner](#runners) has one. The
+  entries that count nothing, a helper made with `createUnit` and no `assertions`, and the pytest
+  fixture above accept a body that asserts nothing, and its unit reads as proved. A body that
+  counts as asserting can still assert something other than what its sentence says.
 - SkillUnit builds the skill from the tests, so the skill is as right as the tests are. An
   assertion edited to match a change, with the sentence above it left as it was, leaves a false
   sentence, and nothing reports it. When a test goes red, fix the code; when the change is meant,

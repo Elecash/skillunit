@@ -106,6 +106,7 @@ describe('a skill built from the records alone', () => {
   it('a unit with no setup() before it, one whose setup() left nothing, and a file no setup() declares', () => {
     const root = project({
       ...GOOD,
+      'tests/other.test.ts': '',
       'tmp/skill-units/g.json': unit('orphan', 'tests/other.test.ts', 3, { kind: 'rule', when: 'x.', do: 'y.' }),
       'tmp/skill-units/h.json': unit('lost', 'tests/other.test.ts', 9, { setup: 'gone', order: 0, kind: 'rule', when: 'x.', do: 'y.' }),
     });
@@ -133,9 +134,9 @@ describe('a skill built from the records alone', () => {
   });
 
   it('two setup() with one id or one file, and no SKILL.md', () => {
-    const sameId = project({ ...GOOD, 'tmp/skill-units/g.json': file('retries', 'tests/zz.test.ts', 1, { skillFile: 'features/other.md', title: 'T', when: 'W', description: 'D.' }) });
+    const sameId = project({ ...GOOD, 'tests/zz.test.ts': '', 'tmp/skill-units/g.json': file('retries', 'tests/zz.test.ts', 1, { skillFile: 'features/other.md', title: 'T', when: 'W', description: 'D.' }) });
     expect(run(sameId, true).result.problems.map(show)).toEqual(['../tests/zz.test.ts:1 -: the file `retries` is also declared at tests/retries.test.ts:4; two `setup()` cannot have the same id']);
-    const samePath = project({ ...GOOD, 'tmp/skill-units/g.json': file('more-retries', 'tests/zz.test.ts', 1, { skillFile: 'features/retries.md', title: 'T', when: 'W', description: 'D.' }) });
+    const samePath = project({ ...GOOD, 'tests/zz.test.ts': '', 'tmp/skill-units/g.json': file('more-retries', 'tests/zz.test.ts', 1, { skillFile: 'features/retries.md', title: 'T', when: 'W', description: 'D.' }) });
     expect(run(samePath, true).result.problems.map(show)).toEqual([
       "../tests/zz.test.ts:1 -: `features/retries.md` is also declared by `setup('retries')` at tests/retries.test.ts:4; a file of the skill has one `setup()`",
     ]);

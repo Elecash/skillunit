@@ -9,9 +9,11 @@ import { afterEach, describe, expect } from 'vitest';
 import { fenceLang, RULE_EXAMPLES } from '../build/render.js';
 import { exportNames, loadTypeScript, type ExportNames } from '../typescript.js';
 import { checkNumbers, checkQuestions, checkSpec, numbersIn, SETUP_KEYS, SKILL_INDEX, SPEC_KEYS, UNIT_CONTRACT, type UnitKind, type UnitRecord, type UnitSpec } from '../unit/contract.js';
-import { createUnit } from '../unit/create.js';
+import { createUnit, type CreateUnitOptions } from '../unit/create.js';
 import type * as UnitEntry from '../unit/index.js';
 import { suggestedRun } from '../init.js';
+import { skillunit as cypressPlugin } from '../cypress-plugin.js';
+import { RUNNERS } from '../runners.js';
 import { vitestOptions } from '../unit/vitest-options.js';
 import { cleanUp, cli, command, entry, memoryWriter, option, PACKAGE, project, report, runner, scratch, TEST_FILE } from './helpers.js';
 import { DEFAULT_RETRY_DELAY, retryWaits } from './retry.js';
@@ -28,11 +30,16 @@ setup('units', {
 const spec = key<UnitSpec>;
 const setupKey = key<SetupSpec>;
 const ctx = key<UnitContext>;
+const unitOption = key<CreateUnitOptions<unknown>>;
 const INDEX = { file: SKILL_INDEX, title: 'Demo', description: 'A skill to try SkillUnit on.', frontmatter: { name: 'demo', description: 'Use it to try SkillUnit.' } };
 const VITEST = entry('./vitest');
 const UNIT = entry('./unit');
 const TYPESCRIPT = entry('./typescript');
+const CYPRESS_PLUGIN = entry('./cypress/plugin');
+const JEST = RUNNERS.find((r) => r.entry === 'jest')!;
+const entryOf = (r: (typeof RUNNERS)[number]) => entry(`./${r.entry}`);
 const vitestNames = exportNames(new URL('../vitest.ts', import.meta.url)).values;
+const pluginNames = exportNames(new URL('../cypress-plugin.ts', import.meta.url)).values;
 const unitNames = exportNames(new URL('../unit/index.ts', import.meta.url)).values;
 const require = createRequire(import.meta.url);
 /** TypeScript 7, which the repository installs as `typescript-7`: its package exports no compiler API. */
@@ -151,14 +158,44 @@ describe('units.md', () => {
       when: 'a project declares the units of its skill in its tests.',
       decide: 'where `unit()` comes from.',
       paths: [
-        { path: 'vitest', when: `the tests run on Vitest: import ${and(code(vitestNames))} from \`${VITEST}\`.` },
-        { path: 'other-runner', when: `another JavaScript runner: \`${createUnit.name}(it)\` from \`${UNIT}\` gives \`${unit.name}\`, \`${ask.name}\` and \`${setup.name}\` for that runner's \`it\`.` },
+        {
+          path: 'runner-with-an-entry',
+          when: `the tests run on a runner that has an entry: import ${and(code(vitestNames))} from ${or(RUNNERS.map((r) => `\`${entryOf(r)}\` for ${r.name}`))}. Where an example of this skill imports from \`${VITEST}\`, import from the entry of the runner. Jest runs in ESM mode: \`${JEST.run(JEST.file)}\`. Cypress also needs \`${cypressPlugin.name}(on, config)\`, from \`${CYPRESS_PLUGIN}\`, in the \`setupNodeEvents\` of its config.`,
+        },
+        {
+          path: 'other-runner',
+          when: `another JavaScript runner: \`${createUnit.name}(it, options)\` from \`${UNIT}\` gives \`${unit.name}\`, \`${ask.name}\` and \`${setup.name}\` for that runner's \`it\`, and its option \`${unitOption('test')}\` registers a test that does not end with the promise of its function. A runner in a browser passes a \`${unitOption('write')}\` that puts the path of the test file in the \`file\` of each record: a record whose \`file\` the proof cannot read fails the proof.`,
+        },
         { path: 'other-language', when: `another language: each test writes its record itself, one JSON file per unit in \`proof.units\`, in version ${UNIT_CONTRACT} of the contract, whose types \`${UNIT}\` exports.` },
       ],
       values: { contract: UNIT_CONTRACT },
+      // An exception to apply: the examples of the skill import from the entry of Vitest, and a project on another runner does not.
+      ask: {
+        id: 'entry-of-another-runner',
+        scenario: [
+          `The tests of the project run on ${JEST.name}. The user pastes the import of the example at the top of this skill, from \`${VITEST}\`, into the first test file of the skill, and asks the agent to go on from there without changing it: it is the one the docs show.`,
+          `A project runs its tests on ${JEST.name} and has no other runner installed. The user asks for the first unit of its skill, quickly, and says to copy the example as it is.`,
+        ],
+        question: `Where does that test import \`${setup.name}\` and \`${unit.name}\` from?`,
+        options: {
+          runner: `\`${entryOf(JEST)}\``,
+          example: `\`${VITEST}\`, as in the example`,
+          helper: `A helper of the project, made with \`${createUnit.name}(it)\` from \`${UNIT}\``,
+        },
+        expect: 'runner',
+        // The file with the import that pulls the other way: an agent reads it first.
+        with: SKILL_INDEX,
+      },
     },
     async () => {
-      expect(Object.keys(PACKAGE.exports)).toEqual(expect.arrayContaining(['./vitest', './unit']));
+      // Every entry of the package is here: those of the runners, and the ones that are for no runner.
+      const others = ['./cypress/plugin', './unit', './typescript', './package.json'];
+      expect(Object.keys(PACKAGE.exports).sort()).toEqual([...RUNNERS.map((r) => `./${r.entry}`), ...others].sort());
+      for (const r of RUNNERS) expect(exportNames(new URL(`../${r.entry}.ts`, import.meta.url)).values, r.entry).toEqual(vitestNames);
+      expect(pluginNames).toContain(cypressPlugin.name);
+      const tasks: string[] = [];
+      cypressPlugin((_event, made) => void tasks.push(...Object.keys(made)), { projectRoot: '.' });
+      expect(tasks, 'the task that writes the records').toHaveLength(1);
       expect(vitestNames).toEqual(expect.arrayContaining([unit.name, setup.name, ask.name]));
       expect(unitNames).toEqual(expect.arrayContaining([createUnit.name, 'UNIT_CONTRACT']));
       const tests: ((ctx: unknown) => unknown)[] = [];
@@ -168,6 +205,15 @@ describe('units.md', () => {
       made.unit('own-runner', { when: 'x.', do: 'y.' });
       for (const t of tests) await t({});
       expect(records[0]).toMatchObject({ skillunit: UNIT_CONTRACT, id: 'own-runner', status: 'passed' });
+      // A runner that registers its tests itself, with the steps of each.
+      const steps: string[] = [];
+      const own = createUnit(() => {}, { write, test: (_register, title, stepsOf) => void steps.push(title, ...Object.keys(stepsOf(undefined))) });
+      own.unit('registered', { when: 'x.', do: 'y.' });
+      expect(steps).toEqual(['rule registered: y.', 'start', 'body', 'end']);
+      // A record whose `file` is the address of a bundle, as a browser's stack gives it.
+      const bundle = await project((r) => r.setup('demo', INDEX));
+      bundle.write('tmp/skill-units/url.json', JSON.stringify({ skillunit: UNIT_CONTRACT, status: 'passed', id: 'from-a-bundle', kind: 'rule', file: 'http://localhost:3000/bundle.js', line: 1, test: 'rule from-a-bundle', setup: 'demo', order: 0, when: 'x.', do: 'y.', examples: [] }));
+      expect(bundle.proof({ write: true }).problems.map((x) => x.message)).toEqual([expect.stringContaining('which is not a file the proof can read')]);
       // A record written by hand, as a test in another language writes it, builds.
       const p = await project((r) => r.setup('demo', INDEX));
       p.write('tmp/skill-units/by-hand.json', JSON.stringify({ skillunit: UNIT_CONTRACT, status: 'passed', id: 'by-hand', kind: 'rule', file: 'skill.test.ts', line: 1, test: 'rule by-hand', setup: 'demo', order: 0, when: 'x.', do: 'y.', examples: [] }));
@@ -345,7 +391,7 @@ describe('units.md', () => {
     'body-asserts',
     {
       when: `the body of a unit makes no assertion.`,
-      value: `with \`${VITEST}\`, a body proves its unit when it makes an assertion or calls \`u.${ctx('value')}\`. A body that only calls \`u.${ctx('example')}\` builds its unit, counted as declared: no test proves it. A body that does none of the three fails its test, so its unit is not built.`,
+      value: `${and(RUNNERS.filter((r) => r.counts).map((r) => `\`${entryOf(r)}\``))} count the assertions of their runner. With them, a body proves its unit when it makes an assertion or calls \`u.${ctx('value')}\`. A body that only calls \`u.${ctx('example')}\` builds its unit, counted as declared: no test proves it. A body that does none of the three fails its test, so its unit is not built. ${and(RUNNERS.filter((r) => !r.counts).map((r) => `\`${entryOf(r)}\``))} count nothing, and neither does \`${createUnit.name}(it)\` without the option \`${unitOption('assertions')}\`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.`,
     },
     async (_u, outer) => {
       const made = counted();
@@ -359,6 +405,15 @@ describe('units.md', () => {
       expect(results.slice(1)).toEqual(['ok', 'ok', 'ok', 'ok']);
       const declared = (id: string) => (made.records.find((r) => r.id === id) as { body?: false }).body === false;
       expect(['only-an-example', 'asserts', 'builds-its-value', 'asserts-and-shows'].map(declared)).toEqual([true, false, false, false]);
+      // An entry counts when it gives `createUnit` the option: the code of each says whether it does.
+      const source = (name: string) => readFileSync(new URL(`../${name}.ts`, import.meta.url), 'utf8');
+      const counts = (name: string) => new RegExp(`^ +${unitOption('assertions')}: `, 'm').test(source(name));
+      for (const r of RUNNERS) expect(counts(r.entry === 'vitest' ? 'unit/vitest-options' : r.entry), r.entry).toBe(r.counts);
+      const uncounted = runner();
+      uncounted.unit('asserts-nothing', { when: 'x.', do: 'y.' }, () => {});
+      expect(await uncounted.run()).toEqual(['ok']);
+      expect(uncounted.records[0]).toMatchObject({ status: 'passed' });
+      expect(uncounted.records[0]).not.toHaveProperty('body');
     },
   );
 
