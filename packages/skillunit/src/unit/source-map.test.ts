@@ -54,11 +54,11 @@ describe('the frames of a stack', () => {
   it('of files the browser loaded, in V8 and in other engines', () => {
     const url = 'http://localhost:56523/__cypress/tests?p=cypress/e2e/a.cy.js';
     const v8 = ['Error', `    at helper (${url}:18:10)`, `    at eval (${url}:86:36)`, `    at ${url}:193:3`, '    at node:internal/x:1:1', '    at <anonymous>'].join('\n');
-    expect(framesOf(v8)).toEqual([[18, 10], [86, 36], [193, 3]].map(([line, column]) => ({ url, line, column })));
-    expect(framesOf(`helper@${url}:18:10\n@${url}:86:36`)).toEqual([[18, 10], [86, 36]].map(([line, column]) => ({ url, line, column })));
+    expect(framesOf(v8)).toEqual([[18, 10], [86, 36], [193, 3]].map(([line, column]) => ({ file: url, line, column })));
+    expect(framesOf(`helper@${url}:18:10\n@${url}:86:36`)).toEqual([[18, 10], [86, 36]].map(([line, column]) => ({ file: url, line, column })));
     // Vite serves a file that is outside its root, and the spec itself, at an address with an `@`.
     const vite = 'http://localhost:5173/__cypress/src//@fs/p/cypress/component/a.cy.js';
-    expect(framesOf(`    at ${vite}:8:3\n    at f (${vite}:9:3)\nf@${vite}:10:3`)).toEqual([8, 9, 10].map((line) => ({ url: vite, line, column: 3 })));
+    expect(framesOf(`    at ${vite}:8:3\n    at f (${vite}:9:3)\nf@${vite}:10:3`)).toEqual([8, 9, 10].map((line) => ({ file: vite, line, column: 3 })));
     expect(framesOf(undefined)).toEqual([]);
   });
 });

@@ -132,7 +132,7 @@ async function mapOf(url: string): Promise<SourceMap | undefined> {
 /** Where the frames of a stack are in the sources, the last call first. A source that is a path starts from its file. */
 async function placesOf(stack: string | undefined): Promise<SourceLine[]> {
   const places: SourceLine[] = [];
-  for (const { url, line, column } of framesOf(stack)) {
+  for (const { file: url, line, column } of framesOf(stack)) {
     if (!maps.has(url)) maps.set(url, mapOf(url));
     const map = await maps.get(url);
     // A file with no source map is served line by line as it is, as Vite serves JavaScript: its

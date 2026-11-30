@@ -79,6 +79,14 @@ for (const runner of runners) {
     it('7. the built SKILL.md is the same, byte for byte, as on every other runner', () => {
       expect(project.read('skill/SKILL.md')).toBe(EXPECTED);
     });
+
+    it('in a folder whose name has spaces, `@` and parentheses: the same records and the same skill', () => {
+      const other = new Project(runner, undefined, 'My @work (old)');
+      const run = other.run('proof', '--write');
+      expect(failures(0, run)).toEqual([]);
+      expect([...other.records().values()].map((r) => [r.id, r.file, r.line]).sort()).toEqual([...project.records().values()].map((r) => [r.id, r.file, r.line]).sort());
+      expect(other.read('skill/SKILL.md')).toBe(EXPECTED);
+    });
   });
 }
 

@@ -864,6 +864,13 @@ describe('the place in a stack', () => {
     expect(callerPlace(undefined)).toBeUndefined();
   });
 
+  it.each(['/p/My Project/a.test.js', '/p/@work/a.test.js', '/p/p (old)/a.test.js', 'C:/Users/My Name/a.test.js'])('reads a path with spaces, `@` and parentheses whole, and not the frame after it: %s', (file) => {
+    const after = '    at run (/p/node_modules/runner/index.js:1:1)';
+    expect(callerPlace(['Error', `    at f (${file}:7:3)`, after].join('\n'))).toEqual({ file, line: 7 });
+    expect(callerPlace(['Error', `    at ${file}:7:3`, after].join('\n'))).toEqual({ file, line: 7 });
+    if (file.startsWith('/')) expect(callerPlace(['Error', `    at ${new URL(`file://${file}`).href}:7:3`, after].join('\n'))).toEqual({ file, line: 7 });
+  });
+
   it('reads a Windows file URL as a Windows path', () => {
     expect(pathOf('file:///C:/p/a.test.ts')).toBe('C:/p/a.test.ts');
     expect(pathOf('/p/a.test.ts')).toBe('/p/a.test.ts');

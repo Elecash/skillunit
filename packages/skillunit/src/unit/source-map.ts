@@ -1,15 +1,9 @@
 /**
  * Where a line of a bundle comes from. A test in a browser runs from a bundle, so the stack of its
- * declaration names that: its source map says the file and the line in the project. This module
- * imports nothing, so it runs in the browser.
+ * declaration names that: its source map says the file and the line in the project. It runs in the
+ * browser, so it imports nothing of Node.
  */
-
-/** A frame of a stack: the lines and the columns start at 1. */
-export interface Frame {
-  url: string;
-  line: number;
-  column: number;
-}
+import { frameOf, type Frame } from './frame.js';
 
 /** A line of a source, as the source map names it. */
 export interface SourceLine {
@@ -23,13 +17,11 @@ export interface SourceMap {
   mappings: string;
 }
 
-const FRAME = /(?:\(|@|\bat )(https?:\/\/[^()\s]+?):(\d+):(\d+)\)?\s*$/;
-
 /** The frames of a stack that are in a file the browser loaded, the last call first. */
 export function framesOf(stack: string | undefined): Frame[] {
   return (stack ?? '').split('\n').flatMap((line) => {
-    const m = FRAME.exec(line);
-    return m ? [{ url: m[1]!, line: Number(m[2]), column: Number(m[3]) }] : [];
+    const frame = frameOf(line);
+    return frame && /^https?:/.test(frame.file) ? [frame] : [];
   });
 }
 

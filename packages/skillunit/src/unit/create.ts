@@ -25,6 +25,7 @@
  * its own `write`, and the default one is loaded only when a unit is written.
  */
 import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, UnitSpecError, type AskedQuestion, type AskSpec, type PassedFile, type PassedQuestion, type PassedUnit, type SetupSpec, type UnitExample, type UnitKind, type UnitRecord, type UnitSpec } from './contract.js';
+import { frameOf } from './frame.js';
 
 /** What the body of a unit gets, besides the runner's own context. */
 export interface UnitContext {
@@ -455,17 +456,14 @@ function plainMessage(error: unknown): string {
   }
 }
 
-/** A frame of a stack: V8's `at f (file:1:2)` and `at file:1:2`, and `f@file:1:2` elsewhere. */
-const FRAME = /(?:\(|@|\bat )((?:file:\/\/)?[^()\s@]+?):(\d+):(\d+)\)?\s*$/;
-
 /** The first frame of `stack` outside this helper: the line that called `unit`. */
 export function callerPlace(stack: string | undefined): UnitPlace | undefined {
   for (const line of (stack ?? '').split('\n')) {
-    const m = FRAME.exec(line);
-    if (!m) continue;
-    const file = pathOf(m[1]!);
+    const frame = frameOf(line);
+    if (!frame) continue;
+    const file = pathOf(frame.file);
     if (OWN.has(file) || file.startsWith('node:') || !/[\\/]/.test(file)) continue;
-    return { file, line: Number(m[2]) };
+    return { file, line: frame.line };
   }
   return undefined;
 }

@@ -57,14 +57,19 @@ function withAsserts(text: string, asserts: Asserts): string {
 
 export class Project {
   readonly root: string;
+  /** The temporary folder that holds the project. */
+  private readonly outer: string;
   private static all: Project[] = [];
 
-  /** A project whose test file is the fixture's, or the one at `file` with `text`. */
+  /** A project whose test file is the fixture's, or the one at `file` with `text`, in a folder called `folder`. */
   constructor(
     readonly runner: Runner,
     other?: { file: string; text: string; run?: string },
+    folder = 'project',
   ) {
-    this.root = realpathSync(mkdtempSync(join(tmpdir(), `runners-${runner.entry}-`)));
+    this.outer = realpathSync(mkdtempSync(join(tmpdir(), `runners-${runner.entry}-`)));
+    this.root = join(this.outer, folder);
+    mkdirSync(this.root);
     Project.all.push(this);
     for (const part of ['package.json', 'src']) cpSync(join(fixture, part), join(this.root, part), { recursive: true });
     this.install();
@@ -89,7 +94,7 @@ export class Project {
   }
 
   static removeAll() {
-    for (const project of Project.all.splice(0)) rmSync(project.root, { recursive: true, force: true });
+    for (const project of Project.all.splice(0)) rmSync(project.outer, { recursive: true, force: true });
   }
 
   read(path: string): string {

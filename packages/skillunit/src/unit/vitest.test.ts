@@ -23,7 +23,8 @@ afterAll(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true }))
 /** Runs Vitest on `files` in a new project; returns its exit code and the records it left, by id. */
 function vitest(files: Record<string, string>, more = '') {
   const yaml = 'skill: ./skill\nproof:\n  units: ./out/units\n';
-  const root = mkdtempSync(join(tmpdir(), 'skillunit-vitest-'));
+  // The path of a project may have anything a path may have.
+  const root = mkdtempSync(join(tmpdir(), 'skillunit vitest @me (x)-'));
   roots.push(root);
   writeFileSync(join(root, 'skillunit.yaml'), yaml);
   writeFileSync(join(root, 'vitest.config.mjs'), `export default { test: { include: ["tests/**/*.test.ts"]${more} } };\n`);
