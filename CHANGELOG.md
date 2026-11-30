@@ -1,3 +1,13 @@
+## 0.5.3 (2026-11-30)
+
+### 🚀 Features
+
+- add more runners ([#16](https://github.com/Elecash/skillunit/pull/16))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.5.2 (2026-11-29)
 
 ### 🩹 Fixes
