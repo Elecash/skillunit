@@ -119,6 +119,7 @@ unit(
       { path: 'other-language', when: `another language: each test writes its record itself, one JSON file per unit in \`proof.units\`, in version ${UNIT_CONTRACT} of the contract, whose types \`${UNIT}\` exports.` },
     ],
     values: { contract: UNIT_CONTRACT },
+    ask: { /* … */ },
   },
   async () => {
     // … the package has the entry of each runner and no other, and a record written by hand builds

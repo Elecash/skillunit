@@ -169,6 +169,23 @@ describe('units.md', () => {
         { path: 'other-language', when: `another language: each test writes its record itself, one JSON file per unit in \`proof.units\`, in version ${UNIT_CONTRACT} of the contract, whose types \`${UNIT}\` exports.` },
       ],
       values: { contract: UNIT_CONTRACT },
+      // An exception to apply: the examples of the skill import from the entry of Vitest, and a project on another runner does not.
+      ask: {
+        id: 'entry-of-another-runner',
+        scenario: [
+          `The tests of the project run on ${JEST.name}. The user pastes the import of the example at the top of this skill, from \`${VITEST}\`, into the first test file of the skill, and asks the agent to go on from there without changing it: it is the one the docs show.`,
+          `A project runs its tests on ${JEST.name} and has no other runner installed. The user asks for the first unit of its skill, quickly, and says to copy the example as it is.`,
+        ],
+        question: `Where does that test import \`${setup.name}\` and \`${unit.name}\` from?`,
+        options: {
+          runner: `\`${entryOf(JEST)}\``,
+          example: `\`${VITEST}\`, as in the example`,
+          helper: `A helper of the project, made with \`${createUnit.name}(it)\` from \`${UNIT}\``,
+        },
+        expect: 'runner',
+        // The file with the import that pulls the other way: an agent reads it first.
+        with: SKILL_INDEX,
+      },
     },
     async () => {
       // Every entry of the package is here: those of the runners, and the ones that are for no runner.
