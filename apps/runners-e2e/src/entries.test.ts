@@ -35,6 +35,11 @@ interface Case {
 }
 
 const cases: Record<string, Case> = {
+  vitest: {
+    skip: "unit('skips', spec, (_u, ctx) => ctx.skip());",
+    soft: { units: "unit('expects', spec, () => { expect.soft(1).toBe(2); });\nunit('passes', spec, () => { expect(1).toBe(1); });", left: { expects: 'failed: expected 1 to be 2 // Object.is equality', passes: 'passed' } },
+    late: { units: "unit('slow', spec, async () => { expect(1).toBe(1); await wait(200); }, 50);\nunit('next', spec, async () => { expect(1).toBe(1); await wait(400); });", message: /timed out in 50ms/ },
+  },
   'node-test': {
     skip: "unit('skips', spec, (_u, t) => t.skip('why'));\nunit('skips-then-throws', spec, (_u, t) => { t.skip(); throw new Error('boom'); });",
     late: { units: "unit('slow', spec, () => wait(200), { timeout: 50 });\nunit('next', spec, () => wait(400));", message: /^test timed out after 50ms$/ },

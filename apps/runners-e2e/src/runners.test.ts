@@ -65,7 +65,7 @@ for (const runner of runners) {
         const unit = run.report.proof.units.find((u: any) => u.id === id);
         expect(unit.state).toBe('failed');
         // `node:assert`, Jest's `expect` and chai's say both values, each in its own words; none of it is JSON or colours.
-        expect(unit.error).toMatch(/^(?:Expected values to be strictly equal|expect\(received\)\.toBe\(expected\)|expected 1 to equal 10000)/);
+        expect(unit.error).toMatch(/^(?:Expected values to be strictly equal|expect\(received\)\.toBe\(expected\)|expected 1 to (?:equal|be) 10000)/);
         expect(unit.error).toMatch(/\b1\b[^]*\b10000\b|\b10000\b[^]*\b1\b/);
         expect(unit.error).not.toMatch(/ERR_ASSERTION|generatedMessage|\x1b/);
         expect(found.filter((p) => p.unit === id).map((p) => p.message)).toContainEqual(expect.stringContaining(`the test of \`${id}\` (${runner.test}:`));

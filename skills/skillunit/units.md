@@ -37,9 +37,9 @@ When: a project declares the units of its skill in its tests.
 
 Decide: where `unit()` comes from.
 
-- **vitest** — the tests run on Vitest: import `and`, `ask`, `code`, `key`, `or`, `setup` and `unit` from `skillunit/vitest`.
+- **runner-with-an-entry** — the tests run on a runner that has an entry: import `and`, `ask`, `code`, `key`, `or`, `setup` and `unit` from `skillunit/vitest` for Vitest, `skillunit/node-test` for `node:test`, `skillunit/jest` for Jest, `skillunit/mocha` for Mocha, `skillunit/jasmine` for Jasmine, `skillunit/bun` for Bun, `skillunit/playwright` for Playwright Test or `skillunit/cypress` for Cypress. Where an example of this skill imports from `skillunit/vitest`, import from the entry of the runner. Jest runs in ESM mode: `NODE_OPTIONS=--experimental-vm-modules npx jest skill.test.js`. Cypress also needs `skillunit(on, config)`, from `skillunit/cypress/plugin`, in the `setupNodeEvents` of its config.
 
-- **other-runner** — another JavaScript runner: `createUnit(it)` from `skillunit/unit` gives `unit`, `ask` and `setup` for that runner's `it`.
+- **other-runner** — another JavaScript runner: `createUnit(it, options)` from `skillunit/unit` gives `unit`, `ask` and `setup` for that runner's `it`, and its option `test` registers a test that does not end with the promise of its function. A runner in a browser passes a `write` that puts the path of the test file in the `file` of each record: a record whose `file` the proof cannot read fails the proof.
 
 - **other-language** — another language: each test writes its record itself, one JSON file per unit in `proof.units`, in version 2 of the contract, whose types `skillunit/unit` exports.
 
@@ -87,7 +87,7 @@ Value: an id is kebab-case, such as `retry-delay`. Files and units share one spa
 
 When: the body of a unit makes no assertion.
 
-Value: with `skillunit/vitest`, a body proves its unit when it makes an assertion or calls `u.value`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of the three fails its test, so its unit is not built.
+Value: `skillunit/vitest`, `skillunit/jest` and `skillunit/cypress` count the assertions of their runner. With them, a body proves its unit when it makes an assertion or calls `u.value`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of the three fails its test, so its unit is not built. `skillunit/node-test`, `skillunit/mocha`, `skillunit/jasmine`, `skillunit/bun` and `skillunit/playwright` count nothing, and neither does `createUnit(it)` without the option `assertions`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.
 
 ### fact: no-body
 

@@ -85,9 +85,9 @@ To set a project up by hand, see [Setting up by hand](https://github.com/Elecash
 
 ## How it works
 
-A skill is written as Vitest tests. `unit()` is a test like any other with a sentence on top, and the sentence goes into the skill when the test passes. A test you already have becomes a unit by giving it that sentence. We recommend test files of their own for the skill instead, one for each file of the skill: the skill then reads in the order you wrote it, and your other tests stay as they are.
+A skill is written as tests. `unit()` is a test like any other with a sentence on top, and the sentence goes into the skill when the test passes. A test you already have becomes a unit by giving it that sentence. We recommend test files of their own for the skill instead, one for each file of the skill: the skill then reads in the order you wrote it, and your other tests stay as they are.
 
-Another JavaScript runner works too, and so does another language: see [Another runner](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#another-runner) and [The JSON contract](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#the-json-contract).
+It works with Vitest, `node:test`, Jest, Mocha, Jasmine, Bun, Playwright Test and Cypress: see [Runners](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#runners), which also says how to use another one. Tests in another language write [the JSON contract](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#the-json-contract).
 
 ### A file, a unit, and the Markdown they become
 

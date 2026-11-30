@@ -8,11 +8,12 @@ import { afterEach, describe, expect } from 'vitest';
 import { INIT, OPTIONS } from '../commands.js';
 import { CONFIG_FILE, DEFAULT_PROOF_UNITS, DEFAULT_THRESHOLDS, FORMAT_FILE, loadConfig, PROOF_KEYS, SETTINGS_KEYS, type ModelConfig, type Thresholds } from '../config.js';
 import { ENV_FILE, loadEnv } from '../env.js';
-import { init, suggestedRun } from '../init.js';
+import { init, RUNNERS_DOC, suggestedRun } from '../init.js';
+import { RUNNERS } from '../runners.js';
 import { loadModel, ModelError, PROVIDER_NAMES, PROVIDERS, type DecisionModel, type ProviderName } from '../models/index.js';
 import { runTests } from '../proof/layer.js';
 import { SKILL_INDEX } from '../unit/contract.js';
-import { BIN, cleanUp, cli, command, envLayout, option, project, report, scratch } from './helpers.js';
+import { BIN, cleanUp, cli, command, entry, envLayout, option, project, report, scratch } from './helpers.js';
 
 afterEach(cleanUp);
 
@@ -53,7 +54,7 @@ describe('setup.md', () => {
     'init',
     {
       when: `the project has no \`${CONFIG_FILE}\` yet.`,
-      value: `\`${BIN} ${INIT} <skill folder>\` writes \`${CONFIG_FILE}\` in the current folder, with \`${setting('skill')}\` set to that folder. It refuses when the file is there already, and it writes no \`${SKILL_INDEX}\`: the first \`${command('proof')} ${option('proof', '--write')}\` builds it. In a folder with a \`tsconfig.json\`, the \`${proofKey('run')}\` it suggests in a comment type-checks first: \`${suggestedRun(true)}\`. In a folder with no \`package.json\`, it also points at the JSON contract, which a test in another language writes.`,
+      value: `\`${BIN} ${INIT} <skill folder>\` writes \`${CONFIG_FILE}\` in the current folder, with \`${setting('skill')}\` set to that folder. It refuses when the file is there already, and it writes no \`${SKILL_INDEX}\`: the first \`${command('proof')} ${option('proof', '--write')}\` builds it. In a folder with a \`tsconfig.json\`, the \`${proofKey('run')}\` it suggests in a comment type-checks first: \`${suggestedRun(true)}\`. It reads the \`devDependencies\` of \`package.json\`: for the one runner with an entry it finds there, it prints the import of that entry and suggests a \`${proofKey('run')}\` of that runner; with none or several, it prints the address of the list of entries. In a folder with no \`package.json\`, it also points at the JSON contract, which a test in another language writes.`,
     },
     async () => {
       const here = scratch('init-here');
@@ -73,6 +74,21 @@ describe('setup.md', () => {
       expect(loadConfig(join(dir, CONFIG_FILE)).skill).toBe(join(dir, 'skills', 'my-skill'));
       expect(existsSync(join(dir, 'skills', 'my-skill', SKILL_INDEX))).toBe(false);
       expect(() => init('skills/my-skill', dir)).toThrow(`${CONFIG_FILE} already exists`);
+      const having = (packages: readonly string[]) => {
+        const at = scratch('init-runner');
+        writeFileSync(join(at, 'package.json'), JSON.stringify({ devDependencies: Object.fromEntries(packages.map((name) => [name, '*'])) }));
+        return { printed: init('skills/my-skill', at).join('\n'), yaml: readFileSync(join(at, CONFIG_FILE), 'utf8') };
+      };
+      for (const r of RUNNERS.filter((x) => x.packages.length)) {
+        const { printed, yaml } = having(r.packages);
+        expect(printed, r.name).toContain(`from '${entry(`./${r.entry}`)}'`);
+        expect(yaml, r.name).toContain(`run: "${suggestedRun(false, r)}"`);
+        expect(printed, r.name).not.toContain(RUNNERS_DOC);
+      }
+      for (const packages of [[], RUNNERS.flatMap((r) => r.packages)]) {
+        expect(having(packages).printed, `${packages.length} packages`).toContain(RUNNERS_DOC);
+        expect(having(packages).printed, `${packages.length} packages`).not.toContain('import {');
+      }
     },
   );
 

@@ -108,14 +108,20 @@ unit(
     when: 'a project declares the units of its skill in its tests.',
     decide: 'where `unit()` comes from.',
     paths: [
-      { path: 'vitest', when: `the tests run on Vitest: import ${and(code(vitestNames))} from \`${VITEST}\`.` },
-      { path: 'other-runner', when: `another JavaScript runner: \`${createUnit.name}(it)\` from \`${UNIT}\` gives \`${unit.name}\`, \`${ask.name}\` and \`${setup.name}\` for that runner's \`it\`.` },
+      {
+        path: 'runner-with-an-entry',
+        when: `the tests run on a runner that has an entry: import ${and(code(vitestNames))} from ${or(RUNNERS.map((r) => `\`${entryOf(r)}\` for ${r.name}`))}. Where an example of this skill imports from \`${VITEST}\`, import from the entry of the runner. Jest runs in ESM mode: \`${JEST.run(JEST.file)}\`. Cypress also needs \`${cypressPlugin.name}(on, config)\`, from \`${CYPRESS_PLUGIN}\`, in the \`setupNodeEvents\` of its config.`,
+      },
+      {
+        path: 'other-runner',
+        when: `another JavaScript runner: \`${createUnit.name}(it, options)\` from \`${UNIT}\` gives \`${unit.name}\`, \`${ask.name}\` and \`${setup.name}\` for that runner's \`it\`, and its option \`${unitOption('test')}\` registers a test that does not end with the promise of its function. A runner in a browser passes a \`${unitOption('write')}\` that puts the path of the test file in the \`file\` of each record: a record whose \`file\` the proof cannot read fails the proof.`,
+      },
       { path: 'other-language', when: `another language: each test writes its record itself, one JSON file per unit in \`proof.units\`, in version ${UNIT_CONTRACT} of the contract, whose types \`${UNIT}\` exports.` },
     ],
     values: { contract: UNIT_CONTRACT },
   },
   async () => {
-    // … the package has the two entry points, and a record written by hand builds
+    // … the package has the entry of each runner and no other, and a record written by hand builds
   },
 );
 ```
@@ -127,14 +133,14 @@ When: a project declares the units of its skill in its tests.
 
 Decide: where `unit()` comes from.
 
-- **vitest** — the tests run on Vitest: import `and`, `ask`, `code`, `key`, `or`, `setup` and `unit` from `skillunit/vitest`.
+- **runner-with-an-entry** — the tests run on a runner that has an entry: import `and`, `ask`, `code`, `key`, `or`, `setup` and `unit` from `skillunit/vitest` for Vitest, `skillunit/node-test` for `node:test`, `skillunit/jest` for Jest, `skillunit/mocha` for Mocha, `skillunit/jasmine` for Jasmine, `skillunit/bun` for Bun, `skillunit/playwright` for Playwright Test or `skillunit/cypress` for Cypress. Where an example of this skill imports from `skillunit/vitest`, import from the entry of the runner. Jest runs in ESM mode: `NODE_OPTIONS=--experimental-vm-modules npx jest skill.test.js`. Cypress also needs `skillunit(on, config)`, from `skillunit/cypress/plugin`, in the `setupNodeEvents` of its config.
 
-- **other-runner** — another JavaScript runner: `createUnit(it)` from `skillunit/unit` gives `unit`, `ask` and `setup` for that runner's `it`.
+- **other-runner** — another JavaScript runner: `createUnit(it, options)` from `skillunit/unit` gives `unit`, `ask` and `setup` for that runner's `it`, and its option `test` registers a test that does not end with the promise of its function. A runner in a browser passes a `write` that puts the path of the test file in the `file` of each record: a record whose `file` the proof cannot read fails the proof.
 
 - **other-language** — another language: each test writes its record itself, one JSON file per unit in `proof.units`, in version 2 of the contract, whose types `skillunit/unit` exports.
 ```
 
-- The example of a path is the region `skill:<id>.<path>`, such as `skill:which-entry.vitest`, and goes under its item.
+- The example of a path is the region `skill:<id>.<path>`, such as `skill:which-entry.other-runner`, and goes under its item.
 - `u.example()` is refused in a decision: its examples belong to its paths.
 - `evenWhen` works as in a rule.
 
