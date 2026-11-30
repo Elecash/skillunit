@@ -35,6 +35,38 @@
       "types": "./dist/vitest.d.ts",
       "default": "./dist/vitest.js"
     },
+    "./node-test": {
+      "types": "./dist/node-test.d.ts",
+      "default": "./dist/node-test.js"
+    },
+    "./jest": {
+      "types": "./dist/jest.d.ts",
+      "default": "./dist/jest.js"
+    },
+    "./mocha": {
+      "types": "./dist/mocha.d.ts",
+      "default": "./dist/mocha.js"
+    },
+    "./jasmine": {
+      "types": "./dist/jasmine.d.ts",
+      "default": "./dist/jasmine.js"
+    },
+    "./bun": {
+      "types": "./dist/bun.d.ts",
+      "default": "./dist/bun.js"
+    },
+    "./playwright": {
+      "types": "./dist/playwright.d.ts",
+      "default": "./dist/playwright.js"
+    },
+    "./cypress": {
+      "types": "./dist/cypress.d.ts",
+      "default": "./dist/cypress.js"
+    },
+    "./cypress/plugin": {
+      "types": "./dist/cypress-plugin.d.ts",
+      "default": "./dist/cypress-plugin.js"
+    },
     "./unit": {
       "types": "./dist/unit/index.d.ts",
       "default": "./dist/unit/index.js"
@@ -88,14 +120,36 @@
     "yaml": "^2.6.0"
   },
   "peerDependencies": {
+    "@jest/globals": "*",
+    "@playwright/test": "*",
+    "cypress": "*",
+    "jasmine": "*",
+    "mocha": "*",
     "vitest": ">=5"
   },
   "peerDependenciesMeta": {
+    "@jest/globals": {
+      "optional": true
+    },
+    "@playwright/test": {
+      "optional": true
+    },
+    "cypress": {
+      "optional": true
+    },
+    "jasmine": {
+      "optional": true
+    },
+    "mocha": {
+      "optional": true
+    },
     "vitest": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@jest/globals": "^30.5.2",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^22.0.0",
     "prettier": "^3.10.1",
     "tsx": "^4.19.0",

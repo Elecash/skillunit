@@ -50,7 +50,10 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm install -g npm@11
+      # No scenario here runs Cypress, so its binary is not downloaded.
       - run: npm ci
+        env:
+          CYPRESS_INSTALL_BINARY: 0
       - run: npx nx run-many -t typecheck build test
       - run: node packages/skillunit/dist/cli.js check --dry-run --reporter github
       # No API key here, so the scenarios that ask the model are skipped.

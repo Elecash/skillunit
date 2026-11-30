@@ -173,6 +173,36 @@ describe('the proof of tinyfetch', () => {
     expect(test.problems).toEqual([]);
   });
 
+  it('a record whose file is a URL, as a runner in a browser leaves: the proof fails on its unit, and --write leaves the skill as it is', () => {
+    const app = App.copy('url-record');
+    const url = 'http://localhost:3000/__cypress/tests?p=cypress/e2e/skill.cy.js';
+    app.write(
+      'rewrite.mjs',
+      `import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+for (const name of readdirSync('tmp/skill-units')) {
+  const path = 'tmp/skill-units/' + name;
+  const record = JSON.parse(readFileSync(path, 'utf8'));
+  if (record.id === 'send-a-body') writeFileSync(path, JSON.stringify({ ...record, file: ${JSON.stringify(url)}, line: 568 }));
+}
+`,
+    );
+    app.edit('skillunit.yaml', 'npx vitest run"', 'npx vitest run && node rewrite.mjs"');
+    const before = app.read('skill/features/requests.md');
+    const proof = app.run('proof', '--write');
+    expect(proof.code).toBe(1);
+    const found = errors(proof);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ unit: 'send-a-body', file: expect.stringMatching(/^\.\.\/tmp\/skill-units\/send-a-body\.[0-9a-f]{8}\.json$/) });
+    expect(found[0].message).toBe(
+      `the record of the unit \`send-a-body\` says it is declared in \`${url}\`, which is not a file the proof can read. The record's \`file\` must be the test file: an absolute path, or a path from the folder of skillunit.yaml. For a runner in a browser, the \`write\` given to \`createUnit\` must put the spec's path there`,
+    );
+    expect(proof.report.proof.files.find((f: any) => f.file === 'features/requests.md').state).toBe('broken');
+    expect(app.read('skill/features/requests.md')).toBe(before);
+    const table = spawnSync(process.execPath, [CLI, 'proof', '--no-run'], { cwd: app.root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
+    expect(table.status).toBe(1);
+    expect(table.stdout).not.toContain('proved by a test, http');
+  });
+
   it('--no-run uses the units an earlier run left', () => {
     const app = App.copy('no-run');
     expect(app.run('proof').code).toBe(0);

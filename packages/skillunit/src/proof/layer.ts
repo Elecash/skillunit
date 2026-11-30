@@ -17,12 +17,12 @@
  * would take one out as it is.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { alignLines, differences } from '../build/align.js';
 import { listFiles, type Build, type BuiltFile, type LineOrigin } from '../build/build.js';
 import { buildFromRecords } from '../build/from-records.js';
-import { readRecords, type Records } from '../build/records.js';
+import { readRecords, type ReadFile, type ReadQuestion, type ReadUnit, type Records } from '../build/records.js';
 import { FORMAT_FILE, type ProofConfig } from '../config.js';
 import type { Origin, Problem } from '../problems.js';
 import { SKILL_INDEX, type UnitKind } from '../unit/contract.js';
@@ -188,10 +188,12 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
   /** The run failed, so a record it did not leave says nothing about the test that writes it. */
   const runFailed = failure !== null;
 
-  const regions = readRegions(records, fromProject);
+  const { regions, unreadable } = readRegions(records, fromProject);
   for (const p of regions.problems) add(fromSkill(p.file), p.line, p.message);
+  // The finding is in the record: the file it names is not there to point to.
+  for (const [r, message] of unreadable) add(fromSkill(r.path), 1, message, r.kind === 'question' || r.kind === 'file' ? {} : { unit: r.id });
 
-  const build = buildFromRecords({ units: records.units, files: records.files, regions: regions.regions, shown: fromProject });
+  const build = buildFromRecords({ units: records.units, files: records.files, regions: regions.regions, unreadable, shown: fromProject });
   for (const p of build.problems) add(fromSkill(p.file), p.line, p.message, p.unit ? { unit: p.unit } : {});
 
   // ---------------------------------------------------------------- 3: format
@@ -361,11 +363,37 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
   return { result, origin };
 }
 
-/** The regions of the test files the records name. */
-function readRegions(records: Records, shown?: (abs: string) => string): Regions {
-  const named = [...records.units, ...records.questions, ...records.files].map((r) => r.abs).filter((abs) => statSync(abs, { throwIfNoEntry: false })?.isFile());
-  const files = [...new Set(named)].sort();
-  return collectRegions(files.map((abs) => ({ file: abs, text: readFileSync(abs, 'utf8') })), shown);
+/** The regions of the test files the records name, and the records whose file cannot be read, each with what to say about it. */
+function readRegions(records: Records, shown?: (abs: string) => string): { regions: Regions; unreadable: Map<AnyRecord, string> } {
+  const all: AnyRecord[] = [...records.units, ...records.questions, ...records.files];
+  const texts = new Map<string, string>();
+  for (const abs of [...new Set(all.map((r) => r.abs))].sort()) {
+    const text = readText(abs);
+    if (text !== undefined) texts.set(abs, text);
+  }
+  const unreadable = new Map<AnyRecord, string>();
+  for (const r of all) if (!texts.has(r.abs)) unreadable.set(r, unreadableFile(r));
+  return { regions: collectRegions([...texts].map(([file, text]) => ({ file, text })), shown), unreadable };
+}
+
+type AnyRecord = ReadUnit | ReadQuestion | ReadFile;
+
+/** The text of a file, or nothing when there is none at `abs` or it cannot be read. */
+function readText(abs: string): string | undefined {
+  try {
+    return readFileSync(abs, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What is wrong with a record whose file the proof cannot read, such as the URL of a bundle: the
+ * examples and the code of its file would be left out of the build, and nothing would say so.
+ */
+function unreadableFile(r: AnyRecord): string {
+  const what = r.kind === 'question' ? `\`ask('${r.id}')\`` : r.kind === 'file' ? `\`setup('${r.id}')\`` : `the unit \`${r.id}\``;
+  return `the record of ${what} says it is declared in \`${r.file}\`, which is not a file the proof can read. The record's \`file\` must be the test file: an absolute path, or a path from the folder of skillunit.yaml. For a runner in a browser, the \`write\` given to \`createUnit\` must put the spec's path there`;
 }
 
 /** The origin of a line of the skill folder: the line of the build it stands for, through the formatter and edits by hand. */

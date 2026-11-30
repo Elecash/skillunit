@@ -1,10 +1,10 @@
 /**
  * `import { createUnit } from 'skillunit/unit'`: `unit()`, `ask()` and `setup()` for a runner that has an
- * `it`. Vitest has its own entry, `skillunit/vitest`.
+ * `it` and no entry of its own. Vitest, `node:test`, Jest, Mocha, Jasmine, Bun and Playwright Test have one.
  */
 export { key } from './key.js';
 export { and, code, or } from './text.js';
-export { createUnit, type Ask, type AskFn, type CreateUnitOptions, type RunnerIt, type Setup, type SetupFn, type Unit, type UnitBody, type UnitContext, type UnitFn, type UnitPlace } from './create.js';
+export { createUnit, type Ask, type AskFn, type CreateUnitOptions, type RunnerIt, type Setup, type SetupFn, type Unit, type UnitBody, type UnitContext, type UnitFn, type UnitPlace, type UnitSteps } from './create.js';
 export {
   UNIT_CONTRACT,
   UnitSpecError,
