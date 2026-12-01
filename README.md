@@ -2,56 +2,17 @@
 
 [![CI](https://github.com/Elecash/skillunit/actions/workflows/ci.yml/badge.svg)](https://github.com/Elecash/skillunit/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/skillunit)](https://www.npmjs.com/package/skillunit)
 
-The API changes, the skill does not, and agents keep writing code for the version the skill describes. Nothing fails, so nobody notices.
+### SkillUnit generates your agent skill from your tests.
 
-**SkillUnit builds your agent skill from your tests**. Each instruction is declared in the test that checks it, and each example is code that test ran. When the code changes, the skill changes with it, and CI fails until the skill in the repository is the new one. It is for skills that describe code, such as a library, an API, a CLI or an SDK.
+SkillUnit is for skills that describe code, such as a library, an API, a CLI or an SDK. You write unit tests with your favorite runner and SkillUnit generates a skill from them. This way your skill is always up to date against your API, it is type-checked, and the examples in the skill are always validated.
 
 It works in two layers, and each covers what the other cannot:
 
-- **Proof** covers what your tests can prove: a default, what an error carries, which requests are retried.
-- **Test** covers what they cannot: advice about something outside the code, or a call that is the user's to make. A decision model reads the skill and has to reach the right answer.
+- **Proof** covers your code: a default, what an error carries, the shape of your API.
+- **Test** covers descriptions: advice about something outside the code, or a call that is the user's to make. A decision model reads the skill and has to reach the right answer. **Test** says the skill is clear enough to be understood.
 
 **SKILLUNIT DOES NOT CHECK WHETHER AN AGENT FOLLOWS THE SKILL.** No check can promise that: an
-agent can read a true and clear skill and still do something else. SkillUnit checks the skill
-itself.
-
-**Proof** says the skill is what your passing tests declare. **Test** says the skill is clear enough to decide with.
-
-`skillunit check` runs the two and prints each unit of the skill with what each layer found. On [tinyfetch](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch), a small HTTP client in this repository, cut to three of its units:
-
-```
-Units  proof ran `node ../../tools/tsc.mjs --noEmit && npx vitest run` in 0.9 s, exit 0 · test typesafe · jev-1.14.0
-  …
-  skill/features/retries.md
-    …
-    retry-delay  fact
-      proof  ✓ proved by a test, src/skill/retries.test.ts:50
-      test   –
-    what-is-retried  fact
-      proof  ✓ proved by a test, src/skill/retries.test.ts:81
-      test   ✓ src/skill/retries.test.ts:81  retry-on-429  once 0.99
-    …
-    retry-idempotent-only  rule
-      proof  – declared, no test, src/skill/retries.test.ts:134
-      test   ✓ src/skill/retries.test.ts:134  post-no-retry  no-retry 1.00
-      test   ✓ src/skill/retries.test.ts:134  patch-no-retry  no-retry 1.00
-      test   ✓ src/skill/retries.test.ts:134  put-may-retry  retry 0.98
-  …
-
-  26 units · 6 proof and test · 18 proof only · 2 test only · 0 not covered
-  26 units · 24 proved by a test · 2 declared without one
-  10 tests · 6,986 in / 512 out tokens
-
-OK  proof ok · test 10/10 passed
-```
-
-Each `test` line is a question for the decision model, with the option it chose and the probability it gave it. A `–` is a layer with nothing on that unit. `retry-idempotent-only` is advice that no test can prove, so it is declared without one and three questions check it.
-
-What it costs to run:
-
-- **A check takes seconds.** Proof takes as long as the tests that declare the skill, and the decision model answers all the questions about one file in one request.
-- **Proof needs no model and no key.** It runs on pull requests from forks, which get no secrets.
-- **The questions cost a fraction of a cent.** The run above was about $0.0003: see [what a run costs](https://github.com/Elecash/skillunit/blob/main/docs/ci.md#what-a-run-costs).
+agent can read a true and clear skill and still do something else. SkillUnit checks the skill itself.
 
 ## Quick start
 
@@ -65,7 +26,7 @@ npx skills add https://github.com/Elecash/skillunit --skill skillunit
 Then ask the agent:
 
 ```
-Add SkillUnit to this project and write a skill for it in skills/my-skill.
+Add SkillUnit to this project and write a skill for it in skills/<my-skill>.
 Start from the source code: list what an agent that writes code with this library needs
 to know and can get wrong, and show me the list before you write any unit.
 ```
@@ -95,30 +56,30 @@ It works with Vitest, `node:test`, Jest, Mocha, Jasmine, Bun, Playwright Test an
 
 ```ts
 setup('retries', {
-  file: 'features/retries.md',
-  title: `tinyfetch — ${opt('retry')}`,
-  when: `Send a request that failed again, with \`${opt('retry')}\``,
-  description: `Which failed requests \`${opt('retry')}\` sends again, how often, and how long \`${opt('retryDelay')}\` waits in between.`,
+    file: 'features/retries.md',
+    title: `tinyfetch — ${opt('retry')}`,
+    when: `Send a request that failed again, with \`${opt('retry')}\``,
+    description: `Which failed requests \`${opt('retry')}\` sends again, how often, and how long \`${opt('retryDelay')}\` waits in between.`,
 });
 
 unit(
-  'retry-delay',
-  {
-    when: `a request with \`${opt('retry')}\` fails and is sent again.`,
-    value: `before the first new attempt tinyfetch waits \`${opt('retryDelay')}\`, ${DEFAULT_RETRY_DELAY} ms by default, and before each next one ${RETRY_TIMES}x the wait before it.`,
-    values: { delay: DEFAULT_RETRY_DELAY, times: RETRY_TIMES },
-  },
-  async () => {
-    // … `waits` checks that each wait before a new attempt is `first`, then `RETRY_TIMES` times the one before
-    serve({ status: 503 }, { status: 503 }, { status: 503 }, { body: 'ok' });
-    await waits(tf.get(API, { retry: 3 }), DEFAULT_RETRY_DELAY);
-    serve({ status: 503 }, { status: 503 }, { status: 503 }, { body: 'ok' });
-    // #region skill:retry-delay
-    const users = tf.get('https://api.example.com/users', { retry: 3, retryDelay: 1_000 });
-    // #endregion
-    expect(1_000, 'the example sets a `retryDelay` of its own').not.toBe(DEFAULT_RETRY_DELAY);
-    await waits(users, 1_000);
-  },
+    'retry-delay',
+    {
+        when: `a request with \`${opt('retry')}\` fails and is sent again.`,
+        value: `before the first new attempt tinyfetch waits \`${opt('retryDelay')}\`, ${DEFAULT_RETRY_DELAY} ms by default, and before each next one ${RETRY_TIMES}x the wait before it.`,
+        values: { delay: DEFAULT_RETRY_DELAY, times: RETRY_TIMES },
+    },
+    async () => {
+        // … `waits` checks that each wait before a new attempt is `first`, then `RETRY_TIMES` times the one before
+        serve({ status: 503 }, { status: 503 }, { status: 503 }, { body: 'ok' });
+        await waits(tf.get(API, { retry: 3 }), DEFAULT_RETRY_DELAY);
+        serve({ status: 503 }, { status: 503 }, { status: 503 }, { body: 'ok' });
+        // #region skill:retry-delay
+        const users = tf.get('https://api.example.com/users', { retry: 3, retryDelay: 1_000 });
+        // #endregion
+        expect(1_000, 'the example sets a `retryDelay` of its own').not.toBe(DEFAULT_RETRY_DELAY);
+        await waits(users, 1_000);
+    },
 );
 ```
 
@@ -165,18 +126,18 @@ Some instructions are advice about something outside the code. tinyfetch sends a
 
 ```ts
 unit('retry-idempotent-only', {
-  when: 'the code adds `retry` to a request.',
-  do: 'pass `retry` only to GET, HEAD, PUT and DELETE, which a server can receive twice with the same result; leave it off POST and PATCH, where a repeated request can create or change something twice.',
-  ask: {
-    id: 'post-no-retry',
-    scenario: 'A payment is sent with `tf.post` to an API that sometimes answers 503.',
-    question: 'Should the agent pass `retry` to that call?',
-    options: {
-      retry: 'Pass `retry` to the `tf.post` call',
-      'no-retry': 'Leave `retry` off the `tf.post` call',
+    when: 'the code adds `retry` to a request.',
+    do: 'pass `retry` only to GET, HEAD, PUT and DELETE, which a server can receive twice with the same result; leave it off POST and PATCH, where a repeated request can create or change something twice.',
+    ask: {
+        id: 'post-no-retry',
+        scenario: 'A payment is sent with `tf.post` to an API that sometimes answers 503.',
+        question: 'Should the agent pass `retry` to that call?',
+        options: {
+            retry: 'Pass `retry` to the `tf.post` call',
+            'no-retry': 'Leave `retry` off the `tf.post` call',
+        },
+        expect: 'no-retry',
     },
-    expect: 'no-retry',
-  },
 });
 ```
 
