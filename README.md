@@ -7,9 +7,12 @@
 SkillUnit is for skills that describe code, such as a library, an API, a CLI or an SDK. You write unit tests with your favorite runner and SkillUnit generates a skill from them. This way your skill is always up to date against your API, it is type-checked, and the examples in the skill are always validated.
 
 It works in two layers, and each covers what the other cannot:
+- **Proof** covers your code: a default value, what an error carries, the shape of your API. You check your code and you get a skill in markdown format.
+- **Test** covers descriptions: everything else that is not code like library's philosophy, best practices or guidelines. A decision model reads the skill and has to reach the right answer. **Test** says the skill is clear enough to be understood.
 
-- **Proof** covers your code: a default, what an error carries, the shape of your API.
-- **Test** covers descriptions: advice about something outside the code, or a call that is the user's to make. A decision model reads the skill and has to reach the right answer. **Test** says the skill is clear enough to be understood.
+Compatibility
+- [Runners](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#runners): Vitest, `node:test`, Jest, Mocha, Jasmine, Bun, Playwright Test and Cypress.
+- [Decision Models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models): TypeSafe and OpenAI.
 
 **SKILLUNIT DOES NOT CHECK WHETHER AN AGENT FOLLOWS THE SKILL.** No check can promise that: an
 agent can read a true and clear skill and still do something else. SkillUnit checks the skill itself.
