@@ -1,3 +1,13 @@
+## 0.5.4 (2026-12-06)
+
+### 🚀 Features
+
+- add gemini decisions api support ([#17](https://github.com/Elecash/skillunit/pull/17))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.5.3 (2026-11-30)
 
 ### 🚀 Features
