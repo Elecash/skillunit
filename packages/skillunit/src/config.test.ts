@@ -18,12 +18,13 @@ describe('model', () => {
     expect(load('skill: .\n').model).toEqual({ provider: 'typesafe' });
     expect(load('model: { provider: typesafe, name: jev-latest }\n').model).toEqual({ provider: 'typesafe', name: 'jev-latest' });
     expect(load('model: { provider: openai }\n').model).toEqual({ provider: 'openai' });
+    expect(load('model: { provider: gemini }\n').model).toEqual({ provider: 'gemini' });
     expect(load('model: ./models/mine.mjs\n').model).toEqual({ provider: 'module', module: join(dir, 'models', 'mine.mjs') });
   });
 
   it('rejects a bare name, an unknown provider and unknown keys', () => {
-    expect(() => load('model: jev-latest\n')).toThrow(/`model` is `\{ provider: typesafe \| openai, name: <model name> \}`, or the path of a module/);
-    expect(() => load('model: { provider: mistral }\n')).toThrow(/unknown model provider `mistral`; SkillUnit ships `typesafe` and `openai`, and any other goes in a module/);
+    expect(() => load('model: jev-latest\n')).toThrow(/`model` is `\{ provider: typesafe \| openai \| gemini, name: <model name> \}`, or the path of a module/);
+    expect(() => load('model: { provider: mistral }\n')).toThrow(/unknown model provider `mistral`; SkillUnit ships `typesafe`, `openai` and `gemini`, and any other goes in a module/);
     expect(() => load('model: { provider: typesafe, temperature: 0 }\n')).toThrow(/unknown key `model.temperature`/);
   });
 });

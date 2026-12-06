@@ -39,7 +39,7 @@ Value: the proof fails when `proof.run` exits with anything but 0, even when its
 
 When: the settings choose the decision model, or a command overrides them.
 
-Value: SkillUnit ships `typesafe` (key in `TYPESAFE_API_KEY`) and `openai` (key in `OPENAI_API_KEY`). `model: { provider: <provider>, name: <model> }` chooses one in the settings, `--provider` chooses one for a single run, and `--model` the model.
+Value: SkillUnit ships `typesafe` (key in `TYPESAFE_API_KEY`), `openai` (key in `OPENAI_API_KEY`) and `gemini` (key in `GEMINI_API_KEY`). `model: { provider: <provider>, name: <model> }` chooses one in the settings, `--provider` chooses one for a single run, and `--model` the model.
 
 ### fact: api-keys
 
