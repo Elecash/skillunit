@@ -31,6 +31,14 @@ export const PROVIDERS = {
       return openai(options.name ? { name: options.name } : {});
     },
   },
+  gemini: {
+    defaultModel: 'gemini-decision-1',
+    env: ['GEMINI_API_KEY'],
+    async create(options) {
+      const { gemini } = await import('./gemini.js');
+      return gemini(options.name ? { name: options.name } : {});
+    },
+  },
 } satisfies Record<string, Provider>;
 
 export type ProviderName = keyof typeof PROVIDERS;

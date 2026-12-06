@@ -127,12 +127,16 @@ describe('the decision model provider', () => {
     expect(openai.status).toBe(2);
     expect(openai.stderr).toMatch(/^skillunit: OPENAI_API_KEY is not set\./);
     expect(inProject('test', '--provider', 'openai', '--dry-run').status).toBe(0);
+    const gemini = inProject('test', '--provider', 'gemini');
+    expect(gemini.status).toBe(2);
+    expect(gemini.stderr).toMatch(/^skillunit: GEMINI_API_KEY is not set\./);
+    expect(inProject('test', '--provider', 'gemini', '--dry-run').status).toBe(0);
   });
 
   it('takes --provider on test and check only, and only a provider that ships', () => {
     const unknown = inProject('test', '--provider', 'mistral');
     expect(unknown.status).toBe(2);
-    expect(unknown.stderr).toBe('skillunit: --provider takes typesafe, openai; any other provider goes in a model module\n');
+    expect(unknown.stderr).toBe('skillunit: --provider takes typesafe, openai, gemini; any other provider goes in a model module\n');
     expect(inProject('proof', '--provider', 'typesafe').stderr).toContain('proof does not take --provider');
   });
 

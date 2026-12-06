@@ -32,8 +32,8 @@ or the list of entries when it finds none or several.
 | `--changed` | test, check | ask only the questions about what changed in git since `--base` |
 | `--base <ref>` | test, check | with `--changed`: the ref whose merge base with HEAD the working tree is compared with |
 | `--advisory` | test, check | report a question that fails, and do not fail the run for it; see [Exit codes](#exit-codes) |
-| `--provider <name>` | test, check | the decision model provider, `typesafe` or `openai`, instead of the one in the settings, with its default model unless `--model` is given too |
-| `--model <name>` | test, check | the model of the provider in use (defaults: `jev-latest` for `typesafe`, `gpt-6-luna` for `openai`) |
+| `--provider <name>` | test, check | the decision model provider, `typesafe`, `openai` or `gemini`, instead of the one in the settings, with its default model unless `--model` is given too |
+| `--model <name>` | test, check | the model of the provider in use (defaults: `jev-latest` for `typesafe`, `gpt-6-luna` for `openai`, `gemini-decision-1` for `gemini`) |
 | `--choice`, `--yes`, `--no`, `--margin <0-1>` | test, check | thresholds, as in the [configuration](configuration.md): `--yes` 0.5 or more and `--no` under 0.5, so a yes/no question passes only on the answer it expects |
 | `--write` | proof | write the build to the skill folder instead of comparing |
 
@@ -100,7 +100,7 @@ a script that parses stdout gets an object rather than nothing.
 ## Keys
 
 `test` and `check` need the key of the provider they ask, except with `--dry-run`:
-`TYPESAFE_API_KEY` for `typesafe` and `OPENAI_API_KEY` for `openai`. Each is read from the
+`TYPESAFE_API_KEY` for `typesafe`, `OPENAI_API_KEY` for `openai` and `GEMINI_API_KEY` for `gemini`. Each is read from the
 environment, or from a `.env` file next to `skillunit.yaml` or in a folder above it, up to the git
 root. A missing key is an exit 2 that names the variable. So
 `skillunit check --provider openai` asks OpenAI the same questions without editing the settings, and
