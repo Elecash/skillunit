@@ -1,0 +1,28 @@
+# SkillUnit
+
+> SkillUnit generates your agent skill (SKILL.md) from your tests. It is for skills that describe code, such as a library, an API, a CLI or an SDK: you write unit tests with the runner you already use, and SkillUnit builds the skill from the ones that pass, so it stays up to date with your API, it is type-checked, and its examples are validated.
+
+It works in two layers. Proof covers your code: a default value, what an error carries, the shape of your API. Test covers what no test can state: a decision model reads the built skill and has to reach the right answer. SkillUnit does not check whether an agent follows the skill.
+
+Runners: Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test and Cypress. Decision models: TypeSafe, OpenAI and Gemini, or an adapter of your own. Install with `npm install --save-dev skillunit`. License: MIT.
+
+## Start here
+
+- [README](https://raw.githubusercontent.com/Elecash/skillunit/main/README.md): what SkillUnit does, the quick start for coding agents, and an example to try
+- [SkillUnit's own skill](https://raw.githubusercontent.com/Elecash/skillunit/main/skills/skillunit/SKILL.md): the skill that teaches a coding agent to use SkillUnit, built by SkillUnit from its tests
+
+## Docs
+
+- [SkillUnit docs](https://raw.githubusercontent.com/Elecash/skillunit/main/docs/index.md): the index, and how to set a project up by hand
+- [Writing the tests of a skill](https://raw.githubusercontent.com/Elecash/skillunit/main/docs/style-guide.md): which units to write, what their bodies check, and when a unit gets a question
+- [The kinds of unit](https://raw.githubusercontent.com/Elecash/skillunit/main/docs/units.md): a fact, a rule and a decision, each with a test that declares one and the Markdown it becomes
+- [Proof](https://raw.githubusercontent.com/Elecash/skillunit/main/docs/proof.md): files and units declared in tests, names from the code, runners, and the JSON contract for other languages
+- [Questions for the decision model](https://raw.githubusercontent.com/Elecash/skillunit/main/docs/questions.md): where the questions go, how to write one, and how to fix a skill when an agent got something wrong
+- [Configuration](https://raw.githubusercontent.com/Elecash/skillunit/main/docs/configuration.md): `skillunit.yaml`, the key, decision models
+- [Command line](https://raw.githubusercontent.com/Elecash/skillunit/main/docs/cli.md): commands, options, reporters, exit codes
+- [CI](https://raw.githubusercontent.com/Elecash/skillunit/main/docs/ci.md): the workflow, pull requests from forks, what a run costs
+
+## Optional
+
+- [tinyfetch](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch): a small HTTP client in the repository whose skill is built from its tests
+- [npm package](https://www.npmjs.com/package/skillunit)
