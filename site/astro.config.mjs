@@ -2,8 +2,8 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import sitemap from '@astrojs/sitemap';
 
-const umamiId = process.env.PUBLIC_UMAMI_WEBSITE_ID ?? 'f9544494-20ba-4929-93c3-6555b8e5b047';
-const umamiSrc = process.env.PUBLIC_UMAMI_SCRIPT_URL ?? 'https://cloud.umami.is/script.js';
+const umamiId = process.env.PUBLIC_UMAMI_WEBSITE_ID || 'f9544494-20ba-4929-93c3-6555b8e5b047';
+const umamiSrc = process.env.PUBLIC_UMAMI_SCRIPT_URL || 'https://cloud.umami.is/script.js';
 
 const analyticsHead = umamiId
   ? [

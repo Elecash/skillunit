@@ -31,8 +31,6 @@ jobs:
       - working-directory: site
         env:
           ASTRO_TELEMETRY_DISABLED: '1'
-          PUBLIC_UMAMI_WEBSITE_ID: ${{ vars.PUBLIC_UMAMI_WEBSITE_ID }}
-          PUBLIC_UMAMI_SCRIPT_URL: ${{ vars.PUBLIC_UMAMI_SCRIPT_URL }}
         run: npm run build
       # Uploads site/dist and attaches skillunit.dev, as site/wrangler.jsonc says.
       - uses: cloudflare/wrangler-action@v4

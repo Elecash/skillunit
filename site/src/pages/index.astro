@@ -6,8 +6,8 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/700.css';
 
-const umamiId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID ?? 'f9544494-20ba-4929-93c3-6555b8e5b047';
-const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL ?? 'https://cloud.umami.is/script.js';
+const umamiId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID || 'f9544494-20ba-4929-93c3-6555b8e5b047';
+const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL || 'https://cloud.umami.is/script.js';
 
 const title = 'SkillUnit — Generate & Test SKILL.md Agent Skills from Unit Tests';
 const description =
@@ -138,7 +138,7 @@ const models = [
     <meta name="twitter:image:alt" content="SkillUnit: generate your agent skill from your tests." />
 
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
-    {umamiId && <script defer src={umamiSrc} data-website-id={umamiId} />}
+    {umamiId && <script is:inline defer src={umamiSrc} data-website-id={umamiId} />}
   </head>
   <body>
     <div class="page">
