@@ -14,3 +14,15 @@ lab/
 /PLAN.md
 # What a test run leaves for `skillunit proof`: the units the tests declare, in any project.
 **/tmp/skill-units/
+# Astro build cache and synced docs generated from /docs during site build.
+site/.astro/
+site/public/docs/
+site/public/llms-full.txt
+site/src/content/docs/docs/index.md
+site/src/content/docs/docs/style-guide.md
+site/src/content/docs/docs/units.md
+site/src/content/docs/docs/proof.md
+site/src/content/docs/docs/questions.md
+site/src/content/docs/docs/configuration.md
+site/src/content/docs/docs/cli.md
+site/src/content/docs/docs/ci.md

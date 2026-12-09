@@ -1,9 +1,9 @@
-// The website at https://skillunit.dev: static files only, served by Cloudflare Workers.
+// The website at https://skillunit.dev: static files built by Astro + Starlight, served by Cloudflare Workers.
 {
   "name": "skillunit-site",
   "compatibility_date": "2026-12-01",
   "assets": {
-    "directory": "./public",
+    "directory": "./dist",
     "not_found_handling": "404-page"
   },
   "routes": [{ "pattern": "skillunit.dev", "custom_domain": true }],

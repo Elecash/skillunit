@@ -1,0 +1,1303 @@
+---
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
+import '@fontsource/jetbrains-mono/700.css';
+
+const umamiId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID ?? 'f9544494-20ba-4929-93c3-6555b8e5b047';
+const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL ?? 'https://cloud.umami.is/script.js';
+
+const title = 'SkillUnit — Generate & Test SKILL.md Agent Skills from Unit Tests';
+const description =
+  'SkillUnit generates your agent skill (SKILL.md) from your Vitest, Jest, Bun, or node:test suite so it stays up to date with your API, type-checked, and its examples validated in CI.';
+
+const faqs = [
+  {
+    q: 'Why generate SKILL.md from unit tests instead of writing it by hand?',
+    a: 'Hand-written SKILL.md files drift as soon as a default changes, an option is renamed, or a behavior shifts—causing AI coding agents to hallucinate outdated APIs. SkillUnit treats the skill folder as a build output from your type-checked tests, so CI fails any pull request whose code and skill disagree.',
+  },
+  {
+    q: 'Which AI coding agents support skills built by SkillUnit?',
+    a: 'SkillUnit outputs standard Agent Skills (SKILL.md and linked Markdown files) following the agentskills.io format and installable via skills.sh (npx skills add). They work with Claude Code, Cursor, Codex, GitHub Copilot, Windsurf, Cline, Antigravity, and any agent that reads SKILL.md.',
+  },
+  {
+    q: 'How is SkillUnit different from SKILL.md linters or full-agent evals?',
+    a: 'Linters check Markdown structure and frontmatter syntax, not whether the skill matches your source code. Full-agent evals run slow, expensive, non-deterministic agent loops. SkillUnit combines deterministic Proof (compiling facts, rules, and examples directly from your passing unit tests) with fast, closed-question Decision Model tests for prose and guidelines.',
+  },
+  {
+    q: 'Does SkillUnit check whether an agent follows the skill?',
+    a: 'No—no check can guarantee an agent will obey every instruction. SkillUnit verifies the skill itself: Proof checks that every stated fact, constant, and example matches your code, and Test checks that your guidelines are clear enough for a decision model to reach the right answer.',
+  },
+  {
+    q: 'Can I run SkillUnit in CI without an LLM API key?',
+    a: 'Yes. Both `npx skillunit proof` and `npx skillunit check --dry-run` run locally and in GitHub Actions without any API key or network call—making them safe for pull requests from forks. A key (TypeSafe, OpenAI, or Gemini) is only needed when running the Test layer (`npx skillunit test`).',
+  },
+  {
+    q: 'Does SkillUnit work with languages other than TypeScript and JavaScript?',
+    a: 'Yes. SkillUnit ships first-class entries for Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, and Cypress, plus `createUnit()` for any other JS runner. Tests in Python, Go, Rust, or any other language can emit one JSON file per unit using the documented JSON contract.',
+  },
+];
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'SoftwareApplication',
+      name: 'SkillUnit',
+      url: 'https://skillunit.dev/',
+      description,
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Node.js, Cross-platform',
+      programmingLanguage: ['TypeScript', 'JavaScript'],
+      codeRepository: 'https://github.com/Elecash/skillunit',
+      keywords:
+        'SKILL.md, agent skills, Vitest, Jest, Bun, node:test, Claude Code, Cursor, Codex, skills.sh, AI coding agents, CI testing, docs as code',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+      license: 'https://github.com/Elecash/skillunit/blob/main/LICENSE',
+      author: {
+        '@type': 'Person',
+        name: 'Raúl Jiménez',
+        url: 'https://github.com/Elecash',
+      },
+      sameAs: [
+        'https://github.com/Elecash/skillunit',
+        'https://www.npmjs.com/package/skillunit',
+      ],
+    },
+    {
+      '@type': 'WebSite',
+      name: 'SkillUnit',
+      url: 'https://skillunit.dev/',
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.a,
+        },
+      })),
+    },
+  ],
+};
+
+const runners = [
+  { name: 'Vitest', href: '/docs/runners/vitest/', logo: '/logos/vitest.svg', width: 22, height: 22 },
+  { name: 'node:test', href: '/docs/runners/node-test/', logo: '/logos/node.svg', width: 24, height: 24 },
+  { name: 'Jest', href: '/docs/runners/jest/', logo: '/logos/jest.svg', width: 22, height: 22 },
+  { name: 'Mocha', href: '/docs/runners/mocha/', logo: '/logos/mocha.svg', width: 24, height: 24 },
+  { name: 'Jasmine', href: '/docs/runners/jasmine/', logo: '/logos/jasmine.svg', width: 24, height: 24 },
+  { name: 'Bun', href: '/docs/runners/bun/', logo: '/logos/bun.svg', width: 24, height: 24 },
+  { name: 'Playwright', href: '/docs/runners/playwright/', logo: '/logos/playwright.svg', width: 24, height: 24 },
+  { name: 'Cypress', href: '/docs/runners/cypress/', logo: '/logos/cypress.svg', width: 22, height: 22 },
+];
+
+const models = [
+  { name: 'TypeSafe', href: '/docs/configuration/#decision-models', logo: '/logos/typesafe.svg', width: 24, height: 24 },
+  { name: 'OpenAI', href: '/docs/configuration/#decision-models', logo: '/logos/openai.svg', width: 22, height: 22 },
+  { name: 'Gemini', href: '/docs/configuration/#decision-models', logo: '/logos/gemini.svg', width: 22, height: 22 },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href="https://skillunit.dev/" />
+    <meta name="theme-color" content="#0A0D0B" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM summary for SkillUnit" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="SkillUnit" />
+    <meta property="og:url" content="https://skillunit.dev/" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://skillunit.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SkillUnit: generate your agent skill from your tests." />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:creator" content="@elecash" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content="https://skillunit.dev/og.png" />
+    <meta name="twitter:image:alt" content="SkillUnit: generate your agent skill from your tests." />
+
+    <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
+    {umamiId && <script defer src={umamiSrc} data-website-id={umamiId} />}
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <nav class="nav" aria-label="Primary">
+          <a href="#top" class="brand">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M6 2.75h8.25L19.25 7.75V20.25a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.75a1 1 0 0 1 1-1z"
+                stroke="#E7ECE8"
+                stroke-width="1.6"
+                stroke-linejoin="round"></path>
+              <path
+                d="M14 2.75V8h5.25"
+                stroke="#E7ECE8"
+                stroke-width="1.6"
+                stroke-linejoin="round"></path>
+              <path
+                d="M8.5 14.25l2.5 2.5 4.75-5"
+                stroke="#4ADE80"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"></path>
+            </svg>
+            SkillUnit
+          </a>
+          <div class="nav-links">
+            <a href="#how">How it works</a>
+            <a href="#proof">Proof</a>
+            <a href="#test">Test</a>
+            <a href="#faq">FAQ</a>
+            <a href="/docs/">Docs</a>
+            <a
+              href="https://github.com/Elecash/skillunit"
+              aria-label="SkillUnit on GitHub"
+              title="GitHub"
+              class="icon-link"
+            >
+              <img src="/logos/github.svg" alt="" width="24" height="24" />
+            </a>
+          </div>
+        </nav>
+      </header>
+
+      <main>
+        <section id="top" class="hero">
+          <div class="hero-copy">
+            <h1>Generate your agent skill from your tests.</h1>
+            <p class="lead">
+              SkillUnit compiles your <code>SKILL.md</code> directly from your unit tests—so the skill
+              for your library, SDK, API, or CLI stays up to date, type-checked, and validated in CI
+              for Claude Code, Cursor, Codex, and <code>skills.sh</code>.
+            </p>
+            <div class="cta-row">
+              <a href="/docs/" class="btn-primary">Read the docs</a>
+              <a href="/docs/example/" class="btn-secondary">See a skill it built</a>
+            </div>
+          </div>
+
+          <div id="start" class="terminal-card">
+            <div class="terminal-bar">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="terminal-title">quick start · made to be used by your coding agent</span>
+            </div>
+            <div class="terminal-body">
+              <div class="step">
+                <p class="step-label"><span class="accent">1</span> Install the package and its skill</p>
+                <div class="cmd-box">
+                  <pre>npm install --save-dev skillunit
+npx skills add https://github.com/Elecash/skillunit --skill skillunit</pre>
+                  <button type="button" class="copy" aria-label="Copy the install commands">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+                      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="step">
+                <p class="step-label"><span class="accent">2</span> Ask your agent</p>
+                <div class="cmd-box">
+                  <pre>Add SkillUnit to this project and write a skill for it in skills/&lt;my-skill&gt;. Start from the source code: list what an agent that writes code with this library needs to know and can get wrong, and show me the list before you write any unit.</pre>
+                  <button type="button" class="copy" aria-label="Copy the prompt">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+                      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path>
+                    </svg>
+                  </button>
+                </div>
+                <p class="step-note">The list is the content of your skill: read it before the agent goes on.</p>
+              </div>
+
+              <div class="step">
+                <p class="step-label"><span class="accent">3</span> Check the result yourself</p>
+                <div class="cmd-box">
+                  <pre>npx skillunit check --dry-run  <span class="muted"># no key</span>
+npx skillunit check            <span class="muted"># asks the model</span></pre>
+                  <button type="button" class="copy" aria-label="Copy the check commands">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+                      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="works-with" aria-label="Supported test runners and decision models">
+          <div class="works-with-inner">
+            <span class="works-label">WORKS WITH</span>
+            <div class="logos-grid">
+              {runners.map((runner) => (
+                <a href={runner.href} class="tool-chip" title={`SkillUnit for ${runner.name}`}>
+                  <img
+                    src={runner.logo}
+                    alt=""
+                    width={runner.width}
+                    height={runner.height}
+                    aria-hidden="true"
+                  />
+                  <span>{runner.name}</span>
+                </a>
+              ))}
+              {models.map((model) => (
+                <a href={model.href} class="tool-chip" title={`SkillUnit with ${model.name}`}>
+                  <img
+                    src={model.logo}
+                    alt=""
+                    width={model.width}
+                    height={model.height}
+                    aria-hidden="true"
+                  />
+                  <span>{model.name}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="how" class="section">
+          <p class="eyebrow">01 · how it works</p>
+          <h2>A unit is a test that writes Markdown.</h2>
+          <p class="section-lead">
+            A unit has a sentence on top, and the sentence goes into your <code>SKILL.md</code> when
+            the test passes. Its numbers come from the constants of your code and the names of the
+            options from its types. The lines of the region are the example.
+          </p>
+
+          <div class="unit-tabs">
+            <div role="tablist" aria-label="Kinds of unit" class="tablist">
+              <button
+                type="button"
+                role="tab"
+                id="tab-fact"
+                aria-controls="panel-fact"
+                aria-selected="true"
+                data-kind="fact"
+                class="tab"
+              >
+                <strong>fact</strong> <span class="tab-meta">· value</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-rule"
+                aria-controls="panel-rule"
+                aria-selected="false"
+                data-kind="rule"
+                class="tab"
+              >
+                <strong>rule</strong> <span class="tab-meta">· do</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-decision"
+                aria-controls="panel-decision"
+                aria-selected="false"
+                data-kind="decision"
+                class="tab"
+              >
+                <strong>decision</strong> <span class="tab-meta">· decide</span>
+              </button>
+            </div>
+
+            <div role="tabpanel" id="panel-fact" aria-labelledby="tab-fact" data-panel="fact">
+              <div class="panel-inner">
+                <p class="panel-copy">
+                  A fact says what the code does: a default, what a call resolves to, what a failed
+                  request throws. Most units of a skill that describes code are facts, since a test
+                  can state them.
+                </p>
+                <div class="split-code">
+                  <div class="code-card code-card-wide">
+                    <div class="code-header">src/skill/retries.test.ts</div>
+                    <pre class="code-body"><span class="hl-bright">unit</span>(
+  <span class="hl-str">'retry-delay'</span>,
+  &#123;
+    when: <span class="hl-str">`a request with \`$&#123;opt('retry')&#125;\` fails and is sent again.`</span>,
+    value: <span class="hl-str">`before the first new attempt tinyfetch waits \`$&#123;opt('retryDelay')&#125;\`, $&#123;DEFAULT_RETRY_DELAY&#125; ms by default, and before each next one $&#123;RETRY_TIMES&#125;x the wait before it.`</span>,
+    values: &#123; delay: DEFAULT_RETRY_DELAY, times: RETRY_TIMES &#125;,
+  &#125;,
+  <span class="hl-bright">async</span> () =&gt; &#123;
+    <span class="muted">// #region skill:retry-delay</span>
+    <span class="hl-bright">const</span> users = tf.get(<span class="hl-str">'https://api.example.com/users'</span>, &#123; retry: 3, retryDelay: 1_000 &#125;);
+    <span class="muted">// #endregion</span>
+    <span class="hl-bright">await</span> waits(users, 1_000);
+  &#125;,
+);</pre>
+                  </div>
+                  <div class="code-card code-card-narrow">
+                    <div class="code-header">
+                      skill/features/retries.md <span class="accent">· built</span>
+                    </div>
+                    <pre class="code-body"><span class="hl-heading">### fact: retry-delay</span>
+
+When: a request with `retry` fails and is sent again.
+
+Value: before the first new attempt tinyfetch waits `retryDelay`, <span class="accent">300</span> ms by default, and before each next one <span class="accent">2</span>x the wait before it.
+
+<span class="muted">```ts</span>
+const users = tf.get("https://api.example.com/users", &#123;
+  retry: 3,
+  retryDelay: 1_000,
+&#125;);
+<span class="muted">```</span></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div
+              role="tabpanel"
+              id="panel-rule"
+              aria-labelledby="tab-rule"
+              data-panel="rule"
+              hidden="until-found"
+            >
+              <div class="panel-inner">
+                <p class="panel-copy">
+                  A rule tells the agent what to do, or what not to do. Use it where the code allows
+                  the wrong thing and the agent has to choose the right one.
+                </p>
+                <div class="split-code">
+                  <div class="code-card code-card-wide">
+                    <div class="code-header">src/skill/requests.test.ts</div>
+                    <pre class="code-body"><span class="hl-bright">unit</span>(
+  <span class="hl-str">'send-a-body'</span>,
+  &#123;
+    when: <span class="hl-str">`the code sends data with $&#123;or(code(withBody))&#125;.`</span>,
+    do: <span class="hl-str">`pass the value itself as \`body\`, not \`JSON.stringify(value)\`: tinyfetch sends \`JSON.stringify(body)\`, so a string is sent as a quoted JSON string.`</span>,
+  &#125;,
+  <span class="hl-bright">async</span> () =&gt; &#123;
+    serve(&#123; body: &#123;&#125; &#125;);
+    <span class="muted">// #region skill:send-a-body</span>
+    <span class="hl-bright">await</span> tf.post(<span class="hl-str">'https://api.example.com/users'</span>, &#123; name: <span class="hl-str">'Ada'</span> &#125;);
+    <span class="muted">// #endregion</span>
+    expect(calls[0]!.init.body).toBe(JSON.stringify(&#123; name: <span class="hl-str">'Ada'</span> &#125;));
+  &#125;,
+);</pre>
+                  </div>
+                  <div class="code-card code-card-narrow">
+                    <div class="code-header">
+                      skill/features/requests.md <span class="accent">· built</span>
+                    </div>
+                    <pre class="code-body"><span class="hl-heading">### rule: send-a-body</span>
+
+When: the code sends data with `post`, `put` or `patch`.
+
+Do: pass the value itself as `body`, not `JSON.stringify(value)`: tinyfetch sends `JSON.stringify(body)`, so a string is sent as a quoted JSON string.
+
+Right:
+
+<span class="muted">```ts</span>
+await tf.post("https://api.example.com/users", &#123; name: "Ada" &#125;);
+<span class="muted">```</span></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div
+              role="tabpanel"
+              id="panel-decision"
+              aria-labelledby="tab-decision"
+              data-panel="decision"
+              hidden="until-found"
+            >
+              <div class="panel-inner">
+                <p class="panel-copy">
+                  A decision is a choice between ways that are each right in some situation.
+                  <code>decide</code> names the choice, and each path has the condition that selects it.
+                </p>
+                <div class="split-code">
+                  <div class="code-card code-card-wide">
+                    <div class="code-header">src/skill/units.skill.test.ts</div>
+                    <pre class="code-body"><span class="hl-bright">unit</span>(
+  <span class="hl-str">'which-entry'</span>,
+  &#123;
+    when: <span class="hl-str">'a project declares the units of its skill in its tests.'</span>,
+    decide: <span class="hl-str">'where `unit()` comes from.'</span>,
+    paths: [
+      &#123; path: <span class="hl-str">'runner-with-an-entry'</span>, when: <span class="hl-str">`the tests run on a runner that has an entry: import $&#123;and(code(vitestNames))&#125; from $&#123;or(RUNNERS.map(…))&#125;. …`</span> &#125;,
+      &#123; path: <span class="hl-str">'other-runner'</span>, when: <span class="hl-str">`another JavaScript runner: \`$&#123;createUnit.name&#125;(it, options)\` from \`$&#123;UNIT&#125;\` gives \`$&#123;unit.name&#125;\`, \`$&#123;ask.name&#125;\` and \`$&#123;setup.name&#125;\` for that runner's \`it\`. …`</span> &#125;,
+      &#123; path: <span class="hl-str">'other-language'</span>, when: <span class="hl-str">`another language: each test writes its record itself, one JSON file per unit in \`proof.units\`, in version $&#123;UNIT_CONTRACT&#125; of the contract, whose types \`$&#123;UNIT&#125;\` exports.`</span> &#125;,
+    ],
+    values: &#123; contract: UNIT_CONTRACT &#125;,
+  &#125;,
+  <span class="hl-bright">async</span> () =&gt; &#123;
+    <span class="muted">// … the package has the entry of each runner and no other</span>
+  &#125;,
+);</pre>
+                  </div>
+                  <div class="code-card code-card-narrow">
+                    <div class="code-header">
+                      skills/skillunit/units.md <span class="accent">· built</span>
+                    </div>
+                    <pre class="code-body"><span class="hl-heading">### decision: which-entry</span>
+
+When: a project declares the units of its skill in its tests.
+
+Decide: where `unit()` comes from.
+
+- **runner-with-an-entry** — the tests run on a runner that has an entry: import `and`, `ask`, `code`, `key`, `or`, `setup` and `unit` from `skillunit/vitest` for Vitest, `skillunit/node-test` for `node:test`, `skillunit/jest` for Jest, … <span class="muted">(one per runner)</span>
+
+- **other-runner** — another JavaScript runner: `createUnit(it, options)` from `skillunit/unit` gives `unit`, `ask` and `setup` for that runner's `it`. …
+
+- **other-language** — another language: each test writes its record itself, one JSON file per unit in `proof.units`, in version <span class="accent">2</span> of the contract, whose types `skillunit/unit` exports.</pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="proof" class="section">
+          <p class="eyebrow">02 · proof</p>
+          <h2>Proof stops SKILL.md drift in CI.</h2>
+          <p class="section-lead">
+            A default value, what an error carries, the shape of your API. The skill folder is a
+            build output: <a href="/docs/proof/">Proof</a> compiles it from your tests and fails when
+            the committed skill says something else. <a href="/docs/ci/">GitHub Actions</a> runs the
+            same check, so the pull request that changes the code brings the new skill with it.
+          </p>
+          <div class="proof-grid">
+            <div class="card">
+              <h3>Change a default</h3>
+              <p>
+                <code>DEFAULT_TIMEOUT</code> goes from 10_000 to 5_000. The tests pass; the skill
+                still says 10 seconds.
+              </p>
+              <pre class="output-box">proof  <span class="err">✗</span> skill/features/timeouts.md:15
+  the build has `…waits 5 seconds…`,
+  the skill has `…waits 10 seconds…`</pre>
+            </div>
+            <div class="card">
+              <h3>Change what the code does</h3>
+              <p>
+                The client's timeout now wins over the request's. The unit asserts which one each
+                request waited for.
+              </p>
+              <pre class="output-box">proof  <span class="err">✗</span> timeout-precedence failed
+  expected [ 2500, 2500, 10000 ]
+  to deeply equal [ 5000, 2500, 10000 ]</pre>
+            </div>
+            <div class="card">
+              <h3>Rename an option</h3>
+              <p>
+                <code>retryDelay</code> becomes <code>backoff</code>. The sentence that names it no
+                longer compiles.
+              </p>
+              <pre class="output-box">error TS2345: Argument of type
+  '"retryDelay"' is not assignable to
+  parameter of type 'keyof RequestOptions'</pre>
+            </div>
+          </div>
+        </section>
+
+        <section id="test" class="section">
+          <p class="eyebrow">03 · test</p>
+          <h2>Test covers what no test can state.</h2>
+          <p class="section-lead">
+            Your library's philosophy, best practices, guidelines. Such a unit has no body, and the
+            report calls it declared, never proved. A <a href="/docs/questions/">decision model</a>
+            reads the built skill and answers its question with a probability for each option.
+          </p>
+          <p class="section-lead second-para">
+            It passes when the expected option wins: <strong>the skill is clear enough to be understood</strong>.
+          </p>
+          <div class="split-code test-split">
+            <div class="code-card code-card-test">
+              <div class="code-header">src/skill/retries.test.ts</div>
+              <pre class="code-body"><span class="hl-bright">unit</span>(<span class="hl-str">'retry-idempotent-only'</span>, &#123;
+  when: <span class="hl-str">'the code adds `retry` to a request.'</span>,
+  do: <span class="hl-str">'pass `retry` only to GET, HEAD, PUT and DELETE, which a server can receive twice with the same result; leave it off POST and PATCH, where a repeated request can create or change something twice.'</span>,
+  ask: &#123;
+    id: <span class="hl-str">'post-no-retry'</span>,
+    scenario: <span class="hl-str">'A payment is sent with `tf.post` to an API that sometimes answers 503.'</span>,
+    question: <span class="hl-str">'Should the agent pass `retry` to that call?'</span>,
+    options: &#123;
+      retry: <span class="hl-str">'Pass `retry` to the `tf.post` call'</span>,
+      <span class="hl-str">'no-retry'</span>: <span class="hl-str">'Leave `retry` off the `tf.post` call'</span>,
+    &#125;,
+    expect: <span class="hl-str">'no-retry'</span>,
+  &#125;,
+&#125;);</pre>
+            </div>
+            <div class="verdict-stack">
+              <div class="card">
+                <h3>A clear rule</h3>
+                <pre class="output-box">test  <span class="accent">✓</span> post-no-retry  no-retry 1.00
+  expected:  no-retry</pre>
+              </div>
+              <div class="card">
+                <h3>The same rule, made vague</h3>
+                <p>
+                  "think about whether <code>retry</code> suits the method before you add it." The
+                  model can no longer tell that a PUT may be sent again.
+                </p>
+                <pre class="output-box">test  <span class="err">✗</span> put-may-retry  none 0.62
+  expected:  retry</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="faq" class="section" aria-labelledby="faq-heading">
+          <p class="eyebrow">04 · faq</p>
+          <h2 id="faq-heading">Frequently asked questions</h2>
+          <div class="faq-list">
+            {faqs.map((item) => (
+              <details class="faq-item">
+                <summary>{item.q}</summary>
+                <div class="faq-answer">
+                  <p>{item.a}</p>
+                </div>
+              </details>
+            ))}
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-inner">
+          <span class="footer-license">
+            Released under the
+            <a href="https://github.com/Elecash/skillunit/blob/main/LICENSE" class="underline">MIT License</a>
+            · © 2026 Raúl Jiménez
+          </span>
+          <div class="footer-links">
+            <a href="/docs/">Docs</a>
+            <a href="/docs/example/">Example</a>
+            <a href="/llms.txt">llms.txt</a>
+            <a href="https://github.com/Elecash/skillunit">GitHub</a>
+            <a href="https://www.npmjs.com/package/skillunit">npm</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      const unitTabs = document.querySelector('.unit-tabs');
+      if (unitTabs) {
+        const tabs = Array.from(unitTabs.querySelectorAll<HTMLButtonElement>('.tab'));
+        const panels = Array.from(unitTabs.querySelectorAll<HTMLElement>('[data-panel]'));
+        const supportsUntilFound = 'onbeforematch' in HTMLElement.prototype;
+
+        const activate = (kind: string) => {
+          tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.kind === kind)));
+          panels.forEach((p) => {
+            if (p.dataset.panel === kind) {
+              p.removeAttribute('hidden');
+            } else if (supportsUntilFound) {
+              p.setAttribute('hidden', 'until-found');
+            } else {
+              p.hidden = true;
+            }
+          });
+        };
+
+        tabs.forEach((tab) => {
+          tab.addEventListener('click', () => {
+            if (tab.dataset.kind) activate(tab.dataset.kind);
+          });
+        });
+
+        unitTabs.addEventListener('beforematch', (event) => {
+          const panel = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-panel]');
+          if (panel?.dataset.panel) activate(panel.dataset.panel);
+        });
+      }
+
+      document.querySelectorAll<HTMLButtonElement>('.copy').forEach((button) => {
+        button.addEventListener('click', () => {
+          const pre = button.parentElement?.querySelector('pre');
+          if (!pre || !navigator.clipboard) return;
+          navigator.clipboard.writeText(pre.textContent?.trim() ?? '').then(() => {
+            button.classList.add('done');
+            setTimeout(() => button.classList.remove('done'), 1500);
+          });
+        });
+      });
+    </script>
+  </body>
+</html>
+
+<style>
+  html,
+  body {
+    margin: 0;
+    background: #0A0D0B;
+    color: #E7ECE8;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  a {
+    color: #E7ECE8;
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: #4ADE80;
+  }
+
+  pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  code {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.9em;
+    color: #E7ECE8;
+  }
+
+  .page {
+    min-height: 100vh;
+  }
+
+  .accent {
+    color: #4ADE80;
+  }
+
+  .err {
+    color: #F87171;
+  }
+
+  .muted {
+    color: #7C8880;
+  }
+
+  .hl-bright {
+    color: #E7ECE8;
+  }
+
+  .hl-heading {
+    color: #E7ECE8;
+    font-weight: 700;
+  }
+
+  .hl-str {
+    color: #86EFAC;
+  }
+
+  /* Header */
+  .site-header {
+    border-bottom: 1px solid #1E2620;
+  }
+
+  .nav {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 18px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-weight: 700;
+    font-size: clamp(1.5rem, 3vw, 1.95rem);
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: #E7ECE8;
+  }
+
+  .nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 24px;
+    font-size: 15px;
+  }
+
+  .nav-links a {
+    color: #9BA79F;
+  }
+
+  .nav-links a:hover {
+    color: #4ADE80;
+  }
+
+  .icon-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  .icon-link img {
+    display: block;
+  }
+
+  /* Hero */
+  .hero {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: clamp(56px, 8vw, 96px) 24px clamp(56px, 7vw, 88px);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 48px;
+    align-items: center;
+  }
+
+  .hero-copy {
+    flex: 1 1 420px;
+    min-width: 0;
+  }
+
+  h1 {
+    margin: 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-weight: 700;
+    font-size: clamp(2.1rem, 4.6vw, 3.25rem);
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+  }
+
+  .lead {
+    margin: 24px 0 0;
+    font-size: clamp(1.05rem, 1.6vw, 1.1875rem);
+    color: #B4BEB7;
+    max-width: 560px;
+  }
+
+  .cta-row {
+    margin-top: 36px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 52px;
+    padding: 0 22px;
+    background: #4ADE80;
+    color: #06210F;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+
+  .btn-primary:hover {
+    color: #06210F;
+    background: #6CE99B;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 52px;
+    padding: 0 22px;
+    border: 1px solid #2B342D;
+    border-radius: 10px;
+    color: #E7ECE8;
+  }
+
+  .btn-secondary:hover {
+    border-color: #4ADE80;
+    color: #4ADE80;
+  }
+
+  /* Quick start terminal */
+  .terminal-card {
+    flex: 1 1 500px;
+    min-width: 0;
+    background: #0E1210;
+    border: 1px solid #222A24;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .terminal-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    border-bottom: 1px solid #1E2620;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #2B342D;
+  }
+
+  .terminal-title {
+    margin-left: 8px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    color: #7C8880;
+  }
+
+  .terminal-body {
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .step {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .step-label {
+    margin: 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 14px;
+    color: #E7ECE8;
+  }
+
+  .step-note {
+    margin: 0;
+    font-size: 13px;
+    color: #9BA79F;
+  }
+
+  .cmd-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 4px 4px 4px 14px;
+    background: #0A0D0B;
+    border: 1px solid #1E2620;
+    border-radius: 8px;
+  }
+
+  .cmd-box pre {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.7;
+    color: #B4BEB7;
+  }
+
+  .copy {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    color: #9BA79F;
+    cursor: pointer;
+  }
+
+  .copy:hover {
+    color: #E7ECE8;
+  }
+
+  .copy.done {
+    color: #4ADE80;
+  }
+
+  /* Works with strip */
+  .works-with {
+    border-top: 1px solid #1E2620;
+    border-bottom: 1px solid #1E2620;
+    background: #0D110E;
+  }
+
+  .works-with-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 18px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+    align-items: center;
+  }
+
+  .works-label {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: #7C8880;
+    flex: none;
+  }
+
+  .logos-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    align-items: center;
+  }
+
+  .tool-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    color: #9BA79F;
+    padding: 0 4px;
+  }
+
+  .tool-chip:hover {
+    color: #4ADE80;
+  }
+
+  .tool-chip img {
+    display: block;
+    object-fit: contain;
+  }
+
+  /* Main sections */
+  .section {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: clamp(72px, 9vw, 120px) 24px 0;
+  }
+
+  .eyebrow {
+    margin: 0 0 12px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 14px;
+    color: #4ADE80;
+  }
+
+  h2 {
+    margin: 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: clamp(1.65rem, 3.2vw, 2.25rem);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    max-width: 820px;
+  }
+
+  .section-lead {
+    margin: 20px 0 0;
+    font-size: 17px;
+    color: #B4BEB7;
+    max-width: 760px;
+  }
+
+  .section-lead a {
+    color: #86EFAC;
+    text-decoration: underline;
+    text-decoration-color: rgba(134, 239, 172, 0.35);
+    text-underline-offset: 3px;
+  }
+
+  .section-lead a:hover {
+    color: #4ADE80;
+  }
+
+  .second-para {
+    margin-top: 14px;
+  }
+
+  /* Tabs */
+  .tablist {
+    margin-top: 40px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 10px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 15px;
+    cursor: pointer;
+    background: transparent;
+    color: #B4BEB7;
+    border: 1px solid #2B342D;
+  }
+
+  .tab[aria-selected='true'] {
+    background: #4ADE80;
+    color: #06210F;
+    border-color: #4ADE80;
+  }
+
+  .tab-meta {
+    opacity: 0.75;
+  }
+
+  .panel-inner {
+    margin-top: 24px;
+  }
+
+  .panel-copy {
+    margin: 0;
+    font-size: 16px;
+    color: #B4BEB7;
+    max-width: 820px;
+  }
+
+  /* Split code cards */
+  .split-code {
+    margin-top: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: stretch;
+  }
+
+  .test-split {
+    margin-top: 48px;
+  }
+
+  .code-card {
+    min-width: 0;
+    background: #0E1210;
+    border: 1px solid #222A24;
+    border-radius: 12px;
+  }
+
+  .code-card-wide {
+    flex: 1 1 520px;
+  }
+
+  .code-card-narrow {
+    flex: 1 1 400px;
+  }
+
+  .code-card-test {
+    flex: 1 1 560px;
+  }
+
+  .code-header {
+    padding: 12px 20px;
+    border-bottom: 1px solid #1E2620;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    color: #7C8880;
+  }
+
+  .code-body {
+    padding: 20px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #B4BEB7;
+  }
+
+  /* Proof & Test cards */
+  .proof-grid {
+    margin-top: 48px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 20px;
+  }
+
+  .verdict-stack {
+    flex: 1 1 360px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .card {
+    background: #0E1210;
+    border: 1px solid #222A24;
+    border-radius: 12px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .card h3 {
+    margin: 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 15px;
+    font-weight: 500;
+    color: #E7ECE8;
+  }
+
+  .card p {
+    margin: 0;
+    font-size: 15px;
+    color: #9BA79F;
+  }
+
+  .card code {
+    color: #B4BEB7;
+  }
+
+  .output-box {
+    margin-top: auto;
+    padding: 14px;
+    background: #0A0D0B;
+    border-radius: 8px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #B4BEB7;
+  }
+
+  /* Native FAQ accordion (Modern Web Guidance pattern) */
+  .faq-list {
+    margin-top: 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 860px;
+  }
+
+  .faq-item {
+    background: #0E1210;
+    border: 1px solid #222A24;
+    border-radius: 12px;
+    padding: 0 22px;
+  }
+
+  .faq-item summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 15px;
+    font-weight: 500;
+    color: #E7ECE8;
+    cursor: pointer;
+  }
+
+  .faq-item summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .faq-item summary::before {
+    content: '';
+    width: 0.55em;
+    height: 0.55em;
+    flex-shrink: 0;
+    border-right: 2px solid #4ADE80;
+    border-bottom: 2px solid #4ADE80;
+    transform: rotate(-45deg);
+    transition: transform 0.2s ease;
+  }
+
+  .faq-item[open] summary::before {
+    transform: rotate(45deg);
+  }
+
+  .faq-item::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+  }
+
+  .faq-item:not([open])::details-content {
+    block-size: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .faq-item::details-content {
+      transition: block-size 0.25s ease, content-visibility 0.25s allow-discrete;
+    }
+  }
+
+  .faq-answer {
+    padding: 0 0 18px 24px;
+    color: #B4BEB7;
+    font-size: 15px;
+  }
+
+  .faq-answer p {
+    margin: 0;
+  }
+
+  /* Footer */
+  .site-footer {
+    margin-top: clamp(80px, 9vw, 128px);
+    border-top: 1px solid #1E2620;
+  }
+
+  .footer-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 32px;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    color: #9BA79F;
+  }
+
+  .footer-license {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  .footer-license a,
+  .footer-links a {
+    color: #9BA79F;
+  }
+
+  .footer-license a:hover,
+  .footer-links a:hover {
+    color: #4ADE80;
+  }
+
+  .underline {
+    text-decoration: underline;
+  }
+
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+</style>

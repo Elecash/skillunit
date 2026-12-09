@@ -1,8 +1,10 @@
 # SkillUnit
 
-[![CI](https://github.com/Elecash/skillunit/actions/workflows/ci.yml/badge.svg)](https://github.com/Elecash/skillunit/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/skillunit)](https://www.npmjs.com/package/skillunit)
+[![CI](https://github.com/Elecash/skillunit/actions/workflows/ci.yml/badge.svg)](https://github.com/Elecash/skillunit/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/skillunit)](https://www.npmjs.com/package/skillunit) [![Docs](https://img.shields.io/badge/docs-skillunit.dev-4ADE80)](https://skillunit.dev/docs/)
 
-### SkillUnit generates your agent skill from your tests.
+### SkillUnit generates your agent skill (`SKILL.md`) from your tests.
+
+**[Website & Documentation: skillunit.dev](https://skillunit.dev)** · **[Example skill](https://skillunit.dev/docs/example/)**
 
 SkillUnit is for skills that describe code, such as a library, an API, a CLI or an SDK. You write unit tests with your favorite runner and SkillUnit generates a skill from them. This way your skill is always up to date against your API, it is type-checked, and the examples in the skill are always validated.
 
@@ -256,13 +258,17 @@ The probabilities change a little from one run to the next: the question about a
 
 ## Docs
 
-- [Writing the tests of a skill](https://github.com/Elecash/skillunit/blob/main/docs/style-guide.md): which units to write, what their bodies check, and when a unit gets a question
-- [Questions](https://github.com/Elecash/skillunit/blob/main/docs/questions.md): where the questions for the decision model go, how to write one, and how to fix a skill when an agent got something wrong
-- [The kinds of unit](https://github.com/Elecash/skillunit/blob/main/docs/units.md): a fact, a rule and a decision, each with a test that declares one and the Markdown it becomes
-- [Proof](https://github.com/Elecash/skillunit/blob/main/docs/proof.md): files and units declared in tests, names from the code, which tests `proof.run` runs
-- [Configuration](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md): `skillunit.yaml`, the key, decision models
-- [Command line](https://github.com/Elecash/skillunit/blob/main/docs/cli.md): commands, options, reporters, exit codes
-- [CI](https://github.com/Elecash/skillunit/blob/main/docs/ci.md): the workflow, pull requests from forks, what a run costs
+Full documentation is hosted at **[skillunit.dev/docs](https://skillunit.dev/docs/)**:
+
+- [Overview & Setting up by hand](https://skillunit.dev/docs/): installation, `skillunit init`, and manual setup
+- [Example: tinyfetch](https://skillunit.dev/docs/example/): a small HTTP client whose `SKILL.md` is built from its tests
+- [Writing the tests of a skill](https://skillunit.dev/docs/style-guide/): which units to write, what their bodies check, and when a unit gets a question
+- [Questions](https://skillunit.dev/docs/questions/): where the questions for the decision model go, how to write one, and how to fix a skill when an agent got something wrong
+- [The kinds of unit](https://skillunit.dev/docs/units/): a fact, a rule and a decision, each with a test that declares one and the Markdown it becomes
+- [Proof](https://skillunit.dev/docs/proof/): files and units declared in tests, names from the code, which tests `proof.run` runs
+- [Configuration](https://skillunit.dev/docs/configuration/): `skillunit.yaml`, the key, decision models
+- [Command line](https://skillunit.dev/docs/cli/): commands, options, reporters, exit codes
+- [CI](https://skillunit.dev/docs/ci/): the workflow, pull requests from forks, what a run costs
 
 ## License
 

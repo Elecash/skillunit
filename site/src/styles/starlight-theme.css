@@ -1,0 +1,131 @@
+/* SkillUnit Starlight theme — exact match with skillunit.dev landing palette */
+:root,
+:root[data-theme='dark'],
+:root[data-theme='light'] {
+  color-scheme: dark;
+
+  --sl-font: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --sl-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Core dark obsidian greens from skillunit.dev */
+  --sl-color-white: #E7ECE8;
+  --sl-color-gray-1: #D4DCD6;
+  --sl-color-gray-2: #B4BEB7;
+  --sl-color-gray-3: #9BA79F;
+  --sl-color-gray-4: #7C8880;
+  --sl-color-gray-5: #222A24;
+  --sl-color-gray-6: #0E1210;
+  --sl-color-black: #0A0D0B;
+
+  /* Accent green (#4ADE80 / #86EFAC) */
+  --sl-color-accent-low: #0B2615;
+  --sl-color-accent: #4ADE80;
+  --sl-color-accent-high: #86EFAC;
+
+  /* Semantic surfaces */
+  --sl-color-bg: #0A0D0B;
+  --sl-color-bg-nav: #0A0D0B;
+  --sl-color-bg-sidebar: #0D110E;
+  --sl-color-bg-inline-code: #121814;
+  --sl-color-hairline: #1E2620;
+  --sl-color-hairline-light: #1E2620;
+  --sl-color-hairline-shade: #1E2620;
+  --sl-color-text: #B4BEB7;
+  --sl-color-text-accent: #4ADE80;
+  --sl-color-text-invert: #06210F;
+}
+
+/* Headings in JetBrains Mono like the homepage */
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3,
+.sl-markdown-content h4,
+main h1#_top {
+  font-family: var(--sl-font-mono);
+  color: #E7ECE8;
+  letter-spacing: -0.015em;
+}
+
+/* Header & sidebar hairlines */
+header.header {
+  border-bottom: 1px solid #1E2620;
+  background-color: #0A0D0B;
+}
+
+nav.sidebar .sidebar-pane {
+  background-color: #0D110E;
+  border-inline-end: 1px solid #1E2620;
+}
+
+/* Active sidebar item matching homepage active tab pill */
+nav.sidebar a[aria-current='page'],
+nav.sidebar a[aria-current='page']:hover,
+nav.sidebar a[aria-current='page']:focus {
+  background-color: rgba(74, 222, 128, 0.14);
+  color: #4ADE80;
+  border: 1px solid rgba(74, 222, 128, 0.28);
+  font-weight: 600;
+}
+
+/* Inline code styling */
+.sl-markdown-content code:not(:where(.not-content *, pre *)) {
+  font-family: var(--sl-font-mono);
+  background-color: #121814;
+  border: 1px solid #1E2620;
+  border-radius: 6px;
+  color: #E7ECE8;
+  font-size: 0.875em;
+  padding: 0.12em 0.38em;
+}
+
+/* Clean tables matching card aesthetic */
+.sl-markdown-content table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.sl-markdown-content th {
+  font-family: var(--sl-font-mono);
+  color: #E7ECE8;
+  background-color: #0E1210;
+  border-color: #222A24;
+}
+
+.sl-markdown-content td {
+  border-color: #1E2620;
+}
+
+/* Links */
+.sl-markdown-content a {
+  color: #86EFAC;
+  text-decoration-color: rgba(134, 239, 172, 0.35);
+  text-underline-offset: 3px;
+}
+
+.sl-markdown-content a:hover {
+  color: #4ADE80;
+  text-decoration-color: #4ADE80;
+}
+
+/* Search button */
+site-search button[data-open-modal] {
+  background-color: #0E1210;
+  border-color: #222A24;
+  color: #9BA79F;
+}
+
+site-search button[data-open-modal]:hover {
+  border-color: #4ADE80;
+  color: #E7ECE8;
+}
+
+/* Pagination cards */
+.pagination-links a {
+  background-color: #0E1210;
+  border-color: #222A24;
+  border-radius: 10px;
+}
+
+.pagination-links a:hover {
+  border-color: #4ADE80;
+}

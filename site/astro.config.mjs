@@ -1,0 +1,163 @@
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+import sitemap from '@astrojs/sitemap';
+
+const umamiId = process.env.PUBLIC_UMAMI_WEBSITE_ID ?? 'f9544494-20ba-4929-93c3-6555b8e5b047';
+const umamiSrc = process.env.PUBLIC_UMAMI_SCRIPT_URL ?? 'https://cloud.umami.is/script.js';
+
+const analyticsHead = umamiId
+  ? [
+      {
+        tag: 'script',
+        attrs: {
+          defer: true,
+          src: umamiSrc,
+          'data-website-id': umamiId,
+        },
+      },
+    ]
+  : [];
+
+export default defineConfig({
+  site: 'https://skillunit.dev',
+  trailingSlash: 'always',
+  integrations: [
+    starlight({
+      title: 'SkillUnit',
+      disable404Route: true,
+      description:
+        'SkillUnit generates your agent skill (SKILL.md) from your unit tests, keeping it up to date with your API, type-checked, and its examples validated.',
+      favicon: '/favicon.svg',
+      logo: {
+        src: './public/favicon.svg',
+        alt: 'SkillUnit',
+      },
+      editLink: {
+        baseUrl: 'https://github.com/Elecash/skillunit/edit/main/',
+      },
+      social: [
+        {
+          icon: 'github',
+          label: 'GitHub',
+          href: 'https://github.com/Elecash/skillunit',
+        },
+      ],
+      customCss: [
+        '@fontsource/inter/400.css',
+        '@fontsource/inter/500.css',
+        '@fontsource/inter/600.css',
+        '@fontsource/jetbrains-mono/400.css',
+        '@fontsource/jetbrains-mono/500.css',
+        '@fontsource/jetbrains-mono/700.css',
+        './src/styles/starlight-theme.css',
+      ],
+      components: {
+        SiteTitle: './src/components/SiteTitle.astro',
+        ThemeProvider: './src/components/ThemeProvider.astro',
+        ThemeSelect: './src/components/EmptyThemeSelect.astro',
+      },
+      head: [
+        {
+          tag: 'meta',
+          attrs: { name: 'theme-color', content: '#0A0D0B' },
+        },
+        {
+          tag: 'link',
+          attrs: { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+        },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'alternate',
+            type: 'text/plain',
+            href: '/llms.txt',
+            title: 'LLM summary for SkillUnit',
+          },
+        },
+        {
+          tag: 'meta',
+          attrs: { property: 'og:image', content: 'https://skillunit.dev/og.png' },
+        },
+        {
+          tag: 'meta',
+          attrs: { property: 'og:image:width', content: '1200' },
+        },
+        {
+          tag: 'meta',
+          attrs: { property: 'og:image:height', content: '630' },
+        },
+        {
+          tag: 'meta',
+          attrs: { name: 'twitter:card', content: 'summary_large_image' },
+        },
+        {
+          tag: 'meta',
+          attrs: { name: 'twitter:creator', content: '@elecash' },
+        },
+        {
+          tag: 'meta',
+          attrs: { name: 'twitter:image', content: 'https://skillunit.dev/og.png' },
+        },
+        ...analyticsHead,
+      ],
+      expressiveCode: {
+        themes: ['github-dark-default'],
+        styleOverrides: {
+          borderRadius: '10px',
+          borderColor: '#222A24',
+          codeBackground: '#0E1210',
+          codeFontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
+          frames: {
+            editorBackground: '#0E1210',
+            terminalBackground: '#0E1210',
+            editorTabBarBackground: '#0D110E',
+            terminalTitlebarBackground: '#0D110E',
+            editorActiveTabBackground: '#0E1210',
+            editorActiveTabIndicatorTopColor: '#4ADE80',
+            frameBoxShadowCssValue: 'none',
+          },
+        },
+      },
+      sidebar: [
+        {
+          label: 'Getting Started',
+          items: [
+            { label: 'Overview & Setup', slug: 'docs' },
+            { label: 'Example: tinyfetch', slug: 'docs/example' },
+            { label: 'Writing Skill Tests', slug: 'docs/style-guide' },
+          ],
+        },
+        {
+          label: 'Core Concepts',
+          items: [
+            { label: 'The Kinds of Unit', slug: 'docs/units' },
+            { label: 'Proof', slug: 'docs/proof' },
+            { label: 'Decision Questions', slug: 'docs/questions' },
+          ],
+        },
+        {
+          label: 'Test Runners',
+          items: [
+            { label: 'Vitest', slug: 'docs/runners/vitest' },
+            { label: 'Jest', slug: 'docs/runners/jest' },
+            { label: 'node:test', slug: 'docs/runners/node-test' },
+            { label: 'Bun Test', slug: 'docs/runners/bun' },
+            { label: 'Mocha', slug: 'docs/runners/mocha' },
+            { label: 'Jasmine', slug: 'docs/runners/jasmine' },
+            { label: 'Playwright Test', slug: 'docs/runners/playwright' },
+            { label: 'Cypress', slug: 'docs/runners/cypress' },
+          ],
+        },
+        {
+          label: 'Reference',
+          items: [
+            { label: 'Configuration', slug: 'docs/configuration' },
+            { label: 'Command Line (CLI)', slug: 'docs/cli' },
+            { label: 'CI & GitHub Actions', slug: 'docs/ci' },
+          ],
+        },
+      ],
+    }),
+    sitemap(),
+  ],
+});
