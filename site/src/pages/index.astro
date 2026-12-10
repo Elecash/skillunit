@@ -172,6 +172,7 @@ const models = [
             <a href="#how">How it works</a>
             <a href="#proof">Proof</a>
             <a href="#test">Test</a>
+            <a href="/benchmarks/">Benchmarks</a>
             <a href="#faq">FAQ</a>
             <a href="/docs/">Docs</a>
             <a
@@ -196,58 +197,53 @@ const models = [
               for Claude Code, Cursor, Codex, and <code>skills.sh</code>.
             </p>
             <div class="cta-row">
-              <a href="/docs/" class="btn-primary">Read the docs</a>
+              <a href="/docs/" class="btn-primary">Quick Start</a>
               <a href="/docs/example/" class="btn-secondary">See a skill it built</a>
             </div>
           </div>
 
-          <div id="start" class="terminal-card">
-            <div class="terminal-bar">
-              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-              <span class="terminal-title">quick start · made to be used by your coding agent</span>
+          <div class="hero-bench" aria-label="SkillUnit vs. hand-written SKILL.md benchmark">
+            <div tabindex="0" role="region" aria-label="SkillUnit vs. hand-written SKILL.md benchmark table" class="bench-table-wrap">
+              <table class="bench-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Metric</th>
+                    <th scope="col" class="col-su">SkillUnit</th>
+                    <th scope="col">Hand-written <code>SKILL.md</code></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Task accuracy</th>
+                    <td class="col-su"><strong>70%</strong></td>
+                    <td>49%</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Live drift in <code>main</code></th>
+                    <td class="col-su"><strong>0 / 6 repos</strong></td>
+                    <td><span class="err">6 / 6 repos</span></td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Drift check in CI</th>
+                    <td class="col-su"><strong>0.4–5.3 s</strong></td>
+                    <td>Manual</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Type-checked examples</th>
+                    <td class="col-su"><strong>Yes</strong></td>
+                    <td>No</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Avg. skill size</th>
+                    <td class="col-su"><strong>~4.2k tokens</strong></td>
+                    <td>~7.7k tokens</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
-            <div class="terminal-body">
-              <div class="step">
-                <p class="step-label"><span class="accent">1</span> Install the package and its skill</p>
-                <div class="cmd-box">
-                  <pre>npm install --save-dev skillunit
-npx skills add https://github.com/Elecash/skillunit --skill skillunit</pre>
-                  <button type="button" class="copy" aria-label="Copy the install commands">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <rect x="8" y="8" width="12" height="12" rx="2"></rect>
-                      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <div class="step">
-                <p class="step-label"><span class="accent">2</span> Ask your agent</p>
-                <div class="cmd-box">
-                  <pre>Add SkillUnit to this project and write a skill for it in skills/&lt;my-skill&gt;. Start from the source code: list what an agent that writes code with this library needs to know and can get wrong, and show me the list before you write any unit.</pre>
-                  <button type="button" class="copy" aria-label="Copy the prompt">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <rect x="8" y="8" width="12" height="12" rx="2"></rect>
-                      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path>
-                    </svg>
-                  </button>
-                </div>
-                <p class="step-note">The list is the content of your skill: read it before the agent goes on.</p>
-              </div>
-
-              <div class="step">
-                <p class="step-label"><span class="accent">3</span> Check the result yourself</p>
-                <div class="cmd-box">
-                  <pre>npx skillunit check --dry-run  <span class="muted"># no key</span>
-npx skillunit check            <span class="muted"># asks the model</span></pre>
-                  <button type="button" class="copy" aria-label="Copy the check commands">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <rect x="8" y="8" width="12" height="12" rx="2"></rect>
-                      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path>
-                    </svg>
-                  </button>
-                </div>
-              </div>
+            <div class="bench-footer">
+              <span>Measured on 6 active open-source repos.</span>
+              <a href="/benchmarks/" class="bench-link">Read the benchmark →</a>
             </div>
           </div>
         </section>
@@ -597,6 +593,7 @@ Decide: where `unit()` comes from.
           <div class="footer-links">
             <a href="/docs/">Docs</a>
             <a href="/docs/example/">Example</a>
+            <a href="/benchmarks/">Benchmarks</a>
             <a href="/llms.txt">llms.txt</a>
             <a href="https://github.com/Elecash/skillunit">GitHub</a>
             <a href="https://www.npmjs.com/package/skillunit">npm</a>
@@ -636,17 +633,6 @@ Decide: where `unit()` comes from.
           if (panel?.dataset.panel) activate(panel.dataset.panel);
         });
       }
-
-      document.querySelectorAll<HTMLButtonElement>('.copy').forEach((button) => {
-        button.addEventListener('click', () => {
-          const pre = button.parentElement?.querySelector('pre');
-          if (!pre || !navigator.clipboard) return;
-          navigator.clipboard.writeText(pre.textContent?.trim() ?? '').then(() => {
-            button.classList.add('done');
-            setTimeout(() => button.classList.remove('done'), 1500);
-          });
-        });
-      });
     </script>
   </body>
 </html>
@@ -843,9 +829,9 @@ Decide: where `unit()` comes from.
     color: #4ADE80;
   }
 
-  /* Quick start terminal */
-  .terminal-card {
-    flex: 1 1 500px;
+  /* Hero benchmark comparison card */
+  .hero-bench {
+    flex: 1 1 520px;
     min-width: 0;
     background: #0E1210;
     border: 1px solid #222A24;
@@ -853,94 +839,159 @@ Decide: where `unit()` comes from.
     overflow: hidden;
   }
 
-  .terminal-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 18px;
+  .bench-table-wrap {
+    overflow: auto;
+    max-inline-size: 100%;
+    container-type: inline-size;
+  }
+
+  .bench-table-wrap:focus-visible {
+    outline: 2px solid #4ADE80;
+    outline-offset: -2px;
+  }
+
+  .bench-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 14px;
+    --label-su: "SkillUnit";
+    --label-prose: "Hand-written SKILL.md";
+  }
+
+  .bench-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: #0D110E;
+    padding: 14px 18px;
+    text-align: left;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    font-weight: 500;
+    color: #9BA79F;
+    border-bottom: 1px solid #222A24;
+    white-space: nowrap;
+  }
+
+  .bench-table thead th.col-su {
+    color: #4ADE80;
+  }
+
+  .bench-table tbody th,
+  .bench-table tbody td {
+    padding: 14px 18px;
+    text-align: left;
     border-bottom: 1px solid #1E2620;
   }
 
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #2B342D;
+  .bench-table tbody tr:last-child th,
+  .bench-table tbody tr:last-child td {
+    border-bottom: none;
   }
 
-  .terminal-title {
-    margin-left: 8px;
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 12px;
-    color: #7C8880;
-  }
-
-  .terminal-body {
-    padding: 22px;
-    display: flex;
-    flex-direction: column;
-    gap: 22px;
-  }
-
-  .step {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .step-label {
-    margin: 0;
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 14px;
+  .bench-table tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    background: #0E1210;
+    font-weight: 500;
     color: #E7ECE8;
   }
 
-  .step-note {
-    margin: 0;
+  .bench-table tbody td {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    color: #9BA79F;
+    white-space: nowrap;
+  }
+
+  .bench-table tbody td.col-su {
+    background: rgba(74, 222, 128, 0.04);
+    color: #4ADE80;
+  }
+
+  .bench-table tbody td.col-su strong {
+    font-weight: 600;
+    color: #4ADE80;
+  }
+
+  @container (width < 420px) {
+    .bench-table,
+    .bench-table thead,
+    .bench-table tbody,
+    .bench-table tr,
+    .bench-table th,
+    .bench-table td {
+      display: block;
+    }
+
+    .bench-table thead {
+      display: none;
+    }
+
+    .bench-table tbody tr {
+      border-bottom: 1px solid #222A24;
+      padding: 12px 18px;
+    }
+
+    .bench-table tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    .bench-table tbody th {
+      position: static;
+      padding: 2px 0 6px;
+      border-bottom: none;
+      font-size: 14px;
+    }
+
+    .bench-table tbody td {
+      padding: 3px 0;
+      border-bottom: none;
+      background: transparent;
+      white-space: normal;
+    }
+
+    .bench-table tbody td.col-su {
+      background: transparent;
+    }
+
+    .bench-table tbody td:nth-child(2)::before {
+      content: var(--label-su) ": ";
+      color: #7C8880;
+      font-weight: 400;
+    }
+
+    .bench-table tbody td:nth-child(3)::before {
+      content: var(--label-prose) ": ";
+      color: #7C8880;
+      font-weight: 400;
+    }
+  }
+
+  .bench-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 14px 18px;
+    border-top: 1px solid #1E2620;
+    background: #0D110E;
     font-size: 13px;
     color: #9BA79F;
   }
 
-  .cmd-box {
-    display: flex;
-    align-items: flex-start;
-    gap: 4px;
-    padding: 4px 4px 4px 14px;
-    background: #0A0D0B;
-    border: 1px solid #1E2620;
-    border-radius: 8px;
-  }
-
-  .cmd-box pre {
-    flex: 1;
-    min-width: 0;
-    padding: 10px 0;
+  .bench-link {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 12px;
-    line-height: 1.7;
-    color: #B4BEB7;
-  }
-
-  .copy {
-    flex: none;
-    width: 44px;
-    height: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: #9BA79F;
-    cursor: pointer;
-  }
-
-  .copy:hover {
-    color: #E7ECE8;
-  }
-
-  .copy.done {
+    font-size: 13px;
     color: #4ADE80;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .bench-link:hover {
+    color: #86EFAC;
   }
 
   /* Works with strip */

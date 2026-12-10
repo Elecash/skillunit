@@ -15,9 +15,9 @@ const SITE_URL = 'https://skillunit.dev';
 
 const DOCS_META = {
   'index.md': {
-    title: 'SkillUnit Documentation',
+    title: 'Quick Start',
     description:
-      'Get started with SkillUnit: generate type-checked SKILL.md agent skills from your unit tests and validate guidelines with decision models.',
+      'Get started with SkillUnit in minutes: install the package and skill, let your coding agent write your skill tests, or set up by hand.',
   },
   'style-guide.md': {
     title: 'Writing the Tests of a Skill',
@@ -90,7 +90,7 @@ function rewriteLinksForHtml(markdown) {
 
   out = out.replace(
     /\]\(https:\/\/github\.com\/Elecash\/skillunit#quick-start\)/g,
-    '](/#start)',
+    '](/docs/)',
   );
 
   return out;
@@ -223,7 +223,7 @@ License: MIT
 
 ## Documentation
 
-- [Overview & Setting up by hand](https://skillunit.dev/docs/index.md): installation, \`skillunit init\`, and manual setup
+- [Quick Start](https://skillunit.dev/docs/index.md): 3-step agent setup, installation, \`skillunit init\`, and manual setup
 - [Example: tinyfetch](https://skillunit.dev/docs/example.md): complete test-to-SKILL.md walkthrough
 - [Writing the tests of a skill](https://skillunit.dev/docs/style-guide.md): which units to write, what their bodies check, and when a unit gets a question
 - [The kinds of unit](https://skillunit.dev/docs/units.md): fact, rule, and decision units with test and Markdown examples

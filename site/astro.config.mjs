@@ -142,7 +142,7 @@ export default defineConfig({
         {
           label: 'Getting Started',
           items: [
-            { label: 'Overview & Setup', slug: 'docs' },
+            { label: 'Quick Start', slug: 'docs' },
             { label: 'Example: tinyfetch', slug: 'docs/example' },
             { label: 'Writing Skill Tests', slug: 'docs/style-guide' },
           ],
@@ -167,6 +167,10 @@ export default defineConfig({
             { label: 'Playwright Test', slug: 'docs/runners/playwright' },
             { label: 'Cypress', slug: 'docs/runners/cypress' },
           ],
+        },
+        {
+          label: 'Benchmarks',
+          slug: 'benchmarks',
         },
         {
           label: 'Reference',
