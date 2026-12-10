@@ -76,7 +76,15 @@ export default defineConfig({
         },
         {
           tag: 'meta',
-          attrs: { property: 'og:image', content: 'https://skillunit.dev/og.png' },
+          attrs: { property: 'og:image', content: 'https://skillunit.dev/og-card.png' },
+        },
+        {
+          tag: 'meta',
+          attrs: { property: 'og:image:secure_url', content: 'https://skillunit.dev/og-card.png' },
+        },
+        {
+          tag: 'meta',
+          attrs: { property: 'og:image:type', content: 'image/png' },
         },
         {
           tag: 'meta',
@@ -88,7 +96,15 @@ export default defineConfig({
         },
         {
           tag: 'meta',
+          attrs: { property: 'og:image:alt', content: 'SkillUnit: generate your agent skill from your tests.' },
+        },
+        {
+          tag: 'meta',
           attrs: { name: 'twitter:card', content: 'summary_large_image' },
+        },
+        {
+          tag: 'meta',
+          attrs: { name: 'twitter:site', content: '@elecash' },
         },
         {
           tag: 'meta',
@@ -96,7 +112,11 @@ export default defineConfig({
         },
         {
           tag: 'meta',
-          attrs: { name: 'twitter:image', content: 'https://skillunit.dev/og.png' },
+          attrs: { name: 'twitter:image', content: 'https://skillunit.dev/og-card.png' },
+        },
+        {
+          tag: 'meta',
+          attrs: { name: 'twitter:image:alt', content: 'SkillUnit: generate your agent skill from your tests.' },
         },
         ...analyticsHead,
       ],
