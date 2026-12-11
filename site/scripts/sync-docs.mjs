@@ -42,7 +42,7 @@ const DOCS_META = {
   'configuration.md': {
     title: 'Configuration (skillunit.yaml)',
     description:
-      'Complete reference for skillunit.yaml: skill path, proof.run, thresholds, API keys, and TypeSafe, OpenAI, or Gemini decision models.',
+      'Complete reference for skillunit.yaml: skill path, proof.run, thresholds, credentials, and TypeSafe, OpenAI, Gemini, or Cloudflare decision models.',
   },
   'cli.md': {
     title: 'Command Line (CLI) Reference',
@@ -214,7 +214,7 @@ SkillUnit works in two layers:
 SkillUnit does not check whether an agent follows the skill; it checks that the skill itself is accurate and clear.
 
 Supported test runners: Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, any JS runner via \`createUnit()\`, and any other language via the JSON unit contract.
-Supported decision models: TypeSafe (default), OpenAI Decisions, Gemini Decisions, or a custom adapter.
+Supported decision models: TypeSafe (default), OpenAI Decisions, Gemini Decisions, Cloudflare Workers AI (Clef), or a custom adapter.
 Compatible with AI coding agents that read Agent Skills (SKILL.md / agentskills.io / skills.sh): Claude Code, Cursor, Codex, GitHub Copilot, Windsurf, Cline, Antigravity.
 
 Install: \`npm install --save-dev skillunit\`

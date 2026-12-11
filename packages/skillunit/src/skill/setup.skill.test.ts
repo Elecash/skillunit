@@ -212,7 +212,9 @@ describe('setup.md', () => {
       server.close();
     }
     expect(models).toEqual(['jev-from-settings', 'jev-from-the-flag', 'jev-for-one-run']);
-    const shipped = PROVIDER_NAMES.map((name) => `\`${name}\` (key in \`${PROVIDERS[name].env.join('` and `')}\`)`);
+    const shipped = PROVIDER_NAMES.map(
+      (name) => `\`${name}\` (${PROVIDERS[name].env.length > 1 ? 'credentials' : 'key'} in \`${PROVIDERS[name].env.join('` and `')}\`)`,
+    );
     u.value(
       `SkillUnit ships ${and(shipped)}. \`${setting('model')}: { ${modelKey('provider')}: <provider>, ${modelKey('name')}: <model> }\` chooses one in the settings, \`${checkOption('--provider')}\` chooses one for a single run, and \`${checkOption('--model')}\` the model.`,
     );

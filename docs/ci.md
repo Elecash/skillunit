@@ -10,7 +10,8 @@ jobs:
   skillunit:
     runs-on: ubuntu-latest
     env:
-      # The key of the provider in use: OPENAI_API_KEY for `openai`, GEMINI_API_KEY for `gemini`.
+      # Credentials of the provider in use: OPENAI_API_KEY for `openai`, GEMINI_API_KEY for `gemini`,
+      # CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for `cloudflare`.
       TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -36,8 +37,9 @@ jobs:
 - CI never writes the skill folder. A change that moves a value the skill states fails the check
   until someone runs `skillunit proof --write` and commits the result.
 - `--reporter github` turns each finding into an annotation on its line in the pull request.
-- Set the key of the provider in `skillunit.yaml` as a repository secret: `TYPESAFE_API_KEY` for
-  `typesafe`, `OPENAI_API_KEY` for `openai`, `GEMINI_API_KEY` for `gemini`. Only that one is needed.
+- Set the credentials of the provider in `skillunit.yaml` as repository secrets: `TYPESAFE_API_KEY` for
+  `typesafe`, `OPENAI_API_KEY` for `openai`, `GEMINI_API_KEY` for `gemini`, or `CLOUDFLARE_ACCOUNT_ID`
+  and `CLOUDFLARE_API_TOKEN` for `cloudflare`. Only the provider in use is needed.
 - The dry run needs no key. It runs the proof in full, and checks that every question can
   be asked and fits, so a renamed heading, a question whose `expect` names no option, or a unit
   missing from the skill fails it before the model is asked.
@@ -74,20 +76,22 @@ or the question does.
 ## What a run costs
 
 The questions about one file of the skill go in one request to the decision model, whatever
-their number, and the request carries the text under test once. Measured on 2026-12-06:
+their number, and the request carries the text under test once. Measured on 2026-12-06 (`cloudflare` on 2026-12-11):
 
-| Skill | Requests | Questions | `typesafe`: input / output tokens | `openai`: input / output tokens | `gemini`: input / output tokens |
-| --- | --- | --- | --- | --- | --- |
-| [tinyfetch](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch) | 5 | 10 | about 7,200 / 510 | about 6,400 / 0 | about 6,200 / 0 |
-| [SkillUnit's own skill](https://github.com/Elecash/skillunit/tree/main/skills/skillunit) | 6 | 16 | about 19,600 / 830 | about 18,900 / 0 | about 18,700 / 0 |
+| Skill | Requests | Questions | `typesafe`: input / output tokens | `openai`: input / output tokens | `gemini`: input / output tokens | `cloudflare`: input / output tokens |
+| --- | --- | --- | --- | --- | --- | --- |
+| [tinyfetch](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch) | 5 | 10 | about 7,200 / 510 | about 6,400 / 0 | about 6,200 / 0 | about 6,400 / 0 |
+| [SkillUnit's own skill](https://github.com/Elecash/skillunit/tree/main/skills/skillunit) | 6 | 16 | about 19,600 / 830 | about 18,900 / 0 | about 18,700 / 0 | about 18,800 / 0 |
 
-Output tokens are free on all three. At the prices on each provider's page:
+Output tokens are free on all four providers. At the prices on each provider's page:
 
 | Provider | Price per million input tokens | A run of tinyfetch | A run of SkillUnit's own skill |
 | --- | --- | --- | --- |
 | `typesafe`, Jev 1.14 ([models page](https://docs.typesafe.ai/models), 2026-11-21) | $0.042 | about $0.0003 | about $0.0008 |
 | `openai`, `gpt-6-luna` ([guide](https://developers.openai.com/api/docs/guides/decisions), 2026-11-23) | $0.10 | about $0.0006 | about $0.0019 |
 | `gemini`, `gemini-decision-1` ([pricing page](https://aistudio.google.com/docs/pricing#gemini-decision), 2026-12-06) | $0.10 | about $0.0006 | about $0.0019 |
+| `cloudflare`, `@cf/cloudflare/clef` ([Workers AI models](https://developers.cloudflare.com/workers-ai/models/clef/), 2026-12-11) | $0.24 | about $0.0015 | about $0.0045 |
+| `cloudflare`, `@cf/cloudflare/clef-flash` ([Workers AI models](https://developers.cloudflare.com/workers-ai/models/clef-flash/), 2026-12-11) | $0.038 | about $0.0002 | about $0.0007 |
 
 Gemini also has a free tier; the figures above are for its paid tier. OpenAI caches the start of a request that holds 1,024 tokens or more of skill text. A request
 sent again within 30 minutes then pays 10% for that part, and the first request pays 25% more

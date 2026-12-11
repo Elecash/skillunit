@@ -39,6 +39,14 @@ export const PROVIDERS = {
       return gemini(options.name ? { name: options.name } : {});
     },
   },
+  cloudflare: {
+    defaultModel: '@cf/cloudflare/clef',
+    env: ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'],
+    async create(options) {
+      const { cloudflare } = await import('./cloudflare.js');
+      return cloudflare(options.name ? { name: options.name } : {});
+    },
+  },
 } satisfies Record<string, Provider>;
 
 export type ProviderName = keyof typeof PROVIDERS;

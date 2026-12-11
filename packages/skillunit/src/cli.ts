@@ -20,8 +20,12 @@ import { collectQuestions, type QuestionProblem } from './test/questions.js';
 import { runAll, type Report } from './test/runner.js';
 import { listUnits } from './units/index.js';
 
-const pad = (s: string) => s.padEnd(20);
-const ENVIRONMENT = PROVIDER_NAMES.flatMap((name) => PROVIDERS[name].env.map((v) => `  ${pad(v)}key of the ${name} provider, needed by test and check except with --dry-run`)).join('\n');
+const ENV_WIDTH = Math.max(20, ...PROVIDER_NAMES.flatMap((name) => PROVIDERS[name].env.map((v) => v.length + 2)));
+const pad = (s: string) => s.padEnd(ENV_WIDTH);
+const envRole = (v: string) => (v.endsWith('_ACCOUNT_ID') ? 'account id' : v.endsWith('_API_TOKEN') ? 'API token' : 'key');
+const ENVIRONMENT = PROVIDER_NAMES.flatMap((name) =>
+  PROVIDERS[name].env.map((v) => `  ${pad(v)}${envRole(v)} of the ${name} provider, needed by test and check except with --dry-run`),
+).join('\n');
 const MODELS = PROVIDER_NAMES.map((name) => `${PROVIDERS[name].defaultModel} for ${name}`).join(', ');
 
 const HELP = `SkillUnit checks that an agent skill still says what the code it describes does
