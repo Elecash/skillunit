@@ -9,7 +9,7 @@ to the file. Without a file, the skill is the current folder.
 ```yaml
 skill: ./skill               # folder with SKILL.md (default: the folder of this file)
 context: "tinyfetch is a small HTTP client for JSON APIs, built on fetch."
-model: { provider: typesafe, name: jev-latest }   # or provider: openai | gemini, or a module: ./my-model.mjs
+model: { provider: typesafe, name: jev-latest }   # or provider: openai | gemini | cloudflare, or a module: ./my-model.mjs
 thresholds:
   choice: 0.5                # lowest probability of the expected option that passes a choice test
   yes: 0.7                   # lowest P(yes) that passes an expected "yes": 0.5 or more
@@ -25,7 +25,7 @@ proof:                       # the skill is built from the tests (no proof and n
   files and units the tests declare.
 - `context`: one sentence about what the skill is for. It is sent with every question and helps
   the reader with the vocabulary of the domain.
-- `model`: the decision model, as `{ provider: typesafe | openai | gemini, name: <model> }` or the path of
+- `model`: the decision model, as `{ provider: typesafe | openai | gemini | cloudflare, name: <model> }` or the path of
   a module (see below). Without `name`, the provider's default model. A bare name such as
   `model: jev-latest` is an error. `--provider` and `--model` override it.
 - `thresholds`: what a test needs to pass, and `margin`, how close to a threshold a verdict is
@@ -68,9 +68,9 @@ From the root, every command runs with no `--config`.
 
 ## The API key
 
-Each provider has its own key: `TYPESAFE_API_KEY` for `typesafe`, `OPENAI_API_KEY` for `openai`
-and `GEMINI_API_KEY` for `gemini`. Only the key of the provider in use is needed, and `--dry-run`
-needs none.
+Each provider has its own credentials: `TYPESAFE_API_KEY` for `typesafe`, `OPENAI_API_KEY` for `openai`,
+`GEMINI_API_KEY` for `gemini`, and `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for `cloudflare`.
+Only the credentials of the provider in use are needed, and `--dry-run` needs none.
 
 The key comes from the environment, or from a `.env` file. SkillUnit reads the
 `.env` next to `skillunit.yaml` (the current folder when there is none), then the `.env` of each
@@ -88,6 +88,7 @@ The key never goes in `skillunit.yaml` or in a test: both are committed.
 | [TypeSafe](https://typesafe.ai) | `typesafe`, the default | `jev-latest`, or any model TypeSafe lists | `TYPESAFE_API_KEY` | 32,000 tokens for the state plus one question, 64,000 for a request |
 | [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) | `openai` | `gpt-6-luna`, the only model the endpoint takes | `OPENAI_API_KEY` | 922,000 tokens, 400 questions and 255 options per question in a request |
 | [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) | `gemini` | `gemini-decision-1`, the only model the endpoint takes | `GEMINI_API_KEY` | 262,144 tokens, 1,000 questions and 255 options per question in a request |
+| [Cloudflare Workers AI (Clef)](https://developers.cloudflare.com/workers-ai/models/clef/) | `cloudflare` | `@cf/cloudflare/clef` (default, alias `clef`), `clef-flash` (`@cf/cloudflare/clef-flash`), `clef-omni` (`@cf/cloudflare/clef-omni`), or any `@cf/...` id | `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` | 65,536 tokens (`clef`), 24,576 (`clef-flash`), 64,000 (`clef-omni`); 64 questions and 255 options per question in a request |
 
 The framing of the questions, the automatic `none` option, the thresholds and the token checks
 are SkillUnit's, not the adapter's, so every model is asked the same way. A yes/no question has a

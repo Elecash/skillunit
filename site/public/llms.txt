@@ -9,7 +9,7 @@ SkillUnit works in two layers:
 SkillUnit does not check whether an agent follows the skill; it checks that the skill itself is accurate and clear.
 
 Supported test runners: Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, any JS runner via `createUnit()`, and any other language via the JSON unit contract.
-Supported decision models: TypeSafe (default), OpenAI Decisions, Gemini Decisions, or a custom adapter.
+Supported decision models: TypeSafe (default), OpenAI Decisions, Gemini Decisions, Cloudflare Workers AI (Clef), or a custom adapter.
 Compatible with AI coding agents that read Agent Skills (SKILL.md / agentskills.io / skills.sh): Claude Code, Cursor, Codex, GitHub Copilot, Windsurf, Cline, Antigravity.
 
 Install: `npm install --save-dev skillunit`

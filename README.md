@@ -14,7 +14,7 @@ It works in two layers, and each covers what the other cannot:
 
 Compatibility
 - [Runners](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#runners): Vitest, `node:test`, Jest, Mocha, Jasmine, Bun, Playwright Test and Cypress.
-- [Decision Models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models): TypeSafe, OpenAI and Gemini.
+- [Decision Models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models): TypeSafe, OpenAI, Gemini and Cloudflare (Clef).
 
 **SKILLUNIT DOES NOT CHECK WHETHER AN AGENT FOLLOWS THE SKILL.** No check can promise that: an
 agent can read a true and clear skill and still do something else. SkillUnit checks the skill itself.
@@ -45,7 +45,7 @@ npx skillunit check --dry-run   # needs no key: the proof, and the questions wit
 npx skillunit check             # asks the decision model
 ```
 
-The second command needs a decision model and its key. SkillUnit has adapters for [TypeSafe](https://typesafe.ai), the default, [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) and [Gemini Decisions](https://aistudio.google.com/docs/decisions-api), and takes one of your own: see [Decision models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models).
+The second command needs a decision model and its credentials. SkillUnit has adapters for [TypeSafe](https://typesafe.ai), the default, [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions), [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) and [Cloudflare Workers AI (Clef)](https://developers.cloudflare.com/workers-ai/models/clef/), and takes one of your own: see [Decision models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models).
 
 To set a project up by hand, see [Setting up by hand](https://github.com/Elecash/skillunit/blob/main/docs/index.md#setting-up-by-hand).
 

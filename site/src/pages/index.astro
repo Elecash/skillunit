@@ -32,7 +32,7 @@ const faqs = [
   },
   {
     q: 'Can I run SkillUnit in CI without an LLM API key?',
-    a: 'Yes. Both `npx skillunit proof` and `npx skillunit check --dry-run` run locally and in GitHub Actions without any API key or network call—making them safe for pull requests from forks. A key (TypeSafe, OpenAI, or Gemini) is only needed when running the Test layer (`npx skillunit test`).',
+    a: 'Yes. Both `npx skillunit proof` and `npx skillunit check --dry-run` run locally and in GitHub Actions without any API key or network call—making them safe for pull requests from forks. Credentials (TypeSafe, OpenAI, Gemini, or Cloudflare) are only needed when running the Test layer (`npx skillunit test`).',
   },
   {
     q: 'Does SkillUnit work with languages other than TypeScript and JavaScript?',
@@ -104,6 +104,7 @@ const models = [
   { name: 'TypeSafe', href: '/docs/configuration/#decision-models', logo: '/logos/typesafe.svg', width: 24, height: 24 },
   { name: 'OpenAI', href: '/docs/configuration/#decision-models', logo: '/logos/openai.svg', width: 22, height: 22 },
   { name: 'Gemini', href: '/docs/configuration/#decision-models', logo: '/logos/gemini.svg', width: 22, height: 22 },
+  { name: 'Cloudflare', href: '/docs/configuration/#decision-models', logo: '/logos/cloudflare.svg', width: 24, height: 24 },
 ];
 ---
 

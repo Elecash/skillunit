@@ -113,7 +113,9 @@ describe('the decision model provider', () => {
   writeFileSync(join(project, 'module.yaml'), `${settings}model: ./mine.mjs\n`);
   afterAll(() => rmSync(project, { recursive: true, force: true }));
 
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.endsWith('_API_KEY')));
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.endsWith('_API_KEY') && k !== 'CLOUDFLARE_ACCOUNT_ID' && k !== 'CLOUDFLARE_API_TOKEN'),
+  );
   const inProject = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: project, encoding: 'utf8', env: { ...env, NO_COLOR: '1' } });
 
   it('names the key of the provider in use when it is missing, and needs none on a dry run', () => {
@@ -131,12 +133,17 @@ describe('the decision model provider', () => {
     expect(gemini.status).toBe(2);
     expect(gemini.stderr).toMatch(/^skillunit: GEMINI_API_KEY is not set\./);
     expect(inProject('test', '--provider', 'gemini', '--dry-run').status).toBe(0);
+    const cloudflare = inProject('test', '--provider', 'cloudflare');
+    expect(cloudflare.status).toBe(2);
+    expect(cloudflare.stderr).toMatch(/^skillunit: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are not set\./);
+    expect(inProject('test', '--provider', 'cloudflare', '--dry-run').status).toBe(0);
+    expect(inProject('test', '--provider', 'cloudflare', '--model', 'clef-flash', '--dry-run').status).toBe(0);
   });
 
   it('takes --provider on test and check only, and only a provider that ships', () => {
     const unknown = inProject('test', '--provider', 'mistral');
     expect(unknown.status).toBe(2);
-    expect(unknown.stderr).toBe('skillunit: --provider takes typesafe, openai, gemini; any other provider goes in a model module\n');
+    expect(unknown.stderr).toBe('skillunit: --provider takes typesafe, openai, gemini, cloudflare; any other provider goes in a model module\n');
     expect(inProject('proof', '--provider', 'typesafe').stderr).toContain('proof does not take --provider');
   });
 
