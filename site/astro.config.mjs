@@ -62,6 +62,10 @@ export default defineConfig({
           attrs: { name: 'theme-color', content: '#0A0D0B' },
         },
         {
+          tag: 'meta',
+          attrs: { name: 'msvalidate.01', content: '6A2E61D8129B17D13295FA0E16340E41' },
+        },
+        {
           tag: 'link',
           attrs: { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
         },
