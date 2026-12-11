@@ -1,3 +1,13 @@
+## 0.5.5 (2026-12-11)
+
+### 🚀 Features
+
+- add clef support ([#18](https://github.com/Elecash/skillunit/pull/18))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.5.4 (2026-12-06)
 
 ### 🚀 Features
