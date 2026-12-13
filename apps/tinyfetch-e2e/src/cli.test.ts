@@ -33,7 +33,7 @@ describe('exit 2 with a JSON reporter', () => {
       expect(result.status).toBe(2);
       expect(result.stderr).toMatch(/^skillunit: /);
       const out = JSON.parse(result.stdout);
-      expect(out).toMatchObject({ schema: 8, command: args[0], ok: false, error: { exit: 2 } });
+      expect(out).toMatchObject({ schema: 9, command: args[0], ok: false, error: { exit: 2 } });
       expect(result.stderr).toContain(out.error.message);
     }
   });
@@ -222,6 +222,15 @@ describe('--changed on a copy of tinyfetch', () => {
     const run = app.run('test', '--changed', '--dry-run');
     expect(run.report.test.requests.map((r: any) => r.file)).toEqual(['features/retries.md']);
     expect(run.report.test.summary.tests).toBeGreaterThan(0);
+  });
+
+  it('asks about a changed expectation even when the skill matches its build', () => {
+    const app = App.copy('changed-declaration');
+    app.edit('src/skill/timeouts.test.ts', "expect: 'raise'", "expect: 'off'");
+    const run = app.run('check', '--changed', '--dry-run');
+    expect(run.code).toBe(0);
+    expect(run.report.test.requests.map((r: any) => r.file)).toEqual(['features/timeouts.md']);
+    expect(run.report.test.requests[0].verdicts[0].expect).toBe('off');
   });
 
   it('nothing changed: the summary says no question was about a changed file, and since which ref', () => {

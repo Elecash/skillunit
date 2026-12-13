@@ -19,6 +19,8 @@ Compatibility
 **SKILLUNIT DOES NOT CHECK WHETHER AN AGENT FOLLOWS THE SKILL.** No check can promise that: an
 agent can read a true and clear skill and still do something else. SkillUnit checks the skill itself.
 
+In [a study of six projects](https://skillunit.dev/benchmarks/), GPT-4.1 passed 104 of 144 runs with full skills built from tests and 102 of 144 when SkillUnit only updated marked `target` blocks inside each project's existing skill (keeping 80% of the original lines untouched), compared to 71 with the existing skills alone. The study also shows blind scores across two models, which changes CI caught, and what each check cost.
+
 ## Quick start
 
 SkillUnit is made to be used by your coding agent. Install the package, and the skill that teaches the agent to use it, with [skills.sh](https://skills.sh):
@@ -48,6 +50,27 @@ npx skillunit check             # asks the decision model
 The second command needs a decision model and its credentials. SkillUnit has adapters for [TypeSafe](https://typesafe.ai), the default, [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions), [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) and [Cloudflare Workers AI (Clef)](https://developers.cloudflare.com/workers-ai/models/clef/), and takes one of your own: see [Decision models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models).
 
 To set a project up by hand, see [Setting up by hand](https://github.com/Elecash/skillunit/blob/main/docs/index.md#setting-up-by-hand).
+
+## Keep an existing document
+
+Add two comments to the Markdown you already maintain.
+
+```md
+<!-- skillunit:start formats -->
+<!-- skillunit:end formats -->
+```
+
+Use their id in a test. Here `formats` comes from the CLI's export registry.
+
+```ts
+unit('formats', { target: './README.md' }, (u) => {
+  u.value('Export formats include ' + formats.join(', ') + '.');
+});
+```
+
+Run `npx skillunit proof --write` to update that block. Run `npx skillunit proof`
+in CI to catch changes. [Set up a target block](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#update-one-block)
+without a model key, a `setup()` declaration or a separate `SKILL.md`.
 
 ## How it works
 
@@ -155,6 +178,10 @@ unit('retry-idempotent-only', {
 ```
 
 When an agent that used the skill gets something wrong, write the question that reproduces it first, and see it fail; then change the unit until it passes: see [When an agent got something wrong](https://github.com/Elecash/skillunit/blob/main/docs/questions.md#when-an-agent-got-something-wrong). [Questions](https://github.com/Elecash/skillunit/blob/main/docs/questions.md) also says when a unit is worth one, and how to write it.
+
+### Testing a tool or MCP server
+
+Use [`ask()` with `state`](docs/questions.md#questions-about-data) to check the instructions or data a tool gives an agent. The Node helper `inspectMcp` from `skillunit/inspect-mcp` reads a local server's instructions and tool list over stdio. Projects with no Markdown output can set [`skill: false`](docs/configuration.md#without-a-skill-folder).
 
 ## Try it
 

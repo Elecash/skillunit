@@ -1,13 +1,15 @@
 // The file `questions.md` of SkillUnit's own skill: its `setup()`, then its units in the order the file shows them.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { and, ask, code, key, or, setup, type UnitQuestion, type UnitSpec, unit } from 'skillunit/vitest';
+import { and, ask, code, key, or, setup, type AskSpec, type UnitQuestion, type UnitSpec, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
 import { DEFAULT_THRESHOLDS, type Thresholds } from '../config.js';
 import { buildRequest, judge, read } from '../test/reader.js';
+import { inspectMcp } from '../inspect-mcp.js';
+import { exportNames } from '../typescript.js';
 import { runAll } from '../test/runner.js';
 import { checkQuestions, DEFAULT_SKILL_FILE, NONE, QUESTION_KEYS } from '../unit/contract.js';
-import { cleanUp, cli, collected, command, option, project, question, report, runner, skillProject, stub } from './helpers.js';
+import { cleanUp, cli, collected, command, entry, option, project, question, report, runner, skillProject, stub } from './helpers.js';
 
 afterEach(cleanUp);
 
@@ -44,7 +46,7 @@ describe('questions.md', () => {
     const files = r.records.filter((x) => x.kind === 'question').map((x) => (x as { skillFile: string }).skillFile);
     expect(files).toEqual([DEFAULT_SKILL_FILE, 'retries.md', 'timeouts.md']);
     u.value(
-      `a unit asks with \`${key<UnitSpec>('ask')}\` in its spec, one question or a list. \`${ask.name}(id, spec)\` asks about the prose of a built file: the one named in \`file\`, else the file of its \`${setup.name}()\`, else \`${DEFAULT_SKILL_FILE}\`. A question takes ${and(code(QUESTION_KEYS))}. With \`${q('options')}\`, SkillUnit adds \`${NONE}\`, which \`${q('expect')}\` may name and \`${q('options')}\` may not list; with no \`${q('options')}\`, \`${q('expect')}\` is \`yes\` or \`no\`.`,
+      `a unit asks with \`${key<UnitSpec>('ask')}\` in its spec, one question or a list. \`${ask.name}(id, spec)\` asks about data supplied with \`state\` or a built file. For a file, use the one named in \`file\`, else the file of its \`${setup.name}()\`, else \`${DEFAULT_SKILL_FILE}\`. The shared question keys are ${and(code(QUESTION_KEYS))}. With \`${q('options')}\`, SkillUnit adds \`${NONE}\`, which \`${q('expect')}\` may name and \`${q('options')}\` may not list; with no \`${q('options')}\`, \`${q('expect')}\` is \`yes\` or \`no\`.`,
     );
   });
 
@@ -142,11 +144,36 @@ describe('questions.md', () => {
     },
   );
 
+  unit('ask-with-state', { when: 'the model should read instructions or tool data that the test produces.' }, async (u) => {
+    const source = key<AskSpec>;
+    const r = runner();
+    const spec = { scenario: 'A request timed out.', question: 'May it retry?', expect: 'yes' };
+    r.ask('retry', { ...spec, state: async () => ({ instructions: 'Retry on timeout.' }), label: 'API' });
+    expect(await r.run()).toEqual(['ok']);
+    expect(r.records[0]).toMatchObject({ state: { instructions: 'Retry on timeout.' }, label: 'API' });
+    const model = stub(() => ({}));
+    const data = { state: { instructions: 'Retry on timeout.' }, file: 'API', sections: [] };
+    await runAll(skillProject(), model.model, collected(question('retry', data), question('again', data)));
+    expect(model.calls).toHaveLength(1);
+    expect(model.calls[0]?.state).toEqual(data.state);
+    u.value(`\`${ask.name}()\` takes \`${source('state')}\` as JSON data or a function that returns it, including an async function. Leave out \`file\`, \`section\` and \`with\`. Set \`${source('label')}\` to name the input in reports. Questions with the same data and label share a request up to the model's limits.`);
+  });
+
+  unit('inspect-mcp', { when: 'a test needs the instructions and tools a local MCP server advertises.' }, async (u) => {
+    expect(exportNames(new URL('../inspect-mcp.ts', import.meta.url)).values).toEqual([inspectMcp.name]);
+    const server = `process.stdin.once('data', () => console.log(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {
+      serverInfo: { name: 'demo', version: 'dev' }, protocolVersion: '2025-11-25', capabilities: {}, instructions: 'Search first.'
+    }})))`;
+    const snapshot = await inspectMcp({ command: process.execPath, args: ['-e', server] });
+    expect(snapshot).toMatchObject({ instructions: 'Search first.', tools: [] });
+    u.value(`import \`${inspectMcp.name}\` from \`${entry('./inspect-mcp')}\` in Node. Pass \`state: () => inspectMcp({ command, args })\` to \`ask()\` to read a stdio server's instructions and tool list. The helper closes the server without calling a tool.`);
+  });
+
   unit(
     'what-the-model-reads',
     {
       when: 'a question is asked, or fails and the skill has to change.',
-      value: `the model reads the built file that holds the question's unit, or the file of \`${ask.name}()\`: whole, or cut to the headings of \`${q('section')}\`. It reads the files of \`${q('with')}\` too, or every other file with \`${q('with')}: all\`, and the \`context\` of the settings. It never reads the tests. One request carries every question about the same file, \`${q('section')}\` and \`${q('with')}\`.`,
+      value: `for a file question the model reads the built file that holds the question's unit, or the file of \`${ask.name}()\`: whole, or cut to the headings of \`${q('section')}\`. It reads the files of \`${q('with')}\` too, or every other file with \`${q('with')}: all\`, and the \`context\` of the settings. It never reads the tests. One request carries every question about the same file, \`${q('section')}\` and \`${q('with')}\`.`,
     },
     async () => {
       const config = { ...skillProject(), context: 'A client for JSON APIs.' };

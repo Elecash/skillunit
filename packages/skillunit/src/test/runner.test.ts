@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DEFAULT_THRESHOLDS, type Config } from '../config.js';
-import { loadModel, ModelError, PROVIDER_NAMES, PROVIDERS, toTypeSafe, typesafe, type DecisionAnswer, type DecisionModel, type DecisionRequest, type TypeSafeOptions } from '../models/index.js';
+import { loadModel, ModelError, PROVIDER_NAMES, PROVIDERS, toCloudflare, toGemini, toOpenAI, toTypeSafe, typesafe, type DecisionAnswer, type DecisionModel, type DecisionRequest, type TypeSafeOptions } from '../models/index.js';
 import { buildRequest, framing, judge, NONE_DESCRIPTION } from './reader.js';
 import { changedSelection, changedSkillFiles } from './changed.js';
 import type { Question, TestCase } from './questions.js';
@@ -395,6 +395,49 @@ describe('borderline', () => {
   });
 });
 
+describe('state questions', () => {
+  it('passes the same snapshot to all four adapters', () => {
+    const state = { instructions: 'Search first.', tools: [{ name: 'search', inputSchema: { type: 'object' } }] };
+    const request = buildRequest('', [choice, yes], undefined, {}, { state });
+    expect(toTypeSafe(request).state).toEqual(state);
+    expect(toOpenAI(request).input[0]?.content[0]?.data).toEqual(state);
+    expect(JSON.parse(toGemini(request).input)).toEqual(state);
+    expect(toCloudflare(request).state).toEqual(state);
+  });
+
+  it('shares object snapshots by content and label, separately from a file of the same name', async () => {
+    const { model, calls } = stub(() => ({}));
+    const questions = collected(
+      question('one', { state: { data: { a: 1, b: 2 } } }),
+      question('two', { state: { data: { b: 2, a: 1 } } }),
+      question('other', { state: { data: { a: 1, b: 2 } }, file: 'API' }),
+      question('changed', { state: { data: false } }),
+      question('file'),
+    );
+    const report = await runAll(project(), model, questions);
+    expect(report.requests).toHaveLength(4);
+    expect(calls[0]?.questions.map((q) => q.id)).toEqual(['one', 'two']);
+    expect(calls[0]?.state).toEqual({ data: { a: 1, b: 2 } });
+    expect(calls[0]?.instructions).toContain('answer `none`');
+    expect(calls[0]?.questions[0]?.instructions).toContain('same probability');
+    expect(report.requests[0]?.state).toBe(true);
+    expect(report.requests[3]?.state).toBeUndefined();
+  });
+
+  it('wraps scalar and array state, including false and null', async () => {
+    for (const state of [false, 0, null, '', ['a']]) {
+      const { model, calls } = stub(() => ({}));
+      const config = { ...project(), skill: false as const };
+      const cases = collected(question('one', { state }));
+      const dry = await runAll(config, model, cases, { dryRun: true });
+      expect(dry.requests[0]?.estimatedTokens).toBeGreaterThan(0);
+      expect(calls).toHaveLength(0);
+      await runAll(config, model, cases);
+      expect(calls[0]?.state).toEqual({ state });
+    }
+  });
+});
+
 describe('--changed', () => {
   const changed = (files: string[]) => ({ ref: 'main', commit: 'abc', files });
   const about = (file: string, withFiles: string[] | 'all') => question('t', { file, withFiles });
@@ -425,7 +468,14 @@ describe('--changed', () => {
     writeFileSync(join(root, 'skill/features/a.md'), '# A, edited\n');
     writeFileSync(join(root, 'skill/features/new.md'), '# New\n');
     writeFileSync(join(root, 'skill/ignored.md'), '# Ignored\n');
+    const state = question('state', { state: {} });
+    expect(changedSelection(changedSkillFiles(join(root, 'skill'), 'main'))(state)).toBe(false);
+    expect(changedSelection(changedSkillFiles(false, 'main', root))(state)).toBe(true);
     writeFileSync(join(root, 'outside.md'), '# Outside\n');
+    const select = changedSelection(changedSkillFiles(join(root, 'skill'), 'main'));
+    expect(select(state)).toBe(true);
+    expect(select(question('edit', { declared: { file: join(root, 'outside.md'), line: 1 } }))).toBe(true);
+    expect(select(question('unchanged', { file: 'SKILL.md' }))).toBe(false);
     expect(changedSkillFiles(join(root, 'skill'), 'main').files.sort()).toEqual(['features/a.md', 'features/new.md']);
   });
 });

@@ -21,8 +21,8 @@ proof:                       # the skill is built from the tests (no proof and n
   format: "npx --no-install prettier --write {file}"   # run once on the built Markdown files
 ```
 
-- `skill`: the folder with `SKILL.md`. `--skill` overrides it. With `proof`, it is built from the
-  files and units the tests declare.
+- `skill` is the base folder for [target blocks](proof.md#update-one-block) or the
+  generated `SKILL.md`. Use `.` for a README next to the config. `--skill` overrides it. Set it to `false` for [questions about data alone](#without-a-skill-folder).
 - `context`: one sentence about what the skill is for. It is sent with every question and helps
   the reader with the vocabulary of the domain.
 - `model`: the decision model, as `{ provider: typesafe | openai | gemini | cloudflare, name: <model> }` or the path of
@@ -44,13 +44,31 @@ proof:                       # the skill is built from the tests (no proof and n
   as `npx vitest run skill.test` for files named `*.skill.test.ts`, after the type-check of the
   test files, since Vitest strips the types; CI still runs the whole suite. `units` is the
   folder where the tests leave their records (default `./tmp/skill-units`), and `proof` empties it
-  of its records before `run`. The regions of examples are read from the test file each record
+  of its records before `run`. Give it a dedicated folder and ignore that folder in Git.
+  SkillUnit validates the existing non-hidden JSON files before removing any of them.
+  An unrelated or invalid JSON file stops the command. Move it out of the folder before retrying. The regions of examples are read from the test file each record
   names. `format` is a command with `{file}`, run once with every built Markdown file in place of
   `{file}`, so it must take several files, as `prettier --write` does; when that run fails, it
   runs once per file, so the error names its file. `proof` takes no other key.
   [Proof](proof.md#which-tests-proofrun-runs) has the details.
 
 Any other key is an error.
+
+## Without a skill folder
+
+For a project that only asks questions about [data from tests](questions.md#questions-about-data),
+for example a local MCP server, use the following settings.
+
+```yaml
+skill: false
+proof:
+  run: "npx tsc --noEmit && npx vitest run skill.test"
+```
+
+Use the boolean `false`. A quoted string names a directory. The command should run the tests
+that declare `ask()` with `state`. Leave out `setup()`, `unit()` and file questions.
+`skillunit check --dry-run` runs those tests and estimates the requests without sending them.
+A project with both kinds of questions keeps its usual `skill` path.
 
 ## A library with one skill
 

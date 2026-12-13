@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, type FailedUnit, type PassedFile, type PassedQuestion, type PassedUnit, type UnitExample } from '../unit/contract.js';
+import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, type FailedUnit, type PassedFile, type PassedQuestion, type PassedUnit, type UnitExample } from '../unit/contract.js';
 
 /** A record, with the absolute path of its test file and of the record itself. */
 export type ReadUnit = (PassedUnit | FailedUnit) & { path: string; abs: string };
@@ -95,6 +95,10 @@ export function checkRecord(raw: unknown): string | undefined {
   if (r.setup !== undefined && (typeof r.setup !== 'string' || !UNIT_ID.test(r.setup))) return '`setup` must be the id of the `setup()` the record belongs to';
   if (r.order !== undefined && (typeof r.order !== 'number' || !Number.isInteger(r.order) || r.order < 0)) return '`order` must be the place of the unit in its file, from 0';
   if (file && (r.setup !== undefined || r.order !== undefined)) return 'a file has no `setup` and no `order`';
+  if (r.target !== undefined) {
+    if (file || question || r.setup !== undefined || r.order !== undefined) return '`target` belongs to a unit without `setup` or `order`';
+    if (!validTarget(r.target)) return '`target` must be a relative .md path inside the skill folder without a fragment';
+  }
   if (r.status === 'failed') return typeof r.error === 'string' ? undefined : '`error` must be the message of what failed';
   if (r.status !== 'passed') return `\`status\` must be "passed" or "failed"; got ${JSON.stringify(r.status)}`;
   if (question) return checkQuestionRecord(r);
@@ -109,7 +113,7 @@ export function checkRecord(raw: unknown): string | undefined {
     return (e as Error).message;
   }
   if (kind !== found) return `\`kind\` is ${JSON.stringify(kind)}, and the keys make it a ${found}`;
-  if (found === 'fact' && spec.value === undefined) return 'a fact needs `value`';
+  if (found === 'fact' && spec.value === undefined && !(spec.target && Array.isArray(examples) && examples.length)) return 'a fact needs `value`';
   // As `unit()` checks it: a unit a test proves has no number its `values` does not have.
   if (body !== false) {
     try {
@@ -142,14 +146,21 @@ function checkFileRecord(r: Record<string, unknown>): string | undefined {
 
 /** What is wrong with the record of a question declared with `ask()`, if anything. */
 function checkQuestionRecord(r: Record<string, unknown>): string | undefined {
-  const { skillunit: _v, status: _s, id, kind: _k, file: _f, line: _l, test: _t, setup: _p, skillFile, ask, ...rest } = r;
+  const { skillunit: _v, status: _s, id, kind: _k, file: _f, line: _l, test: _t, setup: _p, skillFile, state, label, ask, ...rest } = r;
   const extra = Object.keys(rest)[0];
   if (extra !== undefined) return `a question has no \`${extra}\``;
-  if (typeof skillFile !== 'string' || !skillFile.trim()) return '`skillFile` must be the built file the question is about, such as `SKILL.md`';
+  const inMemory = 'state' in r;
+  if (inMemory && ('skillFile' in r || 'setup' in r)) return 'a question with `state` takes no `skillFile` or `setup`';
+  if (!inMemory && 'label' in r) return '`label` requires `state`';
+  if (!inMemory && (typeof skillFile !== 'string' || !skillFile.trim())) return '`skillFile` must be the built file the question is about, such as `SKILL.md`';
   try {
     const list = checkQuestions(id as string, ask);
     if (list.length !== 1) return '`ask` of a question holds that one question';
     if (list[0]!.id !== id) return `the question in \`ask\` has the id \`${list[0]!.id}\`, and the record \`${id as string}\``;
+    if (inMemory) {
+      const { id: _id, ...spec } = list[0]!;
+      checkAsk(id, { ...spec, state, ...('label' in r ? { label } : {}) });
+    }
   } catch (e) {
     return (e as Error).message;
   }

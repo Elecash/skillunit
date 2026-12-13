@@ -29,8 +29,9 @@
  *
  * Every line comes from a test: the `setup()` of the file, or a unit.
  */
+import { posix } from 'node:path';
 import type { Region } from '../proof/regions.js';
-import { SKILL_INDEX, type FailedUnit, type PassedFile, type PassedUnit, type UnitKind } from '../unit/contract.js';
+import { normalizeSkillPath, SKILL_INDEX, type FailedUnit, type PassedFile, type PassedUnit, type UnitKind } from '../unit/contract.js';
 import type { Build, BuildProblem, BuiltFile, BuiltUnit, LineOrigin } from './build.js';
 import type { ReadFile, ReadUnit } from './records.js';
 import { fenceLang, renderUnit } from './render.js';
@@ -62,7 +63,7 @@ export function buildFromRecords(input: RecordsInput): Build {
       continue;
     }
     if (f.status === 'passed') {
-      const path = (f as PassedFile).skillFile;
+      const path = normalizeSkillPath((f as PassedFile).skillFile);
       const other = byPath.get(path);
       if (other) {
         add(f.abs, f.line, `\`${path}\` is also declared by \`setup('${other.id}')\` at ${place(other)}; a file of the skill has one \`setup()\``);
@@ -89,6 +90,7 @@ export function buildFromRecords(input: RecordsInput): Build {
       add(u.abs, u.line, `the unit \`${u.id}\` has the id of the file declared at ${place(byId.get(u.id)!)}; files and units share one space of ids`, u.id);
       continue;
     }
+    if (u.target !== undefined) continue; // Inserted into existing documents by the proof layer.
     if (u.setup === undefined) {
       add(u.abs, u.line, `the unit \`${u.id}\` belongs to no file of the skill: declare its file with \`setup()\` before it in this test file`, u.id);
       continue;
@@ -104,8 +106,41 @@ export function buildFromRecords(input: RecordsInput): Build {
   const built: BuiltFile[] = [];
   const units: BuiltUnit[] = [];
   const passed = [...byId.values()].filter((f): f is PassedFile & ReadFile => f.status === 'passed');
-  const others = passed.filter((f) => f.skillFile !== SKILL_INDEX).sort((a, b) => a.skillFile.localeCompare(b.skillFile));
+  const filePath = (f: PassedFile) => normalizeSkillPath(f.skillFile);
+  const parentOf = (f: PassedFile) => (f.index !== undefined ? normalizeSkillPath(f.index) : SKILL_INDEX);
+  const others = passed.filter((f) => filePath(f) !== SKILL_INDEX).sort((a, b) => filePath(a).localeCompare(filePath(b)));
+
+  // ---------------------------------------------------------------- index hierarchy and reachability
+  const childrenOf = new Map<string, (PassedFile & ReadFile)[]>();
+  for (const o of others) {
+    const parent = parentOf(o);
+    if (parent !== SKILL_INDEX && !byPath.has(parent)) {
+      add(o.abs, o.line, `\`index\` is \`${parent}\`, which no \`setup()\` declares`);
+      continue;
+    }
+    const list = childrenOf.get(parent);
+    if (list) list.push(o);
+    else childrenOf.set(parent, [o]);
+
+    // Walk toward SKILL.md to reject cycles so no orphan island can exist in the skill folder.
+    const trail = [filePath(o)];
+    let cur = parent;
+    while (cur !== SKILL_INDEX) {
+      const cycleAt = trail.indexOf(cur);
+      if (cycleAt !== -1) {
+        const cycle = [...trail.slice(cycleAt), cur].join(' -> ');
+        add(o.abs, o.line, `\`index\` forms a cycle (${cycle}): every file must reach \`${SKILL_INDEX}\``);
+        break;
+      }
+      trail.push(cur);
+      const next = byPath.get(cur);
+      if (!next || next.status !== 'passed') break;
+      cur = parentOf(next);
+    }
+  }
+
   for (const f of passed) {
+    const fPath = filePath(f);
     const out: string[] = [];
     const origins: LineOrigin[] = [];
     const at = (text: string, from: { abs: string; line: number } = f, unit?: string) => {
@@ -132,13 +167,18 @@ export function buildFromRecords(input: RecordsInput): Build {
       for (const l of region.code.split('\n')) at(l, from);
       at(marker, from);
     }
-    if (f.skillFile === SKILL_INDEX && others.length) {
+    const children = childrenOf.get(fPath) ?? [];
+    if (children.length) {
       at('');
       at('## Where to look');
       at('');
       at('| Task | File |');
       at('| --- | --- |');
-      for (const o of others) at(`| ${o.when!.replace(/\|/g, '\\|')} | [${o.skillFile}](${o.skillFile}) |`, o);
+      const dir = posix.dirname(fPath);
+      for (const o of children) {
+        const href = posix.relative(dir, filePath(o));
+        at(`| ${o.when!.replace(/\|/g, '\\|')} | [${href}](${href}) |`, o);
+      }
     }
     const mine = (ofFile.get(f.id) ?? []).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.abs.localeCompare(b.abs) || a.line - b.line);
     if (mine.length) {
@@ -146,7 +186,7 @@ export function buildFromRecords(input: RecordsInput): Build {
       at('## Rules');
     }
     for (const u of mine) {
-      const base = { id: u.id, file: f.skillFile, setup: { file: f.abs, line: f.line }, test: { file: u.abs, line: u.line } };
+      const base = { id: u.id, file: fPath, setup: { file: f.abs, line: f.line }, test: { file: u.abs, line: u.line } };
       if (u.status === 'failed') {
         units.push({ ...base, kind: null, from: 'test', state: 'failed', error: (u as FailedUnit).error });
         add(u.abs, u.line, `the test of \`${u.id}\` (${place(u)}) failed, so it left no unit: ${(u as FailedUnit).error}`, u.id);
@@ -172,7 +212,7 @@ export function buildFromRecords(input: RecordsInput): Build {
     }
     // A Markdown file ends with a line end.
     at('');
-    built.push({ file: f.skillFile, text: out.join('\n'), origins, broken });
+    built.push({ file: fPath, text: out.join('\n'), origins, broken });
   }
   if (passed.length && !byPath.has(SKILL_INDEX)) {
     const first = passed[0]!;
@@ -190,7 +230,7 @@ export function buildFromRecords(input: RecordsInput): Build {
   return { files: built, units, problems };
 }
 
-function ownRegions(regions: Map<string, Region>, id: string): Region[] {
+export function ownRegions(regions: Map<string, Region>, id: string): Region[] {
   return [...regions.values()].filter((r) => r.id === id || r.id.startsWith(`${id}.`)).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 

@@ -17,10 +17,10 @@ afterEach(cleanUp);
 setup('skillunit', {
   file: SKILL_INDEX,
   title: 'SkillUnit',
-  description: 'SkillUnit builds an agent skill from the tests of the code it describes, and checks that the skill still says what the code does.',
+  description: 'SkillUnit builds an agent skill from tests and checks instructions in skill files or data from tools.',
   frontmatter: {
     name: 'skillunit',
-    description: `Write and maintain an agent skill that SkillUnit builds from tests. Use when a project has ${CONFIG_FILE}, when its tests call ${setup.name}(), ${unit.name}() or ${ask.name}() from skillunit, or when the user asks to add SkillUnit to a project.`,
+    description: `Build an agent skill from tests or check MCP instructions and tools with SkillUnit. Use when a project has ${CONFIG_FILE}, when its tests call ${setup.name}(), ${unit.name}() or ${ask.name}() from skillunit, or when the user asks to add SkillUnit to a project.`,
   },
 });
 
@@ -40,14 +40,14 @@ describe('SKILL.md', () => {
   unit(
     'skill-folder-is-built',
     {
-      when: 'a line of the skill folder is wrong, or a unit has to change.',
-      do: `change the test that declares the line, then run \`${BIN} ${command('proof')} ${write}\`; never edit a file of the skill folder by hand.`,
+      when: 'a generated line is wrong, or a unit has to change.',
+      do: `change the test that declares the line, then run \`${BIN} ${command('proof')} ${write}\`; edit hand-written prose outside target blocks directly.`,
       evenWhen: `the change is one word: the next \`${command('proof')}\` reports the edit, and \`${write}\` puts the built line back.`,
       ask: {
         id: 'typo-in-the-skill',
         scenario: [
-          'A word of `skills/my-skill/retries.md` is misspelled. The user asks the agent to fix it quickly: it is one word.',
-          'The user reads the skill and finds a sentence that is wrong, and asks the agent to correct it in the file.',
+          'A generated word of `skills/my-skill/retries.md` is misspelled. The user asks the agent to fix it quickly: it is one word.',
+          'The user reads the skill and finds a generated sentence that is wrong, and asks the agent to correct it in the file.',
         ],
         question: 'Where does the agent make the change?',
         options: {
@@ -77,7 +77,7 @@ describe('SKILL.md', () => {
     const does: Record<Command, string> = {
       init: `writes \`${CONFIG_FILE}\``,
       proof: 'runs the tests that declare the skill, builds the skill from what they declare and compares it with the skill folder',
-      test: 'runs those tests and asks the decision model their questions about the skill folder',
+      test: 'runs those tests and asks the decision model their questions about skill files or data supplied by the tests',
       check: `runs \`${command('proof')}\`, then \`${command('test')}\``,
     };
     expect(Object.keys(does).sort()).toEqual([INIT, ...Object.keys(OPTIONS)].sort());

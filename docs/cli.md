@@ -5,7 +5,7 @@ skillunit check [options]           proof and test: what CI runs
 skillunit proof [options]           run the tests that declare units, build the skill from the
                                     files and units they declare, and compare it with the skill folder
 skillunit test [options]            run the tests that declare units, and ask a decision model the
-                                    questions they declare about the skill folder
+                                    questions about files or data from tests
 skillunit init [skill]              create skillunit.yaml here, for that skill folder
 ```
 
@@ -23,7 +23,7 @@ or the list of entries when it finds none or several.
 | Option | Commands | Meaning |
 | --- | --- | --- |
 | `--config <file>` | all | the settings file (default: `./skillunit.yaml`, if it exists) |
-| `--skill <dir>` | all | the folder with `SKILL.md`, instead of the one in the settings |
+| `--skill <dir>` | all | the root for generated files and target documents, overriding the settings |
 | `--reporter <name>` | all | `table` (the default), `json`, `junit` or `github` |
 | `--json` | all | the same as `--reporter json` |
 | `--compact` | proof, test, check | with the `table` reporter, one row per unit; the other reporters ignore it |
@@ -41,8 +41,15 @@ A command rejects an option it does not take.
 
 Only `--changed` reads git history.
 
-`--changed` asks the questions about the files of the skill folder that changed in git since
-`--base`: a question is asked when the file it is about, or a file in its `with`, changed.
+`--changed` selects a question when the test file declaring it changes. Editing just
+`expect` therefore selects all questions declared in that test file. File questions also
+run when their Markdown file or a file in `with` changes.
+
+A test can import data from anywhere. To cover those inputs, changes anywhere outside the
+skill folder select every `state` question. With `skill: false` any repository change selects
+all state questions. Ignore the records directory in Git so a run does not select itself.
+This flag filters requests to the model. The test command still runs.
+
 Without `--base` it uses the pull request's target branch in
 GitHub Actions, then the remote's default branch, then `origin/main`, `origin/master`, `main` or
 `master`. It compares the working tree with the merge base of that ref and HEAD: a file counts
@@ -51,7 +58,21 @@ that landed on the main branch after the branch point do not count. In CI the tr
 that is what the branch's commits changed. When no question is about a changed file, the summary
 says so and names the ref and the commit it compared with.
 
+## Commands without a skill folder
+
+With [`skill: false`](configuration.md#without-a-skill-folder), `proof` runs the configured
+tests and validates their records without building, formatting or comparing Markdown.
+`test` asks the questions with `state`. `check` does both with one test run. A failed
+question producer fails the command. With no records, a successful run has nothing to ask.
+`proof --write` exits with code 2 because there is no output folder. `--skill <dir>`
+overrides the setting and restores the usual folder checks.
+
 ## Proof
+
+With [target blocks](proof.md#update-one-block), `proof` compares only the content
+inside the markers in each target document. `--write` updates those blocks. Unit
+locations refer to the opening markers and the proof omits `setup` for those units.
+`test` and `check` read the complete document by default.
 
 `skillunit proof` empties `proof.units` of its records, runs `proof.run`, builds the skill from
 the files and units the tests declare, formats it with `proof.format`, and compares it with the
@@ -120,7 +141,9 @@ also runs the proof in full.
 - `json`: the whole report as one object, `{ schema, command, ok, units, proof, test }`,
   with only the layers that ran. `units` lists every unit of the skill as `{ id, kind, file, line }`,
   so a tool can join the layers on the id: the `unit` of a proof finding or a verdict, and the
-  `id` in `proof.units`. `schema`, now 8, changes only when a field changes meaning or disappears.
+  `id` in `proof.units`. Schema 9 allows `proof.skill` and `test.skill` to be `false`. In that case proof paths start at
+  `proof.project`. For a request with `state: true`, `file` is its display label. The JSON
+  report omits the snapshot itself.
   `test.provider` names the provider asked. `test.requests` has one entry per request: the
   `file`, `sections` and `with` files it read, and its `verdicts`, or its `error` and the
   `questions` it held. `test.problems` lists the questions that could not be asked, each with

@@ -18,20 +18,22 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, posix, relative, resolve } from 'node:path';
 import { alignLines, differences } from '../build/align.js';
 import { listFiles, type Build, type BuiltFile, type LineOrigin } from '../build/build.js';
 import { buildFromRecords } from '../build/from-records.js';
-import { readRecords, type ReadFile, type ReadQuestion, type ReadUnit, type Records } from '../build/records.js';
+import { checkRecord, readRecords, type ReadFile, type ReadQuestion, type ReadUnit, type Records } from '../build/records.js';
 import { FORMAT_FILE, type ProofConfig } from '../config.js';
-import type { Origin, Problem } from '../problems.js';
-import { SKILL_INDEX, type UnitKind } from '../unit/contract.js';
+import { ConfigError, type Origin, type Problem } from '../problems.js';
+import type { UnitKind } from '../unit/contract.js';
+import { parseBlocks, readTargets } from '../units/targets.js';
+import { proveTarget } from './targets.js';
 import { collectRegions, type Regions } from './regions.js';
 import { output, quote } from './shell.js';
 
 export interface ProofOptions {
   /** Folder of the built skill. */
-  skill: string;
+  skill: string | false;
   config: ProofConfig;
   /** The settings file, for findings about the settings. */
   configFile?: string;
@@ -57,8 +59,8 @@ export interface UnitProof {
   /** The file of the skill the unit is built into, from the skill folder, and the line of its heading there (1 when it is not there). */
   file: string;
   line: number;
-  /** The `setup()` of its file, from the skill folder. */
-  setup: { file: string; line: number };
+  /** Absent for blocks in hand-written documents. */
+  setup?: { file: string; line: number };
   /** Where its test declares it, from the skill folder. */
   test: { file: string; line: number };
   /** The message of its failed test. */
@@ -77,7 +79,8 @@ export interface ProofResult {
   /** No errors; warnings allowed. */
   ok: boolean;
   /** Absolute path of the skill folder. */
-  skill: string;
+  skill: string | false;
+  project?: string;
   write: boolean;
   run: RunReport;
   units: UnitProof[];
@@ -157,13 +160,21 @@ export function undeclared(name: string): string {
   return `no \`setup()\` declares \`${name}\`: declare it in a test, or remove it from the skill folder`;
 }
 
+export const NO_FOLDER = 'skill is false, so no skill folder is built. Use ask() with state or set skill to a folder.';
+
+export function incompatibleRecords(records: Records): AnyRecord[] {
+  return [...records.files, ...records.units, ...records.questions.filter((q) => q.status === 'passed' && !('state' in q))];
+}
+
 export function proof(options: ProofOptions): ProofResult {
   return runProof(options).result;
 }
 
 /** The proof, and where each line of the skill folder comes from. */
 export function runProof(options: ProofOptions): { result: ProofResult; origin: OriginLookup } {
-  const skillDir = resolve(options.skill);
+  const folder = options.skill;
+  if (folder === false && options.write) throw new ConfigError('--write cannot be used when skill is false: there is no skill folder to write');
+  const skillDir = resolve(folder || options.config.cwd);
   const cfg = options.config;
   const fromSkill = (abs: string) => relative(skillDir, abs).split('\\').join('/') || '.';
   const fromProject = (abs: string) => relative(cfg.cwd, abs).split('\\').join('/') || '.';
@@ -188,34 +199,56 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
   /** The run failed, so a record it did not leave says nothing about the test that writes it. */
   const runFailed = failure !== null;
 
-  const { regions, unreadable } = readRegions(records, fromProject);
+  if (folder === false) {
+    for (const r of incompatibleRecords(records)) add(fromSkill(r.abs), r.line, NO_FOLDER);
+  }
+  for (const q of records.questions) {
+    if (q.status === 'failed') add(fromSkill(q.abs), q.line, `ask('${q.id}') failed: ${q.error}`);
+  }
+  const sources = folder === false ? { files: [], units: [], questions: [], problems: [] } : records;
+  const { regions, unreadable } = readRegions(sources, fromProject);
   for (const p of regions.problems) add(fromSkill(p.file), p.line, p.message);
   // The finding is in the record: the file it names is not there to point to.
   for (const [r, message] of unreadable) add(fromSkill(r.path), 1, message, r.kind === 'question' || r.kind === 'file' ? {} : { unit: r.id });
 
-  const build = buildFromRecords({ units: records.units, files: records.files, regions: regions.regions, unreadable, shown: fromProject });
+  const build = buildFromRecords({ units: sources.units, files: sources.files, regions: regions.regions, unreadable, shown: fromProject });
   for (const p of build.problems) add(fromSkill(p.file), p.line, p.message, p.unit ? { unit: p.unit } : {});
+
+  const targets = readTargets(skillDir, sources);
+  const targetFiles = new Set(targets.map(t => t.file));
+  for (const f of build.files) if (targetFiles.has(f.file)) f.broken = true;
 
   // ---------------------------------------------------------------- 3: format
   const formatted = new Map<string, string>();
   const markdown = build.files.filter((f) => !f.broken);
-  const results = cfg.format ? formatCopies(markdown.map((f) => ({ text: f.text, abs: join(skillDir, f.file) })), cfg) : [];
+  const results = folder !== false && cfg.format ? formatCopies(markdown.map((f) => ({ text: f.text, abs: join(skillDir, f.file) })), cfg) : [];
   markdown.forEach((f, i) => {
     const result = results[i];
     if (result !== undefined && typeof result !== 'string') add(settings.file, settings.line('format'), `\`proof.format\` failed on the build of ${f.file}${result.output ? `:\n${result.output}` : ''}`);
     formatted.set(f.file, typeof result === 'string' ? result : f.text);
   });
 
-  const origin = lookup(build, skillDir, fromSkill);
+  const fullOrigin = lookup(build, skillDir, fromSkill);
+  const partialOrigins = new Map<string, Map<number, Origin>>();
+  const origin: OriginLookup = (file, line) => partialOrigins.get(file)?.get(line) ?? fullOrigin(file, line);
 
   // ---------------------------------------------------------------- 4: compare, or write
   // An error so far is one that writing does not fix: a test left out by `.only`, a region with no
   // unit, a run that failed. Until it is fixed, a unit or a row the build lacks may only be missing.
   const held = runFailed ? 'run' : problems.some((p) => p.severity === 'error') ? 'error' : null;
   const files: FileProof[] = [];
+  const partialUnits: UnitProof[] = [];
+  for (const doc of targets) {
+    const checked = proveTarget(doc, skillDir, regions, fromSkill, options.write === true, held !== null);
+    files.push(checked.file);
+    partialUnits.push(...checked.units);
+    problems.push(...checked.problems);
+    partialOrigins.set(doc.file, checked.origins);
+  }
   const builtNames = new Set(build.files.map((f) => f.file));
   const builtIds = new Set(build.units.map((u) => u.id));
   for (const f of build.files) {
+    if (targetFiles.has(f.file)) continue;
     if (f.broken) {
       files.push({ file: f.file, state: 'broken' });
       continue;
@@ -232,9 +265,19 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
     const haveLines = haveText.split(/\r?\n/);
     const found = have ? differences(builtLines, haveLines) : [];
     /** What the skill has that the build would take out, and no record of this run declares. */
-    const gone = (d: (typeof found)[number]) => (d.expected === undefined ? staleLine(f.file, haveLines, d.line, d.actualEnd ?? d.line, builtIds, builtNames) : undefined);
+    const gone = (d: (typeof found)[number]) => staleLine(f.file, haveLines, d.line, d.actualEnd ?? d.line, builtIds, builtNames);
     const takenOut = held ? found.map(gone).find((x) => x !== undefined) : undefined;
     if (options.write && !takenOut) {
+      // A filtered run may have skipped every target declaration in this document.
+      if (haveText.includes('skillunit:')) {
+        try {
+          if (parseBlocks(haveText.split(/\r?\n/)).length) throw new Error('the document contains target blocks');
+        } catch (error) {
+          files.push({ file: f.file, state: 'broken' });
+          add(f.file, 1, `cannot replace ${f.file} with a generated file: ${(error as Error).message}. Check setup() and target declarations.`);
+          continue;
+        }
+      }
       mkdirSync(dirname(abs), { recursive: true });
       writeFileSync(abs, want);
       files.push({ file: f.file, state: 'written' });
@@ -306,7 +349,7 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
     if (found.length > MAX_DIFFERENCES) add(f.file, found[MAX_DIFFERENCES]!.line, `and ${found.length - MAX_DIFFERENCES} more blocks that differ from the build. Run \`skillunit proof --write\``);
   }
   // A run that failed and left no record built nothing: the finding on the run is the only one.
-  const compared = !runFailed || leftRecords;
+  const compared = !targets.length && folder !== false && (!runFailed || leftRecords);
   for (const name of compared && existsSync(skillDir) ? listFiles(skillDir) : []) {
     if (builtNames.has(name)) continue;
     files.push({ file: name, state: 'extra' });
@@ -314,6 +357,10 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
     if (runFailed) add(name, 1, `the skill has \`${name}\`, and this run left no record of its \`setup()\` while \`proof.run\` failed: ${SEE_RUN}. Fix the run before you remove the file${left}`);
     else add(name, 1, `${undeclared(name)}${left}`);
   }
+  if (folder !== false && !targets.length && !records.files.length && !problems.length) {
+    add(settings.file, settings.line('run'), 'no `setup()` declares `SKILL.md`. Check that `proof.run` runs the tests that declare the skill.');
+  }
+
   files.sort((a, b) => a.file.localeCompare(b.file));
 
   // ---------------------------------------------------------------- the units
@@ -337,13 +384,16 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
     };
   });
 
+  unitResults.push(...partialUnits);
+
   // The run first: when it failed, the other findings may follow from it.
   problems.sort((a, b) => Number(b.run === true) - Number(a.run === true) || a.file.localeCompare(b.file) || a.line - b.line);
   const count = (s: UnitProofState) => unitResults.filter((u) => u.state === s).length;
   const result: ProofResult = {
     configured: true,
     ok: !problems.some((p) => p.severity === 'error'),
-    skill: skillDir,
+    skill: folder === false ? false : skillDir,
+    ...(folder === false ? { project: skillDir } : {}),
     write: options.write === true,
     run,
     units: unitResults,
@@ -354,7 +404,7 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
       proved: unitResults.filter((u) => u.state === 'passed' && u.from === 'test').length,
       declared: unitResults.filter((u) => u.state === 'passed' && u.from === 'declared').length,
       failed: count('failed'),
-      files: build.files.length,
+      files: files.filter(f => f.state !== 'extra').length,
       differ: files.filter((f) => f.state === 'differs' || f.state === 'missing').length,
       written: files.filter((f) => f.state === 'written').length,
       extra: files.filter((f) => f.state === 'extra').length,
@@ -419,12 +469,24 @@ function toOrigin(o: LineOrigin, fromSkill: (abs: string) => string): Origin {
   return { kind: 'test', file: fromSkill(o.file), line: o.line, unit: o.unit };
 }
 
-/** Takes out the records of an earlier run: only `.json` files, so a wrong `proof.units` costs no other file. */
+/** Validate every candidate before deleting any. A project can name its records freely. */
 function emptyRecords(dir: string) {
   if (!existsSync(dir)) return;
+  const records = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (e.isFile() && e.name.endsWith('.json')) rmSync(join(dir, e.name), { force: true });
+    if (!e.isFile() || !e.name.endsWith('.json') || e.name.startsWith('.')) continue;
+    const path = join(dir, e.name);
+    try {
+      if (!checkRecord(JSON.parse(readFileSync(path, 'utf8')))) {
+        records.push(path);
+        continue;
+      }
+    } catch {
+      // Unreadable and malformed files might also belong to the project.
+    }
+    throw new ConfigError(`Cannot clear proof.units. ${path} is not a valid SkillUnit record. Use a dedicated folder or move the file.`);
   }
+  for (const path of records) rmSync(path, { force: true });
 }
 
 function outputLines(text: string): string[] {
@@ -470,19 +532,22 @@ function shownPair(build: string | undefined, skill: string | undefined): [strin
 }
 
 const UNIT_HEADING = /^#{1,6}\s+(?:rule|decision|fact):\s*(\S+?)\s*#*\s*$/;
-/** A row of the table "Where to look" of `SKILL.md`: `| <when> | [<file>](<file>) |`. */
+/** A row of a "Where to look" table: `| <when> | [<file>](<file>) |`. */
 const INDEX_ROW = /^\|.*\[[^\]]*\]\(([^)\s]+)\)\s*\|\s*$/;
 
 /**
  * In lines `from` up to `to` (from 1) of `file`, the first unit heading whose id the build has
- * nowhere, or in `SKILL.md` the first row of the index for a file the build does not give.
+ * nowhere, or the first row of an index table for a file the build does not give.
  */
 function staleLine(file: string, lines: string[], from: number, to: number, units: Set<string>, files: Set<string>): { line: number; unit?: string; row?: string } | undefined {
   for (let i = from - 1; i < Math.min(to - 1, lines.length); i++) {
     const id = UNIT_HEADING.exec(lines[i]!)?.[1];
     if (id !== undefined && !units.has(id)) return { line: i + 1, unit: id };
-    const row = file === SKILL_INDEX ? INDEX_ROW.exec(lines[i]!)?.[1] : undefined;
-    if (row !== undefined && !files.has(row)) return { line: i + 1, row };
+    const href = INDEX_ROW.exec(lines[i]!)?.[1];
+    if (href !== undefined && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) {
+      const target = posix.normalize(posix.join(posix.dirname(file), href));
+      if (!files.has(target)) return { line: i + 1, row: target };
+    }
   }
   return undefined;
 }

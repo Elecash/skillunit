@@ -67,6 +67,12 @@ nav.sidebar a[aria-current='page']:focus {
   font-weight: 600;
 }
 
+/* Disable arrow/operator ligatures in code and HTML comment markers */
+.sl-markdown-content pre,
+.sl-markdown-content code {
+  font-variant-ligatures: none;
+}
+
 /* Inline code styling */
 .sl-markdown-content code:not(:where(.not-content *, pre *)) {
   font-family: var(--sl-font-mono);
@@ -128,4 +134,54 @@ site-search button[data-open-modal]:hover {
 
 .pagination-links a:hover {
   border-color: #4ADE80;
+}
+
+.sl-markdown-content .bench-results {
+  margin-inline: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 12px;
+  background: var(--sl-color-gray-6);
+  font-variant-numeric: tabular-nums;
+}
+
+.bench-results figcaption {
+  font-size: 0.875rem;
+  color: var(--sl-color-gray-3);
+}
+
+.bench-results div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.5rem;
+  align-items: baseline;
+}
+
+.sl-markdown-content .bench-results strong {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.bench-results div:first-of-type strong {
+  color: var(--sl-color-accent);
+}
+
+.bench-results div.su-bar-target strong {
+  color: var(--sl-color-accent-high);
+}
+
+.sl-markdown-content .bench-results i {
+  grid-column: 1 / -1;
+  height: 0.625rem;
+  margin-top: 0.4rem;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--bar, var(--sl-color-gray-3)) var(--score), var(--sl-color-gray-5) var(--score));
+}
+
+.bench-results div:first-of-type i {
+  --bar: var(--sl-color-accent);
+}
+
+.bench-results div.su-bar-target i {
+  --bar: var(--sl-color-accent-high);
 }

@@ -42,7 +42,7 @@ Value: each test writes a failed record when it starts and replaces it when it e
 
 ### fact: extra-file
 
-When: the skill folder has a file of its own.
+When: the skill folder has a file of its own and no unit uses `target`.
 
 Value: a file in the skill folder that no `setup()` declares is reported, whatever its name and wherever it is, in a dot folder or `node_modules` too, and `--write` leaves it there.
 
@@ -68,7 +68,7 @@ Value: `--skill <dir>` makes a command read that folder instead of `skill` in th
 
 When: a run should ask only about what a branch changed, with `--changed`.
 
-Value: `--changed` asks only the questions about the skill files, or their `with` files, that differ from the merge base of HEAD and `--base`, with uncommitted and untracked changes. Without `--base`, the base is the target branch of the pull request in GitHub Actions (`GITHUB_BASE_REF`), or else the default branch.
+Value: `--changed` selects questions whose test file, skill file or `with` files differ from the merge base of HEAD and `--base`, with uncommitted and untracked changes. A change outside the skill selects all state questions. With `skill: false` any change selects them. Without `--base`, the base is the target branch of the pull request in GitHub Actions (`GITHUB_BASE_REF`), or else the default branch.
 
 ### fact: exit-codes
 
@@ -86,7 +86,7 @@ Value: with `--advisory`, a question that fails is reported as it is without it,
 
 When: a person, a script or CI reads what `skillunit` reports.
 
-Value: `--reporter` takes `table`, `json`, `junit` and `github`; `table` is the default. `--json` is `--reporter json`: the whole report as JSON, with its `schema`, 8. `github` prints an annotation at the line of each finding, which GitHub Actions shows on the pull request.
+Value: `--reporter` takes `table`, `json`, `junit` and `github`; `table` is the default. `--json` is `--reporter json`: the whole report as JSON, with its `schema`, 9. `github` prints an annotation at the line of each finding, which GitHub Actions shows on the pull request.
 
 ### fact: origin
 

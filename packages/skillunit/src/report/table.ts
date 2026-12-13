@@ -51,7 +51,7 @@ function byUnit(report: CheckReport, options: ReportOptions, c: Painter, out: st
   if (test?.dryRun && test.requests.length) {
     const names = test.requests.map((r) => requestName(r, options, tree.skill));
     const w = Math.max(24, ...names.map((n) => n.length)) + 2;
-    out.push(c.dim(`    ${pad('FILE', w)}${padStart('TESTS', 7)}${padStart('TOKENS', 9)}`));
+    out.push(c.dim(`    ${pad(test.requests.some((r) => r.state) ? 'SOURCE' : 'FILE', w)}${padStart('TESTS', 7)}${padStart('TOKENS', 9)}`));
     test.requests.forEach((r, i) => {
       const tokens = r.estimatedTokens ? `~${r.estimatedTokens.toLocaleString('en-US')}` : '-';
       out.push(`  ${sign(c, r.error ? 'fail' : 'pass')} ${pad(names[i]!, w)}${padStart(String(r.verdicts.length || (r.questions?.length ?? 0)), 7)}${padStart(tokens, 9)}`);
@@ -75,7 +75,7 @@ function byUnit(report: CheckReport, options: ReportOptions, c: Painter, out: st
 
   // A run that failed before any test wrote a record, as a type-check does: every unit of the tree
   // would have nothing under it, so the run is all there is to show.
-  if (tree.run.length && (proof ? proof.summary.files === 0 : test?.summary.tests === 0)) {
+  if (tree.run.length && proof?.skill !== false && (proof ? proof.summary.files === 0 : test?.summary.tests === 0)) {
     const what = proof && test ? 'built, compared or asked' : proof ? 'built or compared' : 'asked';
     out.push('', c.dim(`  nothing ${what}: the run left no record`));
     return failed;
@@ -84,7 +84,7 @@ function byUnit(report: CheckReport, options: ReportOptions, c: Painter, out: st
   if (options.compact) compactTree(tree, report, c, out, at, show, idOf);
   else {
     for (const file of tree.files) {
-      const path = at(file.file);
+      const path = file.state ? file.file : at(file.file);
       out.push('', `  ${c.bold(path)}`);
       for (const line of file.lines) show(line, 4, [path]);
       for (const u of file.units) {
@@ -153,7 +153,7 @@ function compactTree(
   const worst = (lines: Line[]): Mark => (lines.some((l) => l.mark === 'fail') ? 'fail' : lines.some((l) => l.mark === 'warn') ? 'warn' : 'pass');
 
   for (const file of tree.files) {
-    const path = at(file.file);
+    const path = file.state ? file.file : at(file.file);
     out.push('', `  ${c.bold(path)}`);
     if (file.lines.length) {
       const verdicts = file.lines.filter((l) => l.kind === 'verdict');
@@ -172,7 +172,7 @@ function compactTree(
 
 /** A line's text after its mark, the details under it, and how the index of failures names it. */
 function describe(line: Line, report: CheckReport, options: ReportOptions, c: Painter): { text: string; details: string[]; short: string } {
-  const skill = (report.proof?.skill) ?? report.test?.skill ?? '';
+  const skill = report.proof?.skill || report.proof?.project || report.test?.skill || '';
   switch (line.kind) {
     case 'proof': {
       const place = where(skill, line.problem, options);
@@ -216,7 +216,7 @@ function answer(v: Verdict, report: CheckReport): string {
 
 /** A request as the report names it: its file, and its sections and `with` files when it has them. */
 function requestName(r: RequestReport, options: ReportOptions, skill: string): string {
-  const parts = [skillFile(skill, r.file, options), ...(r.sections.length ? [`§ ${r.sections.join(', ')}`] : []), ...(r.with.length ? [`with ${r.with.join(', ')}`] : [])];
+  const parts = [r.state ? r.file : skillFile(skill, r.file, options), ...(r.sections.length ? [`§ ${r.sections.join(', ')}`] : []), ...(r.with.length ? [`with ${r.with.join(', ')}`] : [])];
   return parts.join(' ');
 }
 

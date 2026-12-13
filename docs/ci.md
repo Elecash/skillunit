@@ -97,6 +97,6 @@ Gemini also has a free tier; the figures above are for its paid tier. OpenAI cac
 sent again within 30 minutes then pays 10% for that part, and the first request pays 25% more
 for writing it. The figures above leave caching out.
 
-The proof makes no request. `--changed` sends only the questions about the files of the
-skill that differ from the merge base with the target branch, so a pull request that leaves the
-skill alone sends none.
+Proof makes no model request. [`--changed`](cli.md#options) selects questions by changed
+skill files and test declarations. A change outside the skill folder also selects all data
+questions. Use `--dry-run` to see which requests the change would send.

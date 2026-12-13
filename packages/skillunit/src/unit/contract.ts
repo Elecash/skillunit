@@ -8,7 +8,7 @@
  *
  * ```json
  * {
- *   "skillunit": 1,
+ *   "skillunit": 2,
  *   "status": "passed",
  *   "id": "default-timeout",
  *   "kind": "fact",
@@ -43,7 +43,7 @@
  *
  * ```json
  * {
- *   "skillunit": 1,
+ *   "skillunit": 2,
  *   "status": "passed",
  *   "kind": "question",
  *   "id": "which-file-for-retries",
@@ -75,9 +75,16 @@ export interface UnitPath {
 }
 
 /** What a test declares about its unit. The kind follows from the keys: `do`, `value` or `decide`. */
-export interface UnitSpec {
-  /** When the unit applies. Every kind has it. */
-  when: string;
+export type UnitSpec = UnitContent & (
+  | { target?: never; when: string }
+  | {
+      /** Markdown path inside the skill folder. The unit id selects the block. */
+      target: string;
+      when?: string;
+    }
+);
+
+interface UnitContent {
   /** A rule: what the agent does. */
   do?: string;
   /** A fact: what the agent states. The body may set it instead, with `u.value(text)`. */
@@ -116,10 +123,14 @@ export interface UnitQuestion {
   section?: string | string[];
 }
 
-/** What `ask(id, spec)` takes: a question about the prose of `file`, a built file of the skill. */
+/** Ask about a built file or about a JSON snapshot produced by the test. */
 export interface AskSpec extends Omit<UnitQuestion, 'id'> {
-  /** Defaults to `SKILL.md`. */
+  /** Defaults to the current setup, then SKILL.md, unless state is given. */
   file?: string;
+  /** A JSON value or a function that returns one, synchronously or asynchronously. */
+  state?: unknown;
+  /** Display name for state. Defaults to the declaring test file. */
+  label?: string;
 }
 
 /** A question as the helper writes it: with its id. */
@@ -155,11 +166,12 @@ interface Placed {
 }
 
 export interface PassedUnit extends RecordBase, Placed {
+  target?: string;
   status: 'passed';
   kind: UnitKind;
   /** `false` when no test proves the unit: declared with no body, or a body that only showed blocks. */
   body?: false;
-  when: string;
+  when?: string;
   do?: string;
   value?: string;
   decide?: string;
@@ -173,6 +185,7 @@ export interface PassedUnit extends RecordBase, Placed {
 }
 
 export interface FailedUnit extends RecordBase, Placed {
+  target?: string;
   status: 'failed';
   /** Set when the record is of a question declared with `ask()`, or of a file declared with `setup()`. */
   kind?: 'question' | 'file';
@@ -183,13 +196,13 @@ export interface FailedUnit extends RecordBase, Placed {
 }
 
 /** What `ask()` leaves. */
-export interface PassedQuestion extends RecordBase, Placed {
+export type QuestionSource = { skillFile: string } | { state: unknown; label?: string };
+
+export type PassedQuestion = RecordBase & Placed & QuestionSource & {
   status: 'passed';
   kind: 'question';
-  /** The built file the question is about, from the skill folder. */
-  skillFile: string;
   ask: AskedQuestion[];
-}
+};
 
 /** What `setup(id, spec)` takes: a file of the skill, its heading, its row in the index and its line. */
 export interface SetupSpec {
@@ -197,12 +210,14 @@ export interface SetupSpec {
   file: string;
   /** Its heading: `# <title>`. */
   title: string;
-  /** Its row in the index of `SKILL.md`: the task that sends the agent to it. `SKILL.md` has none. */
+  /** Its row in the index of `SKILL.md` (or `index`): the task that sends the agent to it. `SKILL.md` has none. */
   when?: string;
   /** One line under the title: what the file is about. */
   description: string;
   /** `SKILL.md` only: the frontmatter of the skill. */
   frontmatter?: { name: string; description: string };
+  /** Built Markdown file whose `## Where to look` table lists this file (defaults to `SKILL.md`). */
+  index?: string;
 }
 
 /** What `setup()` leaves: `file` is the test file, as in every record, and `skillFile` the path in the skill. */
@@ -224,7 +239,7 @@ export const QUESTION_ID = /^[a-z0-9]+(?:[-.][a-z0-9]+)*$/;
 /** The option SkillUnit adds to every question with options. A question may expect it, not list it. */
 export const NONE = 'none';
 
-export const SPEC_KEYS = ['when', 'do', 'value', 'decide', 'paths', 'unknown', 'evenWhen', 'values', 'ask'] as const;
+export const SPEC_KEYS = ['target', 'when', 'do', 'value', 'decide', 'paths', 'unknown', 'evenWhen', 'values', 'ask'] as const;
 /** A fence language: what `u.example` takes, and the `lang` of each block in `examples` of a record. */
 export const FENCE_LANG = /^[A-Za-z0-9_+.-]+$/;
 export const QUESTION_KEYS = ['id', 'scenario', 'question', 'options', 'expect', 'with', 'section'] as const;
@@ -236,9 +251,12 @@ export class UnitSpecError extends Error {
   override name = 'UnitSpecError';
 }
 
-/**
- * The kind of a spec, after checking every key. Throws a `UnitSpecError` that says what to fix.
- */
+/** A block is selected by unit id, never by a fragment in the path. */
+export function validTarget(value: unknown): value is string {
+  return typeof value === 'string' && !/[#\0\r\n]/.test(value) && /\.md$/i.test(value) && !leavesFolder(value);
+}
+
+/** The kind of a spec after checking every key. */
 export function checkSpec(id: unknown, spec: unknown): UnitKind {
   const fail = (message: string): never => {
     throw new UnitSpecError(`unit ${typeof id === 'string' ? `\`${id}\`` : String(id)}: ${message}`);
@@ -255,9 +273,10 @@ export function checkSpec(id: unknown, spec: unknown): UnitKind {
     const v = s[key];
     if (v === undefined) continue;
     if (typeof v !== 'string' || !v.trim()) fail(`\`${key}\` must be text that is not empty`);
-    if (/\n\s*\n/.test(v as string)) fail(`\`${key}\` has a blank line; a label is one paragraph`);
+    if (!(s.target && key === 'value') && /\n\s*\n/.test(v as string)) fail(`\`${key}\` has a blank line; a label is one paragraph`);
   }
-  if (s.when === undefined) fail('`when` is missing: every unit says when it applies');
+  if (s.target !== undefined && !validTarget(s.target)) fail('`target` must be a relative .md path inside the skill folder without a fragment');
+  if (s.when === undefined && s.target === undefined) fail('`when` is missing: a unit without `target` says when it applies');
 
   const kinds = (['do', 'value', 'decide', 'paths'] as const).filter((k) => s[k] !== undefined);
   const named = [...new Set(kinds.map((k) => (k === 'paths' ? 'decide' : k)))];
@@ -299,7 +318,7 @@ export function checkSpec(id: unknown, spec: unknown): UnitKind {
 /** The file of a skill that holds its frontmatter and its index. */
 export const SKILL_INDEX = 'SKILL.md';
 
-export const SETUP_KEYS = ['file', 'title', 'when', 'description', 'frontmatter'] as const;
+export const SETUP_KEYS = ['file', 'title', 'when', 'description', 'frontmatter', 'index'] as const;
 
 /**
  * The spec of `setup(id, spec)`, after checking it: one line for each text, and no number in any,
@@ -315,9 +334,10 @@ export function checkSetup(id: unknown, spec: unknown): SetupSpec {
   const extra = Object.keys(s).find((k) => !(SETUP_KEYS as readonly string[]).includes(k));
   if (extra !== undefined) fail(`unknown key \`${extra}\` (allowed: ${SETUP_KEYS.join(', ')})`);
   if (typeof s.file !== 'string' || !s.file.trim() || !/\.md$/i.test(s.file)) fail('`file` must be the path of a Markdown file in the skill folder, such as `features/retries.md`');
-  const file = (s.file as string).split('\\').join('/');
-  if (leavesFolder(file)) fail(`\`file\` is ${file}, which is outside the skill folder`);
-  const index = file === SKILL_INDEX;
+  const rawFile = (s.file as string).split('\\').join('/');
+  if (leavesFolder(rawFile)) fail(`\`file\` is ${rawFile}, which is outside the skill folder`);
+  const file = normalizeSkillPath(rawFile);
+  const root = file === SKILL_INDEX;
   const line = (key: string, value: unknown) => {
     if (typeof value !== 'string' || !value.trim()) fail(`\`${key}\` must be text that is not empty`);
     if (/[\r\n]/.test(value as string)) fail(`\`${key}\` is one line`);
@@ -326,8 +346,9 @@ export function checkSetup(id: unknown, spec: unknown): SetupSpec {
     return value as string;
   };
   const out: SetupSpec = { file, title: line('title', s.title), description: line('description', s.description) };
-  if (index) {
+  if (root) {
     if (s.when !== undefined) fail(`\`${SKILL_INDEX}\` is the index, so it has no row in it and no \`when\``);
+    if (s.index !== undefined) fail(`\`${SKILL_INDEX}\` is the root index, so it takes no \`index\``);
     const fm = s.frontmatter;
     if (!fm || typeof fm !== 'object' || Array.isArray(fm)) fail(`\`${SKILL_INDEX}\` needs \`frontmatter: { name, description }\`, the name of the skill and when to use it`);
     const { name, description, ...rest } = fm as Record<string, unknown>;
@@ -337,6 +358,14 @@ export function checkSetup(id: unknown, spec: unknown): SetupSpec {
   } else {
     if (s.frontmatter !== undefined) fail(`\`frontmatter\` goes in the \`setup()\` of \`${SKILL_INDEX}\` only`);
     out.when = line('when', s.when);
+    if (s.index !== undefined) {
+      if (typeof s.index !== 'string' || !s.index.trim() || !/\.md$/i.test(s.index)) fail('`index` must be the path of a Markdown file in the skill folder, such as `references/widgets.md`');
+      const rawIndex = (s.index as string).split('\\').join('/');
+      if (leavesFolder(rawIndex)) fail(`\`index\` is ${rawIndex}, which is outside the skill folder`);
+      const parent = normalizeSkillPath(rawIndex);
+      if (parent === file) fail('a file cannot name itself as its `index`');
+      out.index = parent;
+    }
   }
   return out;
 }
@@ -420,13 +449,23 @@ export function checkQuestions(unitId: string, ask: unknown): AskedQuestion[] {
  * The file and the question of `ask(id, spec)`, after checking them. Throws a `UnitSpecError`
  * that says what to fix.
  */
-export function checkAsk(id: unknown, spec: unknown): { skillFile: string; question: AskedQuestion } {
+export function checkAsk(id: unknown, spec: unknown): QuestionSource & { question: AskedQuestion } {
   const fail = (message: string): never => {
     throw new UnitSpecError(`ask ${typeof id === 'string' ? `\`${id}\`` : String(id)}: ${message}`);
   };
   if (typeof id !== 'string' || !QUESTION_ID.test(id)) fail('the id must be kebab-case, such as `which-file-for-retries`');
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) fail('the spec must be an object, such as `{ file, scenario, question, options, expect }`');
-  const { file, ...raw } = spec as Record<string, unknown>;
+  const source = spec as Record<string, unknown>;
+  const { file, state, label, ...raw } = source;
+  if ('state' in source) {
+    if (state === undefined) fail('`state` cannot be `undefined`');
+    if ('file' in source) fail('`state` and `file` cannot both be given');
+    for (const key of ['section', 'with']) if (key in source) fail(`\`${key}\` is for a built file of the skill, not \`state\``);
+    if ('label' in source && (typeof label !== 'string' || !label.trim() || /[\r\n]/.test(label))) fail('`label` must be a non-empty single line');
+    const question = checkQuestion(id as string, raw, ['state', 'label', 'scenario', 'question', 'options', 'expect'], fail);
+    return { question, state, ...(typeof label === 'string' ? { label } : {}) };
+  }
+  if ('label' in source) fail('`label` is for a question with `state`');
   if (file !== undefined && (typeof file !== 'string' || !file.trim())) fail('`file` must be the path of a built file of the skill, such as `SKILL.md`');
   const skillFile = (file as string | undefined) ?? DEFAULT_SKILL_FILE;
   if (leavesFolder(skillFile)) fail(`\`file\` is ${skillFile}, which is outside the skill folder; it must be a built file of the skill, such as \`SKILL.md\``);
@@ -477,6 +516,20 @@ function checkQuestion(id: string, raw: Record<string, unknown>, allowed: readon
     out.section = Array.isArray(sec) ? [...(sec as string[])] : (sec as string);
   }
   return out;
+}
+
+/**
+ * Normalizes a relative path inside the skill folder to POSIX `/`, collapsing `.`, `..`, and
+ * repeated slashes. Call after `leavesFolder(path)` is false.
+ */
+export function normalizeSkillPath(path: string): string {
+  const parts: string[] = [];
+  for (const part of path.split('\\').join('/').split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') parts.pop();
+    else parts.push(part);
+  }
+  return parts.join('/');
 }
 
 /**

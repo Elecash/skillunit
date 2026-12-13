@@ -120,17 +120,44 @@ describe('units.md', () => {
     });
     p.proof({ write: true });
     expect(p.read('skill/SKILL.md')).toContain('| Retry a request that failed | [retries.md](retries.md) |');
+    const nested = await project((r) => {
+      r.setup('demo', INDEX);
+      r.setup('widgets', { file: 'refs/widgets.md', title: 'Widgets', when: 'Choose a widget', description: 'Widgets.' });
+      r.setup('button', { file: 'refs/widgets/button.md', index: 'refs/widgets.md', title: 'Button', when: 'Add a button', description: 'Button.' });
+    });
+    expect(nested.proof({ write: true }).ok).toBe(true);
+    expect(nested.read('skill/SKILL.md')).not.toContain('button.md');
+    expect(nested.read('skill/refs/widgets.md')).toContain('[widgets/button.md](widgets/button.md)');
     void frontmatter;
     u.value(
-      `\`${setup.name}(id, spec)\` declares a file of the skill; its spec takes ${and(code(SETUP_KEYS))}. \`${SKILL_INDEX}\` needs \`${setupKey('frontmatter')}\`, the name and description of the skill, and takes no \`${setupKey('when')}\`. Any other file needs \`${setupKey('when')}\`: the task its row in the table of \`${SKILL_INDEX}\` names. The text of a \`${setup.name}()\` has no number.`,
+      `\`${setup.name}(id, spec)\` declares a file of the skill; its spec takes ${and(code(SETUP_KEYS))}. \`${SKILL_INDEX}\` needs \`${setupKey('frontmatter')}\`, the name and description of the skill, and takes no \`${setupKey('when')}\`. Any other file needs \`${setupKey('when')}\`: the task its parent index lists. Use \`${setupKey('index')}\` to name a parent from the skill folder. It defaults to \`${SKILL_INDEX}\`. Links are relative to the parent. The text of a \`${setup.name}()\` has no number.`,
     );
+  });
+
+  unit('target-blocks', { when: 'the project already has a hand-written Markdown file.' }, async (u) => {
+    const start = '<!-- skillunit:start formats -->';
+    const end = '<!-- skillunit:end formats -->';
+    const p = await project(
+      ({ unit }) => {
+        unit('formats', { target: './README.md' }, (block) => block.value('CSV and JSON.'));
+      },
+      { files: { 'skill/README.md': `Manual text.\n${start}\n${end}\n` } },
+    );
+    expect(p.proof({ write: true }).ok).toBe(true);
+    expect(p.read('skill/README.md')).toBe(`Manual text.\n${start}\nCSV and JSON.\n${end}\n`);
+    expect(p.proof().ok).toBe(true);
+    u.value(
+      `use \`${spec('target')}\` relative to the skill folder. Put the unit id in a pair of HTML comments on separate lines. Omit \`setup()\` and optionally \`when\`. Only the block changes. Use \`u.${ctx('value')}()\` for text, \`u.${ctx('markdown')}()\` for Markdown or \`u.${ctx('example')}()\` for a fenced example. The unit's \`ask\` reads the entire file by default.`,
+    );
+    u.example('md', `${start}\n${end}`);
+    u.example('ts', "unit('formats', { target: './README.md' }, (u) => u.value(formats.join(', ')));");
   });
 
   unit(
     'units-belong',
     {
       when: `a test file declares units and questions after a \`${setup.name}()\`.`,
-      value: `each unit and question belongs to the file of the last \`${setup.name}()\` before it in its test file, in the order they are declared. A unit with no \`${setup.name}()\` before it fails the build.`,
+      value: `each unit without \`target\` and each question without an explicit file or state belongs to the file of the last \`${setup.name}()\` before it in its test file, in the order they are declared. A unit without \`target\` and with no \`${setup.name}()\` before it fails the build.`,
     },
     async () => {
       const p = await project((r) => {
@@ -189,7 +216,7 @@ describe('units.md', () => {
     },
     async () => {
       // Every entry of the package is here: those of the runners, and the ones that are for no runner.
-      const others = ['./cypress/plugin', './unit', './typescript', './package.json'];
+      const others = ['./cypress/plugin', './unit', './typescript', './inspect-mcp', './package.json'];
       expect(Object.keys(PACKAGE.exports).sort()).toEqual([...RUNNERS.map((r) => `./${r.entry}`), ...others].sort());
       for (const r of RUNNERS) expect(exportNames(new URL(`../${r.entry}.ts`, import.meta.url)).values, r.entry).toEqual(vitestNames);
       expect(pluginNames).toContain(cypressPlugin.name);
@@ -318,6 +345,7 @@ describe('units.md', () => {
 
   unit('unit-spec', { when: 'a test writes the spec of a unit.' }, (u) => {
     const sample: Record<(typeof SPEC_KEYS)[number], unknown> = {
+      target: 'README.md',
       when: 'x.',
       do: 'y.',
       value: 'y.',
@@ -336,7 +364,7 @@ describe('units.md', () => {
     // The kinds that take each key that does not make the kind: what the sentence says, and what
     // `checkSpec` accepts.
     const all: UnitKind[] = ['rule', 'fact', 'decision'];
-    const expected: Record<'unknown' | 'evenWhen' | 'values' | 'ask', UnitKind[]> = { unknown: ['fact'], evenWhen: ['rule', 'decision'], values: all, ask: all };
+    const expected: Record<'target' | 'unknown' | 'evenWhen' | 'values' | 'ask', UnitKind[]> = { target: all, unknown: ['fact'], evenWhen: ['rule', 'decision'], values: all, ask: all };
     const seen = Object.fromEntries(
       Object.keys(expected).map((k) => [
         k,
@@ -358,7 +386,7 @@ describe('units.md', () => {
     const only = (Object.entries(expected) as [string, UnitKind[]][]).filter(([, kinds]) => kinds.length < all.length).map(([k, kinds]) => `\`${k}\` goes only with ${or(kinds.map((kind) => `a ${kind}`))}`);
     expect(() => checkSpec('a', { do: 'y.' })).toThrow('`when` is missing');
     expect(() => checkSpec('a', { when: 'x.', do: 'y.', note: 'z' })).toThrow('unknown key `note`');
-    u.value(`a spec takes ${and(code(SPEC_KEYS))}, and no other key; every unit has \`${spec('when')}\`. ${and(only)}.`);
+    u.value(`a spec takes ${and(code(SPEC_KEYS))}, and no other key; every unit without \`target\` has \`${spec('when')}\`. ${and(only)}.`);
   });
 
   unit(

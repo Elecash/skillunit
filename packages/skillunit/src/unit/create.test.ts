@@ -346,10 +346,10 @@ describe('a spec with a mistake', () => {
   it('says what is wrong with each key', async () => {
     const message = async (spec: unknown) => (await fails('a-unit', spec)).message;
     expect(await message(null)).toBe('unit `a-unit`: the spec must be an object, such as `{ when: …, do: … }`');
-    expect(await message({ do: 'y.' })).toBe('unit `a-unit`: `when` is missing: every unit says when it applies');
-    expect(await message({ when: 'x.', Do: 'y.' })).toBe('unit `a-unit`: unknown key `Do` (allowed: when, do, value, decide, paths, unknown, evenWhen, values, ask)');
+    expect(await message({ do: 'y.' })).toBe('unit `a-unit`: `when` is missing: a unit without `target` says when it applies');
+    expect(await message({ when: 'x.', Do: 'y.' })).toBe('unit `a-unit`: unknown key `Do` (allowed: target, when, do, value, decide, paths, unknown, evenWhen, values, ask)');
     // `check` is not a key of a unit.
-    expect(await message({ when: 'x.', do: 'y.', check: 'forbid `/x/` in ts' } as never)).toBe('unit `a-unit`: unknown key `check` (allowed: when, do, value, decide, paths, unknown, evenWhen, values, ask)');
+    expect(await message({ when: 'x.', do: 'y.', check: 'forbid `/x/` in ts' } as never)).toBe('unit `a-unit`: unknown key `check` (allowed: target, when, do, value, decide, paths, unknown, evenWhen, values, ask)');
     expect(await message({ when: '', do: 'y.' })).toBe('unit `a-unit`: `when` must be text that is not empty');
     expect(await message({ when: 'x.', do: 'one.\n\ntwo.' })).toBe('unit `a-unit`: `do` has a blank line; a label is one paragraph');
     expect(await message({ when: 'x.', do: 'y.', paths: [] })).toMatch(/`do` and `decide` are two kinds/);
@@ -412,9 +412,28 @@ describe('a file of the skill, with setup()', () => {
     expect(await message('retries', { ...retries, description: 'Two\nlines.' })).toBe('setup `retries`: `description` is one line');
     expect(await message('retries', { ...retries, when: undefined })).toBe('setup `retries`: `when` must be text that is not empty');
     expect(await message('retries', { ...retries, frontmatter: { name: 'x', description: 'y' } })).toBe('setup `retries`: `frontmatter` goes in the `setup()` of `SKILL.md` only');
-    expect(await message('retries', { ...retries, order: 2 })).toBe('setup `retries`: unknown key `order` (allowed: file, title, when, description, frontmatter)');
+    expect(await message('retries', { ...retries, order: 2 })).toBe('setup `retries`: unknown key `order` (allowed: file, title, when, description, frontmatter, index)');
     expect(await message('skill', { file: 'SKILL.md', title: 'T', description: 'D.', when: 'x' })).toBe('setup `skill`: `SKILL.md` is the index, so it has no row in it and no `when`');
     expect(await message('skill', { file: 'SKILL.md', title: 'T', description: 'D.' })).toBe('setup `skill`: `SKILL.md` needs `frontmatter: { name, description }`, the name of the skill and when to use it');
+    expect(await message('skill', { file: 'SKILL.md', title: 'T', description: 'D.', frontmatter: { name: 'demo', description: 'D.' }, index: 'other.md' })).toBe(
+      'setup `skill`: `SKILL.md` is the root index, so it takes no `index`',
+    );
+    expect(await message('retries', { ...retries, index: '' })).toBe('setup `retries`: `index` must be the path of a Markdown file in the skill folder, such as `references/widgets.md`');
+    expect(await message('retries', { ...retries, index: 'references/widgets.txt' })).toBe('setup `retries`: `index` must be the path of a Markdown file in the skill folder, such as `references/widgets.md`');
+    expect(await message('retries', { ...retries, index: '../x.md' })).toBe('setup `retries`: `index` is ../x.md, which is outside the skill folder');
+    expect(await message('retries', { ...retries, index: 'features/retries.md' })).toBe('setup `retries`: a file cannot name itself as its `index`');
+    expect(await message('retries', { ...retries, index: './features\\retries.md' })).toBe('setup `retries`: a file cannot name itself as its `index`');
+  });
+
+  it('accepts `index`, normalizes it, and omits it when not set', async () => {
+    const r = runner();
+    r.setup('button', { file: 'references/widgets/button.md', title: 'Button', when: 'Use a button', description: 'Button widget.', index: 'references/widgets.md' });
+    r.setup('checkbox', { file: 'references/widgets/checkbox.md', title: 'Checkbox', when: 'Use a checkbox', description: 'Checkbox widget.', index: '.\\references\\sub\\..\\widgets.md' });
+    r.setup('retries', retries);
+    expect(await r.run()).toEqual(['ok', 'ok', 'ok']);
+    expect(r.records[0]!.record).toMatchObject({ kind: 'file', skillFile: 'references/widgets/button.md', index: 'references/widgets.md' });
+    expect(r.records[1]!.record).toMatchObject({ kind: 'file', skillFile: 'references/widgets/checkbox.md', index: 'references/widgets.md' });
+    expect(r.records[2]!.record).not.toHaveProperty('index');
   });
 
   it('a file and a unit cannot have the same id', async () => {
@@ -539,7 +558,7 @@ describe('a unit with no body', () => {
   it('takes no `examples` in a spec: a block comes from the body, with `u.example`', async () => {
     const r = runner();
     r.unit('init-first', { when: 'x.', do: 'y.', examples: [{ lang: 'sh', text: 'npx skillunit init skills/my-skill' }] } as never);
-    expect(await r.run()).toEqual(['unit `init-first`: unknown key `examples` (allowed: when, do, value, decide, paths, unknown, evenWhen, values, ask)']);
+    expect(await r.run()).toEqual(['unit `init-first`: unknown key `examples` (allowed: target, when, do, value, decide, paths, unknown, evenWhen, values, ask)']);
   });
 
   it('a fact with no body needs `value`, and a third argument that is not a function fails', async () => {
@@ -556,6 +575,40 @@ describe('a unit with no body', () => {
 
 describe('ask()', () => {
   const question = { scenario: 'The user wants a request repeated when the server answers 503.', question: 'Which file does the agent read?', options: { retries: '`features/retries.md`', errors: '`features/errors.md`' }, expect: 'retries' };
+
+  it('resolves state at test time and never attaches the active setup', async () => {
+    const r = runner();
+    let calls = 0;
+    r.setup('demo', { file: 'demo.md', title: 'Demo', when: 'Use it', description: 'Demo.' });
+    r.ask('sync', { ...question, state: null });
+    r.ask('async', { ...question, label: 'API', state: async () => ({ count: ++calls, omit: undefined }) });
+    expect(calls).toBe(0);
+    expect(await r.run()).toEqual(['ok', 'ok', 'ok']);
+    expect(r.records[1]!.record).toMatchObject({ state: null });
+    expect(r.records[2]!.record).toMatchObject({ label: 'API', state: { count: 1 } });
+    for (const { record } of r.records.slice(1)) {
+      expect(record).not.toHaveProperty('setup');
+      expect(record).not.toHaveProperty('skillFile');
+      expect(record).toStrictEqual(JSON.parse(JSON.stringify(record)));
+    }
+  });
+
+  it('records rejected state and invalid combinations as failed questions', async () => {
+    const circular: unknown[] = [];
+    circular.push(circular);
+    for (const more of [
+      { state: undefined }, { state: circular }, { state: 1n }, { state: () => undefined },
+      { state: Symbol() }, { state: () => () => null }, { state: async () => { throw new Error('offline'); } },
+      { state: {}, file: 'demo.md' }, { state: {}, section: 'Title' }, { state: {}, with: 'all' },
+      { state: {}, label: ' ' }, { state: {}, label: 'a\nb' }, { label: 'API' },
+    ]) {
+      const r = runner();
+      r.ask('invalid', { ...question, ...more });
+      const [error] = await r.run();
+      expect(error).toMatch(/state|label|offline/);
+      expect(r.records[0]!.record).toMatchObject({ status: 'failed', kind: 'question', error });
+    }
+  });
 
   it('leaves a record of the question, about the file it names', async () => {
     const r = runner();

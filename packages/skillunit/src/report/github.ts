@@ -18,7 +18,7 @@ export function github(report: CheckReport, options: ReportOptions): string {
   const problem = (layer: string, skill: string, p: Problem) =>
     annotate(p.severity, shown(join(skill, p.file), at), p.line, `SkillUnit ${layer}${p.unit ? `: ${p.unit}` : ''}`, withOrigin(skill, p, options));
 
-  if (report.proof) for (const p of report.proof.problems) problem('proof', report.proof.skill, p);
+  if (report.proof) for (const p of report.proof.problems) problem('proof', report.proof.skill || report.proof.project || options.cwd, p);
   if (report.test) {
     // A question is annotated where it is declared: the line of its `unit()` or `ask()`.
     for (const p of report.test.problems) {
@@ -36,7 +36,7 @@ export function github(report: CheckReport, options: ReportOptions): string {
       for (const v of r.verdicts) {
         const got = gotLine(v, report);
         const origin = unitOrigin(report, v.unit, options);
-        const file = v.declared ? shown(v.declared.file, at) : shown(join(report.test.skill, r.file), at);
+        const file = v.declared ? shown(v.declared.file, at) : shown(join(report.test.skill || options.cwd, r.file), at);
         const line = v.declared?.line ?? 1;
         // With `--advisory`, a question that fails is a warning: it does not fail the run.
         if (!v.pass) annotate(report.test.advisory ? 'warning' : 'error', file, line, `SkillUnit test: ${v.id}`, `${got}\nscenario: ${v.scenario}${origin ? `\n${origin}` : ''}`);

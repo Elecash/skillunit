@@ -1,9 +1,8 @@
 # Questions for the decision model
 
-A question asks a decision model what an agent does after reading part of the skill. It is
-declared in code, next to what it is about: in the `ask` of a unit, or with `ask()` for the
-prose of a file. The test runner only records it; SkillUnit asks it after the build, about the
-skill folder as it is committed.
+A question checks whether the instructions give an agent enough information to make a
+decision. Use `ask` on a unit, or call `ask()` for a file or [data from a test](#questions-about-data).
+The test runner records the question. SkillUnit asks the model after the tests finish.
 
 ## When to ask
 
@@ -25,6 +24,24 @@ The [style guide](style-guide.md#when-a-unit-gets-a-question) has the same rules
 for the tests of a skill.
 
 ## A question in its unit
+
+For a [target block](proof.md#update-one-block), the model sees the complete document
+on disk by default, including prose outside the markers. Check what that file contains
+before sending it to a provider. Use `section` to narrow the context to a heading.
+
+```ts
+unit('frame-options', {
+  target: './README.md',
+  ask: {
+    scenario: 'Creating a frame without coordinates.',
+    question: 'Does the command require both x and y?',
+    expect: 'yes',
+  },
+}, (u) => {
+  const flags = Object.entries(frame.args).filter(([, arg]) => arg.required);
+  u.value('Required flags are ' + flags.map(([name]) => '--' + name).join(', ') + '.');
+});
+```
 
 Here is a unit of a deploy checklist skill and two of its questions:
 
@@ -144,6 +161,68 @@ ask('which-file-for-retries', {
 
 `file` is the built file the question is about, from the skill folder and inside it; it defaults
 to `SKILL.md`. The id is the first argument. The other fields are those of a question in a unit.
+
+## Questions about data
+
+Use `state` when the agent reads something your code returns, such as a tool result.
+Pass a JSON value or a function that returns one. SkillUnit calls the function during the test
+and waits for an async result. A thrown error, a rejected promise or a value that cannot be
+recorded as JSON fails the test.
+
+```ts
+import { ask } from 'skillunit/vitest';
+
+ask('retry-later', {
+  state: { status: 'pending', next: 'Wait for the completion event before retrying.' },
+  label: 'Job status',
+  scenario: 'The job is still pending.',
+  question: 'Should the agent retry immediately?',
+  expect: 'no',
+});
+```
+
+To test a handler directly, replace the example data with `state: () => getJobStatus(jobId)`
+using a test job. The model receives an object directly. Arrays, strings, numbers, booleans
+and `null` travel under a `state` key. Use `state` only on a standalone `ask()` and leave out
+`file`, `section` and `with`. A preceding `setup()` has no effect.
+
+`label` is a single line for reports. It defaults to the test path relative to the project.
+Questions with the same label and JSON data share a request up to the provider's limits.
+Object key order does not matter. Array order does. Each producer still runs, even in a dry run.
+
+**Choose the data before returning it.** SkillUnit saves it in `proof.units` and sends it to
+the configured model on a live run. Keep credentials and customer data out of the snapshot.
+A dry run still writes the local record. Use [`skill: false`](configuration.md#without-a-skill-folder)
+when there are no Markdown files to build.
+
+### Inspect a local MCP server
+
+```ts
+import { ask } from 'skillunit/vitest';
+import { inspectMcp } from 'skillunit/inspect-mcp';
+
+ask('find-document', {
+  label: 'Catalog tools',
+  state: async () => {
+    const { instructions, tools } = await inspectMcp({
+      command: process.execPath,
+      args: ['dist/server.js'],
+    });
+    return { instructions, tools };
+  },
+  scenario: 'The user knows a document title but has no ID.',
+  question: 'Which tool should the agent use first?',
+  options: { search: 'Search by title', open: 'Open by ID' },
+  expect: 'search',
+});
+```
+
+Build your server first. The Node helper starts the command over stdio without a shell,
+reads `initialize` and every page of `tools/list`, then shuts down the child. The snapshot
+also includes `serverInfo`, `protocolVersion` and `capabilities`. The helper never calls a tool.
+Pass `cwd` to change the working directory or `env` to override inherited variables
+(`undefined` removes a variable). The default `timeout` is 10,000 ms for the whole inspection.
+Write server logs to stderr. Unexpected stdout fails the test.
 
 ## How a question is judged
 

@@ -1,11 +1,11 @@
 ---
 name: skillunit
-description: Write and maintain an agent skill that SkillUnit builds from tests. Use when a project has skillunit.yaml, when its tests call setup(), unit() or ask() from skillunit, or when the user asks to add SkillUnit to a project.
+description: Build an agent skill from tests or check MCP instructions and tools with SkillUnit. Use when a project has skillunit.yaml, when its tests call setup(), unit() or ask() from skillunit, or when the user asks to add SkillUnit to a project.
 ---
 
 # SkillUnit
 
-SkillUnit builds an agent skill from the tests of the code it describes, and checks that the skill still says what the code does.
+SkillUnit builds an agent skill from tests and checks instructions in skill files or data from tools.
 
 ```ts
 import { ask, setup, unit } from 'skillunit/vitest';
@@ -24,9 +24,9 @@ import { ask, setup, unit } from 'skillunit/vitest';
 
 ### rule: skill-folder-is-built
 
-When: a line of the skill folder is wrong, or a unit has to change.
+When: a generated line is wrong, or a unit has to change.
 
-Do: change the test that declares the line, then run `skillunit proof --write`; never edit a file of the skill folder by hand.
+Do: change the test that declares the line, then run `skillunit proof --write`; edit hand-written prose outside target blocks directly.
 
 Even when: the change is one word: the next `proof` reports the edit, and `--write` puts the built line back.
 
@@ -34,4 +34,4 @@ Even when: the change is one word: the next `proof` reports the edit, and `--wri
 
 When: an agent runs `skillunit`.
 
-Value: `skillunit init` writes `skillunit.yaml`. `skillunit proof` runs the tests that declare the skill, builds the skill from what they declare and compares it with the skill folder. `skillunit test` runs those tests and asks the decision model their questions about the skill folder. `skillunit check` runs `proof`, then `test`.
+Value: `skillunit init` writes `skillunit.yaml`. `skillunit proof` runs the tests that declare the skill, builds the skill from what they declare and compares it with the skill folder. `skillunit test` runs those tests and asks the decision model their questions about skill files or data supplied by the tests. `skillunit check` runs `proof`, then `test`.

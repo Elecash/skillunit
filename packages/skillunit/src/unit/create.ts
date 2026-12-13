@@ -24,13 +24,15 @@
  * This module imports nothing from Node at load time: a runner that cannot write files passes
  * its own `write`, and the default one is loaded only when a unit is written.
  */
-import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, UnitSpecError, type AskedQuestion, type AskSpec, type PassedFile, type PassedQuestion, type PassedUnit, type SetupSpec, type UnitExample, type UnitKind, type UnitRecord, type UnitSpec } from './contract.js';
+import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, normalizeSkillPath, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, UnitSpecError, type AskedQuestion, type AskSpec, type PassedFile, type PassedQuestion, type PassedUnit, type SetupSpec, type UnitExample, type UnitKind, type UnitRecord, type UnitSpec } from './contract.js';
 import { frameOf } from './frame.js';
 
 /** What the body of a unit gets, besides the runner's own context. */
 export interface UnitContext {
   /** Sets the `Value` of a fact from what the body found going through a list of cases. It replaces `value` of the spec. */
   value(text: string): void;
+  /** Writes a Markdown fragment in a target block, preserving line breaks. */
+  markdown(text: string): void;
   /** Adds a block the body produced: an output, a config, a table of outcomes. */
   example(lang: string, text: string): void;
 }
@@ -54,7 +56,7 @@ export interface UnitPlace {
 export interface UnitSteps {
   /** Writes the record that says the test did not finish. Throws when the declaration has a mistake: the test fails with it. */
   start(): Promise<void>;
-  /** Runs the body. A test of `ask()`, of `setup()` or of a unit with no body has nothing to run. */
+  /** Runs the body. A question with state resolves its data here. */
   body(): unknown;
   /**
    * Writes how the test ended: with the error the body threw or the runner reported, or with none.
@@ -201,7 +203,7 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
       }
       const title = kind ? `${kind} ${id}: ${sentence(kind, spec)}` : `unit ${String(id)}`;
       const key = keyOf('', id, place);
-      const belongs = placed(place, true);
+      const belongs = validTarget(spec?.target) ? { target: normalizeSkillPath(spec.target) } : placed(place, true);
 
       const steps = (ctx: Ctx): UnitSteps => {
         const at = options.locate?.(ctx) ?? place ?? { file: '', line: 0 };
@@ -244,6 +246,10 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
             value = text;
             built = true;
           },
+          markdown(text) {
+            if (!spec.target) throw new UnitSpecError('`u.markdown` requires `target`');
+            u.value(text);
+          },
           example(lang, text) {
             if (kind === 'decision') throw new Error(`unit \`${id}\`: a decision shows its examples in its paths, from the regions \`skill:${id}.<path>\`; \`u.example\` is for a rule or a fact`);
             if (typeof lang !== 'string' || !FENCE_LANG.test(lang)) throw new Error(`unit \`${id}\`: \`u.example\` takes a fence language first, such as \`text\` or \`json\`; got ${JSON.stringify(lang)}`);
@@ -253,7 +259,7 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
         };
         /** What a body that passed must have done. */
         const check = () => {
-          if (kind === 'fact' && value === undefined) {
+          if (kind === 'fact' && value === undefined && !(spec.target && examples.length)) {
             throw new Error(`unit \`${id}\`: the fact has no Value; give \`value\` in its spec or call \`u.value(text)\` in its body`);
           }
           checkNumbers(id, { ...spec, value });
@@ -320,14 +326,14 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
       const owner = place ? current.get(place.file) : undefined;
       try {
         // A question with no `file` is about the file of the skill its `setup()` declares.
-        checked = checkAsk(id, owner && spec && typeof spec === 'object' && spec.file === undefined ? { ...spec, file: owner.file } : spec);
+        checked = checkAsk(id, owner && spec && typeof spec === 'object' && !('state' in spec) && spec.file === undefined ? { ...spec, file: owner.file } : spec);
         claim([checked.question], `ask \`${id}\``, `\`ask('${id}')\` (${where(place)})`);
       } catch (e) {
         problem = e;
       }
       const title = checked ? `question ${id}: ${checked.question.question}` : `question ${String(id)}`;
       const key = keyOf('ask:', id, place);
-      const belongs = placed(place, false);
+      const belongs = checked && 'state' in checked ? {} : placed(place, false);
 
       const steps = (ctx: Ctx): UnitSteps => {
         const at = options.locate?.(ctx) ?? place ?? { file: '', line: 0 };
@@ -335,8 +341,21 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
         const failed = async (error: unknown) => {
           if (typeof id === 'string' && QUESTION_ID.test(id)) await write({ ...head, status: 'failed', kind: 'question', error: messageOf(error) }, key);
         };
-        const passed = (): PassedQuestion => ({ ...head, status: 'passed', kind: 'question', skillFile: checked!.skillFile, ask: [checked!.question] });
-        return declaredSteps(failed, problem, passed, key);
+        let state: unknown;
+        const passed = (): PassedQuestion => {
+          const { question, ...source } = checked!;
+          return { ...head, status: 'passed', kind: 'question', ...source, ...('state' in source ? { state } : {}), ask: [question] };
+        };
+        const steps = declaredSteps(failed, problem, passed, key);
+        if (!checked || !('state' in checked)) return steps;
+        const input = checked.state;
+        return {
+          ...steps,
+          async body() {
+            const value = typeof input === 'function' ? await input() : input;
+            state = snapshot(id, value);
+          },
+        };
       };
       declare(register, title, steps, rest);
     };
@@ -420,12 +439,13 @@ export const SKIPPED = Symbol('the test was skipped');
 
 /** The sentence a test is titled with: what the unit says. */
 function sentence(kind: UnitKind, spec: UnitSpec): string {
-  return (kind === 'rule' ? spec.do : kind === 'fact' ? spec.value : spec.decide) ?? spec.when;
+  return (kind === 'rule' ? spec.do : kind === 'fact' ? spec.value : spec.decide) ?? spec.when ?? spec.target ?? '';
 }
 
 /** The keys of the spec, in the contract's order, without the ones it leaves out. */
 function copySpec(spec: UnitSpec, questions: AskedQuestion[] | undefined): Pick<PassedUnit, 'when' | 'do' | 'decide' | 'paths' | 'unknown' | 'evenWhen' | 'values' | 'ask'> {
-  const out: ReturnType<typeof copySpec> = { when: spec.when };
+  const out: ReturnType<typeof copySpec> = {};
+  if (spec.when !== undefined) out.when = spec.when;
   if (spec.do !== undefined) out.do = spec.do;
   if (spec.decide !== undefined) out.decide = spec.decide;
   if (spec.paths !== undefined) out.paths = spec.paths.map((p) => ({ path: p.path, when: p.when }));
@@ -486,4 +506,17 @@ async function defaultWrite(record: UnitRecord, key: string): Promise<void> {
 async function defaultRemove(record: UnitRecord, key: string): Promise<void> {
   node ??= await import(/* webpackIgnore: true */ /* @vite-ignore */ './write.js');
   node.removeUnit(record, key);
+}
+
+/** Store exactly the value that another process will read from the record. */
+function snapshot(id: string, value: unknown): unknown {
+  try {
+    if (typeof value !== 'function' && typeof value !== 'symbol') {
+      const json = JSON.stringify(value);
+      if (json !== undefined) return JSON.parse(json);
+    }
+  } catch {
+    // Circular references and BigInt cannot be written to a JSON record.
+  }
+  throw new UnitSpecError(`ask ${id}: state must be a JSON value (no undefined, functions, symbols, circular references or BigInt)`);
 }

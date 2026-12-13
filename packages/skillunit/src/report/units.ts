@@ -56,6 +56,7 @@ export interface UnitNode {
 }
 
 export interface FileNode {
+  state?: true;
   /** From the skill folder. */
   file: string;
   /** Findings with no unit, and the questions of `ask()` about this file. */
@@ -82,7 +83,7 @@ export interface UnitTree {
 export function unitTree(report: CheckReport): UnitTree {
   const { test } = report;
   const proof = report.proof;
-  const skill = proof?.skill ?? test?.skill ?? '';
+  const skill = proof?.skill || proof?.project || test?.skill || '';
   const partial = Boolean(test && (test.changed || test.summary.skipped));
   const units: ReportUnit[] = report.units ?? [];
 
@@ -90,11 +91,12 @@ export function unitTree(report: CheckReport): UnitTree {
   const order = new Map<string, number>();
   for (const f of units.map((u) => u.file)) if (!order.has(f)) order.set(f, order.size);
   const files = new Map<string, FileNode>();
-  const fileNode = (file: string) => {
-    let node = files.get(file);
+  const fileNode = (file: string, state?: true) => {
+    const key = state ? `\0${file}` : file;
+    let node = files.get(key);
     if (!node) {
-      node = { file, lines: [], units: [] };
-      files.set(file, node);
+      node = { file, ...(state ? { state } : {}), lines: [], units: [] };
+      files.set(key, node);
       if (!order.has(file)) order.set(file, order.size);
     }
     return node;
@@ -148,7 +150,7 @@ export function unitTree(report: CheckReport): UnitTree {
         const node = unitOf(verdict.unit, request.file);
         const mark: Mark = test.dryRun ? 'ready' : !verdict.pass ? 'fail' : verdict.borderline ? 'warn' : 'pass';
         const line: Line = { kind: 'verdict', mark, request, verdict };
-        (node?.lines ?? fileNode(request.file).lines).push(line);
+        (node?.lines ?? fileNode(request.file, request.state).lines).push(line);
         if (node) {
           node.tests ??= { passed: 0, total: 0 };
           node.tests.total++;
@@ -160,7 +162,7 @@ export function unitTree(report: CheckReport): UnitTree {
   }
 
   // ---------------------------------------------------------------- coverage and marks
-  const covered = report.command === 'check' && proof !== undefined && test !== undefined && !partial;
+  const covered = proof?.skill !== false && report.command === 'check' && proof !== undefined && test !== undefined && !partial;
   const coverage: Record<Coverage, number> | null = covered ? { both: 0, proof: 0, test: 0, none: 0 } : null;
   for (const node of all) {
     if (coverage) {

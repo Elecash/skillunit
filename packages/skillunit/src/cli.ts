@@ -13,12 +13,14 @@ import { Git } from './git.js';
 import { init } from './init.js';
 import { isProviderName, loadModel, ModelError, PROVIDER_NAMES, PROVIDERS, type ProviderName } from './models/index.js';
 import { ConfigError } from './problems.js';
-import { runFailure, runProof, runTests, undeclared, type ProofResult, type TestRun } from './proof/index.js';
+import { incompatibleRecords, NO_FOLDER, runFailure, runProof, runTests, undeclared, type ProofResult, type TestRun } from './proof/index.js';
 import { buildReport, colorByDefault, render, REPORT_SCHEMA, REPORTERS, type Command, type ReporterName } from './report/index.js';
 import { changedSelection, changedSkillFiles } from './test/changed.js';
 import { collectQuestions, type QuestionProblem } from './test/questions.js';
 import { runAll, type Report } from './test/runner.js';
-import { listUnits } from './units/index.js';
+import { listUnits, unitHeadings } from './units/index.js';
+import { readTargets, targetHeadings } from './units/targets.js';
+import { normalizeSkillPath } from './unit/contract.js';
 
 const ENV_WIDTH = Math.max(20, ...PROVIDER_NAMES.flatMap((name) => PROVIDERS[name].env.map((v) => v.length + 2)));
 const pad = (s: string) => s.padEnd(ENV_WIDTH);
@@ -34,8 +36,8 @@ Usage
   skillunit check [options]           proof and test: what CI runs
   skillunit proof [options]           run the tests that declare units, build the skill from the
                                       files and units they declare, and compare it with the skill folder
-  skillunit test [options]            run the tests that declare units, and ask a decision model the
-                                      questions they declare about the skill folder
+  skillunit test [options]            run the tests, then ask a decision model their questions
+                                      about skill files or data from the tests
   skillunit init [skill]              create skillunit.yaml here, for that skill folder
 
 Options
@@ -50,8 +52,8 @@ Options for test and check
   --dry-run           check that the questions can be asked and requests fit; send nothing
   --advisory          report a question that fails, and do not fail the run for it; the proof,
                       and a question that cannot be asked, still fail it
-  --changed           ask only the questions about skill files that differ, committed or not,
-                      from the merge base of HEAD and --base
+  --changed           ask about changed files or declarations since the merge base with --base
+                      and check state when files outside the skill changed
   --base <ref>        with --changed: the ref to take the merge base with (default: the pull
                       request's target branch, else the default branch)
   --provider <name>   decision model provider, instead of the one in the settings: ${PROVIDER_NAMES.join(', ')}
@@ -174,16 +176,14 @@ async function runCommand(command: Command, args: Args) {
   if (badThresholds) usage(badThresholds);
   Object.assign(config.thresholds, args.thresholds);
   // `proof --write` builds the skill folder, so it may not exist yet.
-  if (!existsSync(config.skill) && !(command === 'proof' && args.write)) usage(`no skill folder at ${config.skill}`);
+  if (config.skill === false && args.write) usage('--write cannot be used when skill is false: there is no skill folder to write');
+  if (config.skill !== false && !existsSync(config.skill) && !(command === 'proof' && args.write)) usage(`no skill folder at ${config.skill}`);
 
   // The skill and its questions both come from the records the tests leave: with no `proof`, there
   // is nothing to build, compare or ask.
   const testing = command === 'test' || command === 'check';
   if (!config.proof) {
     usage(`no \`proof\` in ${config.configFile ?? CONFIG_FILE}: the skill is built from the units and questions the tests declare, with \`setup()\`, \`unit()\` and \`ask()\`, and \`proof.run\` runs those tests`);
-  }
-  if (command === 'test' && !existsSync(join(config.skill, 'SKILL.md'))) {
-    usage(`no SKILL.md in ${config.skill}. Set \`skill\` in ${CONFIG_FILE} or pass --skill <dir>.`);
   }
   if (testing && !args.dryRun && config.model.provider !== 'module') {
     const missing = PROVIDERS[config.model.provider].env.filter((v) => !process.env[v]);
@@ -201,17 +201,42 @@ async function runCommand(command: Command, args: Args) {
     }
     // The units of the skill folder: the file each question is about, and the units the report
     // lists so the layers can be joined on them.
-    const skillUnits = existsSync(config.skill) ? listUnits(config.skill) : [];
+    const cfg = config.proof;
+    const own = command === 'test' ? runTests(cfg, args.noRun) : undefined;
+    const records = readRecords(cfg.units, cfg.cwd);
+    const skill = config.skill;
+    const targets = skill ? readTargets(skill, records) : [];
+    if (own && skill && !targets.length && !existsSync(join(skill, 'SKILL.md'))) {
+      usage(`no SKILL.md in ${skill}. Set \`skill\` in ${CONFIG_FILE} or pass --skill <dir>.`);
+    }
+    const skillUnits = !skill || !existsSync(skill) ? [] : !targets.length ? listUnits(skill) : [
+      ...targets.flatMap(targetHeadings),
+      ...records.files.flatMap(f => {
+        if (f.status !== 'passed') return [];
+        const file = normalizeSkillPath(f.skillFile);
+        const path = join(skill, file);
+        return existsSync(path) && !targets.some(t => t.file === file) ? unitHeadings(readFileSync(path, 'utf8'), file) : [];
+      }),
+    ];
     if (testing) {
       const model = await loadModel(config.model);
-      const changed = args.changed ? changedSkillFiles(config.skill, args.base) : undefined;
+      const collected = collectQuestions(records.units, records.questions, config.skill, skillUnits, cfg.cwd);
+      const owned =
+        targets.length && config.skill
+          ? new Set([
+              ...targets.map((t) => t.file),
+              ...records.files.filter((f) => f.status === 'passed').map((f) => normalizeSkillPath(f.skillFile)),
+              ...collected.questions.flatMap((q) =>
+                'state' in q ? [] : [normalizeSkillPath(q.file), ...(Array.isArray(q.withFiles) ? q.withFiles.map(normalizeSkillPath) : [])],
+              ),
+            ])
+          : undefined;
+      const changed = args.changed ? changedSkillFiles(config.skill, args.base, config.proof.cwd, owned) : undefined;
       const select = changed ? changedSelection(changed) : undefined;
-      const cfg = config.proof;
-      // `check` ran the tests in its proof, which reports what went wrong with them.
-      const own = command === 'test' ? runTests(cfg, args.noRun) : undefined;
-      const records = readRecords(cfg.units, cfg.cwd);
       const problems = own ? recordProblems(cfg, own, records, config.skill) : [];
-      const collected = collectQuestions(records.units, records.questions, config.skill, skillUnits);
+      if (own) {
+        for (const doc of targets) for (const p of doc.problems) problems.push({ message: p.message, unit: p.unit });
+      }
       testResult = await runAll(config, model, collected, { dryRun: args.dryRun, advisory: args.advisory, problems, leftOut: leftOut(records), ...(own ? { run: own.run } : {}), ...(select ? { select } : {}) });
       if (changed) testResult.changed = { ref: changed.ref, commit: changed.commit };
     }
@@ -238,13 +263,16 @@ async function runCommand(command: Command, args: Args) {
  * were not asked. With no record at all, as after `--no-run` with an empty `proof.units`, no
  * `setup()` declares any file of the skill folder, and each is an error, as in the proof.
  */
-function recordProblems(cfg: ProofConfig, own: TestRun, records: Records, skill: string): QuestionProblem[] {
+function recordProblems(cfg: ProofConfig, own: TestRun, records: Records, skill: string | false): QuestionProblem[] {
   const out: QuestionProblem[] = [];
   const leftRecords = records.units.length + records.questions.length + records.files.length > 0;
   const failure = runFailure(cfg, own, leftRecords);
   if (failure) out.push({ message: failure, run: true });
-  else if (!leftRecords && !records.problems.length) {
+  else if (skill !== false && !leftRecords && !records.problems.length) {
     for (const name of listFiles(skill)) out.push({ declared: { file: join(skill, name), line: 1 }, message: undeclared(name) });
+  }
+  if (skill === false) {
+    for (const r of incompatibleRecords(records)) out.push({ declared: { file: r.abs, line: r.line }, message: NO_FOLDER });
   }
   for (const p of records.problems) out.push({ ...(p.test?.unit ? { unit: p.test.unit } : {}), declared: p.test ? { file: p.test.file, line: p.test.line } : { file: p.path, line: 1 }, message: p.message });
   for (const r of [...records.units, ...records.questions]) {

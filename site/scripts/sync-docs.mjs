@@ -30,19 +30,19 @@ const DOCS_META = {
       'Learn how SkillUnit facts, rules, and decisions map from TypeScript or JavaScript unit tests into structured SKILL.md instructions.',
   },
   'proof.md': {
-    title: 'Proof — Compile SKILL.md from Unit Tests',
+    title: 'Proof — Compile SKILL.md or Target Blocks from Unit Tests',
     description:
-      'Reference for setup(), unit(), key(), exportNames(), supported test runners, assertion counting, and the language-agnostic JSON unit contract.',
+      'Reference for target blocks in existing Markdown, setup() (including nested indexes), unit(), key(), exportNames(), test runners, and the JSON unit contract.',
   },
   'questions.md': {
-    title: 'Questions for the Decision Model',
+    title: 'Questions for the Decision Model & MCP Servers',
     description:
-      'Test whether your SKILL.md guidelines and advice are clear enough for an AI coding agent using closed questions and decision models.',
+      'Test SKILL.md guidelines, in-memory JSON state, and local stdio MCP servers (skillunit/inspect-mcp) using closed questions and decision models.',
   },
   'configuration.md': {
     title: 'Configuration (skillunit.yaml)',
     description:
-      'Complete reference for skillunit.yaml: skill path, proof.run, thresholds, credentials, and TypeSafe, OpenAI, Gemini, or Cloudflare decision models.',
+      'Complete reference for skillunit.yaml: skill path (or skill: false for MCP/state-only suites), proof.run, thresholds, credentials, and decision models.',
   },
   'cli.md': {
     title: 'Command Line (CLI) Reference',
@@ -205,13 +205,13 @@ for (const page of extraPages) {
 // 3. Generate llms.txt linking directly to the clean .md endpoints
 const llmsTxt = `# SkillUnit
 
-> SkillUnit generates your agent skill (SKILL.md) from your unit tests. Built for skills that describe code—libraries, SDKs, APIs, and CLIs—SkillUnit compiles passing tests into Markdown so your skill stays up to date with your API, type-checked, and its examples validated in CI.
+> SkillUnit keeps marked blocks in your existing SKILL.md or compiles the whole skill folder from your unit tests, and tests skills and MCP servers with a decision model in CI.
 
 SkillUnit works in two layers:
-- **Proof** covers your code: defaults, errors, API shapes, and code examples compiled directly from passing unit tests. Runs locally and in CI with no API key.
-- **Test** covers guidelines and prose that no unit test can assert: a decision model reads the built skill and answers closed questions with calibrated probabilities.
+- **Proof** covers your code: defaults, errors, API shapes, and code examples compiled from passing unit tests into whole Markdown files (\`setup()\`, with optional nested \`index\` files) or \`<!-- skillunit:start id -->\` blocks inside hand-written Markdown (\`unit(id, { target })\`). Runs locally and in CI with no API key.
+- **Test** covers guidelines, prose, and MCP servers: a decision model reads built Markdown or an in-memory JSON \`state\` snapshot (such as \`inspectMcp\` from \`skillunit/inspect-mcp\`, with optional \`skill: false\`) and answers closed questions with calibrated probabilities.
 
-SkillUnit does not check whether an agent follows the skill; it checks that the skill itself is accurate and clear.
+SkillUnit does not check whether an agent follows the skill; it checks that the skill or MCP guidance itself is accurate and clear.
 
 Supported test runners: Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, any JS runner via \`createUnit()\`, and any other language via the JSON unit contract.
 Supported decision models: TypeSafe (default), OpenAI Decisions, Gemini Decisions, Cloudflare Workers AI (Clef), or a custom adapter.
@@ -225,11 +225,12 @@ License: MIT
 
 - [Quick Start](https://skillunit.dev/docs/index.md): 3-step agent setup, installation, \`skillunit init\`, and manual setup
 - [Example: tinyfetch](https://skillunit.dev/docs/example.md): complete test-to-SKILL.md walkthrough
+- [Benchmarks](https://skillunit.dev/benchmarks/): six-project study comparing generated skills, existing skills, CI drift checks, and \`target\` blocks
 - [Writing the tests of a skill](https://skillunit.dev/docs/style-guide.md): which units to write, what their bodies check, and when a unit gets a question
 - [The kinds of unit](https://skillunit.dev/docs/units.md): fact, rule, and decision units with test and Markdown examples
-- [Proof](https://skillunit.dev/docs/proof.md): \`setup()\`, \`unit()\`, \`key()\`, \`exportNames()\`, runners, and the JSON contract for other languages
-- [Questions for the decision model](https://skillunit.dev/docs/questions.md): writing closed questions and reproducing agent mistakes
-- [Configuration](https://skillunit.dev/docs/configuration.md): \`skillunit.yaml\`, API keys, thresholds, and decision models
+- [Proof](https://skillunit.dev/docs/proof.md): \`target\` blocks, \`setup()\` (including nested \`index\`), \`unit()\`, \`key()\`, \`exportNames()\`, runners, and the JSON contract
+- [Questions for the decision model](https://skillunit.dev/docs/questions.md): closed questions for Markdown files, JSON \`state\`, and MCP servers via \`skillunit/inspect-mcp\`
+- [Configuration](https://skillunit.dev/docs/configuration.md): \`skillunit.yaml\`, \`skill: false\`, API keys, thresholds, and decision models
 - [Command line (CLI)](https://skillunit.dev/docs/cli.md): commands, options, reporters, exit codes, and dry runs
 - [CI & GitHub Actions](https://skillunit.dev/docs/ci.md): pull request workflow, fork PRs, and cost control
 

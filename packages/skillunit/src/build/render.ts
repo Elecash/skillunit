@@ -61,18 +61,21 @@ interface Block {
  * the order to show them. `file` of the record is absolute.
  */
 export function renderUnit(record: PassedUnit & { abs: string }, regions: Region[], regionFile: (r: Region) => string): { lines: RenderedLine[]; problems: RenderProblem[] } {
+  const partial = record.target !== undefined;
   const lines: RenderedLine[] = [];
   const problems: RenderProblem[] = [];
   const at = (text: string, file = record.abs, line = record.line) => lines.push({ text, file, line });
   const blank = () => at('');
   const label = (name: string, text: string | undefined) => {
     if (text === undefined) return;
-    blank();
-    at(`${name}: ${flat(text)}`);
+    if (lines.length) blank();
+    if (partial && (name === 'Value' || name === 'Do')) {
+      for (const line of text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n')) at(line);
+    } else at(`${name}: ${flat(text)}`);
   };
   const fromRegion = (r: Region): Block => ({ lang: fenceLang(r.file), code: r.code, file: regionFile(r), line: r.line });
   const fence = (b: Block, indent = '') => {
-    blank();
+    if (lines.length) blank();
     const marker = fenceMarker(b.code);
     at(`${indent}${marker}${b.lang}`, b.file, b.line);
     for (const l of b.code.split('\n')) at(l ? indent + l : '', b.file, b.line);
@@ -82,15 +85,17 @@ export function renderUnit(record: PassedUnit & { abs: string }, regions: Region
   const own = regions.filter((r) => r.id === record.id || r.id.startsWith(`${record.id}.`));
   const examples: Block[] = record.examples.map((x) => ({ lang: x.lang, code: x.text.replace(/\r\n/g, '\n').replace(/\n+$/, ''), file: record.abs, line: record.line }));
 
-  at(`### ${record.kind}: ${record.id}`);
+  if (!partial) at(`### ${record.kind}: ${record.id}`);
   label('When', record.when);
   if (record.kind === 'rule') {
     label('Do', record.do);
     label('Even when', record.evenWhen);
     const blocks = [...own.map(fromRegion), ...examples];
     if (blocks.length) {
-      blank();
-      at(RULE_EXAMPLES);
+      if (!partial) {
+        blank();
+        at(RULE_EXAMPLES);
+      }
       for (const b of blocks) fence(b);
     }
   } else if (record.kind === 'fact') {
@@ -98,8 +103,9 @@ export function renderUnit(record: PassedUnit & { abs: string }, regions: Region
     for (const b of [...own.map(fromRegion), ...examples]) fence(b);
     label('Unknown', record.unknown);
   } else {
-    blank();
-    at(record.decide === undefined ? 'Decide:' : `Decide: ${flat(record.decide)}`);
+    if (lines.length) blank();
+    if (!partial) at(record.decide === undefined ? 'Decide:' : `Decide: ${flat(record.decide)}`);
+    else if (record.decide) at(flat(record.decide));
     const paths = record.paths ?? [];
     for (const r of own) {
       const path = r.id.slice(record.id.length + 1);
@@ -109,7 +115,7 @@ export function renderUnit(record: PassedUnit & { abs: string }, regions: Region
       }
     }
     paths.forEach((p) => {
-      blank();
+      if (lines.length) blank();
       at(`- **${p.path}** — ${flat(p.when)}`);
       for (const r of own.filter((r) => r.id === `${record.id}.${p.path}`)) fence(fromRegion(r), '  ');
     });

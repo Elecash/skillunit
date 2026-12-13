@@ -15,7 +15,8 @@ type Usage = { input_tokens: number; output_tokens: number };
 
 /** One request: the questions about one file of the skill, read with the same `with` files. */
 export interface RequestReport {
-  /** The file the questions are about, from the skill folder. */
+  /** For state requests file is a display label. The data itself stays out of the report. */
+  state?: true;
   file: string;
   sections: string[];
   /** Other files the reader got too (from `with`), in the order they were sent. */
@@ -37,7 +38,7 @@ export interface Report {
   ok: boolean;
   /** `--advisory`: a question that fails is reported and does not fail the run. */
   advisory?: true;
-  skill: string;
+  skill: string | false;
   /** The provider asked: the `id` of the decision model. */
   provider?: string;
   dryRun: boolean;
@@ -119,18 +120,26 @@ export async function runAll(config: Config, model: DecisionModel, collected: Co
 }
 
 interface Group {
+  snapshot?: { state: unknown };
   file: string;
   sections: string[];
   withFiles: string[] | 'all';
   questions: Question[];
 }
 
+/** JSON records have already normalized values. Preserve array order. */
+function sortedKeys(_key: string, value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+}
+
 /** The questions by file, sections and `with` files, in the order the first of each was declared. */
 function groups(questions: Question[]): Group[] {
   const out = new Map<string, Group>();
   for (const q of questions) {
-    const key = JSON.stringify([q.file, q.sections, q.withFiles]);
-    const group = out.get(key) ?? { file: q.file, sections: q.sections, withFiles: q.withFiles, questions: [] };
+    const snapshot = 'state' in q ? { state: q.state } : undefined;
+    const key = snapshot ? JSON.stringify([q.file, snapshot.state], sortedKeys) : JSON.stringify([q.file, q.sections, q.withFiles]);
+    const group = out.get(key) ?? { snapshot, file: q.file, sections: q.sections, withFiles: q.withFiles, questions: [] };
     group.questions.push(q);
     out.set(key, group);
   }
@@ -158,6 +167,7 @@ function chunks(questions: Question[], limit: number | undefined): Question[][] 
 
 async function runRequest(group: Group, config: Config, model: DecisionModel, dryRun: boolean): Promise<RequestReport> {
   const report: RequestReport = {
+    ...(group.snapshot ? { state: true as const } : {}),
     file: group.file,
     sections: group.sections,
     with: [],
@@ -168,16 +178,23 @@ async function runRequest(group: Group, config: Config, model: DecisionModel, dr
   };
   const tests: TestCase[] = group.questions;
   try {
-    const text = readSkillText(config.skill, group.file, group.sections);
-    const references = readWithFiles(config.skill, group.file, group.withFiles);
+    let text: string;
+    let references: Record<string, string> = {};
+    if (group.snapshot) {
+      text = JSON.stringify(group.snapshot.state);
+    } else {
+      if (config.skill === false) throw new Error('skill is false, so no skill file can be read');
+      text = readSkillText(config.skill, group.file, group.sections);
+      references = readWithFiles(config.skill, group.file, group.withFiles);
+    }
     report.with = Object.keys(references);
     report.chars = text.length + Object.values(references).reduce((n, r) => n + r.length, 0);
 
-    const request = buildRequest(text, tests, config.context, references);
+    const request = buildRequest(text, tests, config.context, references, group.snapshot);
     const estimate = estimateTokens(request);
     report.estimatedTokens = estimate.request;
     checkCounts(model, request);
-    checkLimits(model, estimate, text, references);
+    checkLimits(model, estimate, text, references, group.snapshot !== undefined);
 
     if (dryRun) {
       report.verdicts = tests.map((t) => ({
@@ -229,16 +246,18 @@ function checkCounts(model: DecisionModel, request: DecisionRequest) {
 }
 
 /** Refuses a request the model would reject, and says which files make it big. */
-function checkLimits(model: DecisionModel, estimate: TokenEstimate, text: string, references: Record<string, string>) {
+function checkLimits(model: DecisionModel, estimate: TokenEstimate, text: string, references: Record<string, string>, snapshot: boolean) {
   const fmt = (n: number) => n.toLocaleString('en-US');
   const { perQuestionTokens, perRequestTokens } = model.limits;
+  const advice = snapshot ? '' : '. Give some of the questions about this file a `section`, so they are asked apart';
   const over =
     estimate.stateAndLongestQuestion > perQuestionTokens
-      ? `the skill text plus the longest question is about ${fmt(estimate.stateAndLongestQuestion)} tokens; ${model.id} takes ${fmt(perQuestionTokens)}`
+      ? `${snapshot ? 'the state' : 'the skill text'} plus the longest question is about ${fmt(estimate.stateAndLongestQuestion)} tokens; ${model.id} takes ${fmt(perQuestionTokens)}`
       : estimate.request > perRequestTokens
-        ? `the request is about ${fmt(estimate.request)} tokens; ${model.id} takes ${fmt(perRequestTokens)}. Give some of the questions about this file a \`section\`, so they are asked apart`
+        ? `the request is about ${fmt(estimate.request)} tokens; ${model.id} takes ${fmt(perRequestTokens)}${advice}`
         : '';
   if (!over) return;
+  if (snapshot) throw new Error(`too large: ${over}. Select fewer fields in state.`);
   const sizes = [['the file under test', text.length] as const, ...Object.entries(references).map(([p, r]) => [p, r.length] as const)]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)
