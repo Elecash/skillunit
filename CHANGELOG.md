@@ -1,3 +1,13 @@
+## 0.6.1 (2026-12-13)
+
+### 🩹 Fixes
+
+- include all Markdown references in --changed for target blocks ([#20](https://github.com/Elecash/skillunit/pull/20))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.6.0 (2026-12-13)
 
 ### 🚀 Features
