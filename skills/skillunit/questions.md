@@ -8,7 +8,7 @@ How a test declares a question, what the model reads to answer it, and how its a
 
 When: a test declares a question for the decision model.
 
-Value: a unit asks with `ask` in its spec, one question or a list. `ask(id, spec)` asks about the prose of a built file: the one named in `file`, else the file of its `setup()`, else `SKILL.md`. A question takes `id`, `scenario`, `question`, `options`, `expect`, `with` and `section`. With `options`, SkillUnit adds `none`, which `expect` may name and `options` may not list; with no `options`, `expect` is `yes` or `no`.
+Value: a unit asks with `ask` in its spec, one question or a list. `ask(id, spec)` asks about data supplied with `state` or a built file. For a file, use the one named in `file`, else the file of its `setup()`, else `SKILL.md`. The shared question keys are `id`, `scenario`, `question`, `options`, `expect`, `with` and `section`. With `options`, SkillUnit adds `none`, which `expect` may name and `options` may not list; with no `options`, `expect` is `yes` or `no`.
 
 ### fact: how-a-question-passes
 
@@ -28,11 +28,23 @@ When: a verdict is close to its threshold.
 
 Value: a verdict is marked borderline when the next run may decide it the other way: a right answer within `margin`, 0.13 by default, of `choice`, or tied at the top; a wrong answer whose expected option is within `margin` of it, whatever the threshold; a yes or no verdict within `margin` of its threshold. A borderline pass still passes.
 
+### fact: ask-with-state
+
+When: the model should read instructions or tool data that the test produces.
+
+Value: `ask()` takes `state` as JSON data or a function that returns it, including an async function. Leave out `file`, `section` and `with`. Set `label` to name the input in reports. Questions with the same data and label share a request up to the model's limits.
+
+### fact: inspect-mcp
+
+When: a test needs the instructions and tools a local MCP server advertises.
+
+Value: import `inspectMcp` from `skillunit/inspect-mcp` in Node. Pass `state: () => inspectMcp({ command, args })` to `ask()` to read a stdio server's instructions and tool list. The helper closes the server without calling a tool.
+
 ### fact: what-the-model-reads
 
 When: a question is asked, or fails and the skill has to change.
 
-Value: the model reads the built file that holds the question's unit, or the file of `ask()`: whole, or cut to the headings of `section`. It reads the files of `with` too, or every other file with `with: all`, and the `context` of the settings. It never reads the tests. One request carries every question about the same file, `section` and `with`.
+Value: for a file question the model reads the built file that holds the question's unit, or the file of `ask()`: whole, or cut to the headings of `section`. It reads the files of `with` too, or every other file with `with: all`, and the `context` of the settings. It never reads the tests. One request carries every question about the same file, `section` and `with`.
 
 ### fact: question-not-asked
 

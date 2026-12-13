@@ -25,6 +25,15 @@ const FENCE = /^\s*(`{3,}|~{3,})/;
 export function unitHeadings(text: string, file: string): UnitHeading[] {
   const lines = text.split(/\r?\n/);
   const out: UnitHeading[] = [];
+  for (const i of markdownLines(lines)) {
+    const head = HEADING.exec(lines[i]!);
+    if (head) out.push({ kind: head[1] as UnitKind, id: head[2]!, file, line: i + 1 });
+  }
+  return out;
+}
+
+/** Zero-based lines outside the frontmatter and fenced code examples. */
+export function* markdownLines(lines: string[]) {
   let i = 0;
   // A leading YAML frontmatter block, `---` to `---` or `...`, is not Markdown.
   if (lines[0]?.trim() === '---') {
@@ -41,11 +50,8 @@ export function unitHeadings(text: string, file: string): UnitHeading[] {
       else if (marker[0] === fence[0] && marker.length >= fence.length && !line.trim().slice(marker.length).trim()) fence = null;
       continue;
     }
-    if (fence !== null) continue;
-    const head = HEADING.exec(line);
-    if (head) out.push({ kind: head[1] as UnitKind, id: head[2]!, file, line: i + 1 });
+    if (fence === null) yield i;
   }
-  return out;
 }
 
 /** The units of every `.md` file under `dir`, in the order of the files. */

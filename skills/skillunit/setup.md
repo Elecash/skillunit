@@ -10,6 +10,12 @@ When: the project has no `skillunit.yaml` yet.
 
 Value: `skillunit init <skill folder>` writes `skillunit.yaml` in the current folder, with `skill` set to that folder. It refuses when the file is there already, and it writes no `SKILL.md`: the first `proof --write` builds it. In a folder with a `tsconfig.json`, the `proof.run` it suggests in a comment type-checks first: `npx tsc --noEmit && npx vitest run skill.test`. It reads the `devDependencies` of `package.json`: for the one runner with an entry it finds there, it prints the import of that entry and suggests a `proof.run` of that runner; with none or several, it prints the address of the list of entries. In a folder with no `package.json`, it also points at the JSON contract, which a test in another language writes.
 
+### rule: state-only
+
+When: a project checks instructions or tool output without building a skill folder.
+
+Do: set `skill: false` and run the tests with `proof.run`. Use `ask()` with `state`. Leave out `setup()`, `unit()` and file questions. Run `skillunit check --dry-run` to check the requests locally. There is no folder for `--write`.
+
 ### fact: settings-keys
 
 When: the code writes or reads `skillunit.yaml`.

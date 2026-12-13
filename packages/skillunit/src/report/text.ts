@@ -92,7 +92,7 @@ export function buildChange(proof: ProofResult, options: ReportOptions): string 
   const written = proof.files.filter((f) => f.state === 'written');
   if (!written.length) return null;
   const names = written.slice(0, 5).map((f) => f.file).join(', ') + (written.length > 5 ? ', …' : '');
-  return `Wrote ${plural(written.length, 'file')} of ${shown(proof.skill, options)}: ${names}.`;
+  return `Wrote ${plural(written.length, 'file')} of ${shown(proof.skill || options.cwd, options)}: ${names}.`;
 }
 
 /**
@@ -135,7 +135,7 @@ export function proofSummary(proof: ProofResult, what = ''): string {
 export function unitOrigin(report: CheckReport, unit: string | undefined, options: ReportOptions): string | null {
   const u = unit === undefined ? undefined : report.units?.find((x) => x.id === unit);
   if (!u?.test) return null;
-  const skill = (report.proof?.skill) ?? report.test?.skill ?? '';
+  const skill = report.proof?.skill || report.proof?.project || report.test?.skill || '';
   const place = `${skillFile(skill, u.test.file, options)}:${u.test.line}`;
   return u.from === 'declared' ? `the unit \`${u.id}\` is declared, with no test, at ${place}` : `the unit \`${u.id}\` comes from its test, ${place}`;
 }

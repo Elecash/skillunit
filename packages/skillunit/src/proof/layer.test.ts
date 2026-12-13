@@ -151,7 +151,7 @@ describe('building the skill', () => {
     expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
     expect(r.files).toEqual([{ file: 'SKILL.md', state: 'written' }]);
     expect(r.summary).toEqual({ units: 4, proved: 3, declared: 1, failed: 0, files: 1, differ: 0, written: 1, extra: 0 });
-    expect(r.units.map((u) => `${u.id} ${u.from} ${u.state} ${u.file}:${u.line} ${u.test.file}:${u.test.line} ${u.setup.file}:${u.setup.line}`)).toEqual([
+    expect(r.units.map((u) => `${u.id} ${u.from} ${u.state} ${u.file}:${u.line} ${u.test.file}:${u.test.line} ${u.setup!.file}:${u.setup!.line}`)).toEqual([
       `default-timeout test passed SKILL.md:${lineOf('### fact: default-timeout')} ../tests/a.test.ts:10 ../tests/a.test.ts:1`,
       `check-status test passed SKILL.md:${lineOf('### rule: check-status')} ../tests/a.test.ts:20 ../tests/a.test.ts:1`,
       `one-client-per-api test passed SKILL.md:${lineOf('### decision: one-client-per-api')} ../tests/a.test.ts:30 ../tests/a.test.ts:1`,
@@ -325,6 +325,36 @@ describe('what --write takes out', () => {
     run(root, {}, { write: true });
     expect(read(root, 'skill/SKILL.md')).not.toContain('(other.md)');
   });
+
+  it.each([false, true])('keeps an omitted nested row when proof.run fails (replacement: %s)', (replace) => {
+    const nested = {
+      'tmp/skill-units/widgets.json': setup('widgets', 2, { skillFile: 'references/widgets.md', title: 'Widgets', when: 'Look up widgets', description: 'Widget index.' }),
+      'tmp/skill-units/button.json': setup('button', 3, { skillFile: 'references/widgets/button.md', title: 'Button', when: 'Use a button', description: 'Button.', index: 'references/widgets.md' }),
+      'tmp/skill-units/checkbox.json': setup('checkbox', 4, { skillFile: 'references/widgets/checkbox.md', title: 'Checkbox', when: 'Use a checkbox', description: 'Checkbox.', index: 'references/widgets.md' }),
+    };
+    const root = written(nested);
+    expect(read(root, 'skill/references/widgets.md')).toContain('[widgets/checkbox.md](widgets/checkbox.md)');
+    // Simulate a failed proof.run that rewrites every record except checkbox.
+    const partial = { ...RECORDS,
+      ...(replace ? { 'tmp/skill-units/slider.json': setup('slider', 5, { skillFile: 'references/widgets/slider.md', title: 'Slider', when: 'Use a slider', description: 'Slider.', index: 'references/widgets.md' }) } : {}), 'tmp/skill-units/widgets.json': nested['tmp/skill-units/widgets.json'], 'tmp/skill-units/button.json': nested['tmp/skill-units/button.json'] };
+    writeFileSync(
+      join(root, 'run.mjs'),
+      `import { mkdirSync, writeFileSync } from 'node:fs';
+const records = ${JSON.stringify(partial)};
+mkdirSync('tmp/skill-units', { recursive: true });
+for (const [path, text] of Object.entries(records)) writeFileSync(path, text);
+process.exit(1);
+`,
+    );
+    const r = run(root, { run: 'node run.mjs' }, { write: true });
+    expect(read(root, 'skill/references/widgets.md')).toContain('[widgets/checkbox.md](widgets/checkbox.md)');
+    expect(r.problems.filter((p) => p.severity === 'warning').map(show)).toContainEqual(
+      expect.stringContaining('`--write` left `references/widgets.md` as it is, since `proof.run` failed and the build takes out the row of `references/widgets/checkbox.md` in the index'),
+    );
+    expect(errors(r)).toContainEqual(
+      expect.stringContaining('the skill has the row of `references/widgets/checkbox.md` in the index, and this run left no record of its `setup()` while `proof.run` failed'),
+    );
+  });
 });
 
 describe('a unit whose test failed', () => {
@@ -496,6 +526,20 @@ describe('questions in a record', () => {
 });
 
 describe('proof.run', () => {
+  it('refuses to delete any JSON when the folder includes an unrelated file', () => {
+    const root = project({ 'a.json': RECORDS['tmp/skill-units/demo.0000.json'], 'package.json': '{}' });
+    expect(() => run(root, { run: 'exit 0', units: root })).toThrow(/proof.units.*package.json/);
+    expect(read(root, 'package.json')).toBe('{}');
+    expect(read(root, 'a.json')).toContain('demo');
+  });
+
+  it('requires a skill even when a successful command leaves no records', () => {
+    const root = project({});
+    expect(errors(run(root, { run: 'exit 0' }, { write: true }))[0]).toContain('no `setup()` declares `SKILL.md`');
+    mkdirSync(join(root, 'skill'));
+    expect(run(root, { run: 'exit 0' }).ok).toBe(false);
+  });
+
   /** A script that writes the records of GOOD, as the tests would, then exits with `code`. */
   const script = (code: number) => `import { mkdirSync, writeFileSync } from 'node:fs';
 const records = ${JSON.stringify(RECORDS)};

@@ -1,10 +1,10 @@
 /**
- * `--changed`: ask every question whose skill file (or a `with` file) changed since the base.
+ * `--changed`: select by declaration, skill files and, for state, sources outside the skill.
  * The skill files come from git: what differs in the working tree from the merge base of HEAD
  * with `--base` (default: the default branch), untracked files included.
  */
-import { realpathSync } from 'node:fs';
-import { posix, relative, sep } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { join, posix, relative, sep } from 'node:path';
 import { defaultBase, Git } from '../git.js';
 import { ConfigError } from '../problems.js';
 import type { Selection } from './runner.js';
@@ -15,11 +15,13 @@ export interface ChangedSince {
   commit: string;
   /** Files of the skill that changed, from the skill folder, with `/`. */
   files: string[];
+  declarations?: Set<string>;
+  outside?: boolean;
 }
 
 /** The skill files that differ in the working tree from the merge base of `base` and HEAD. */
-export function changedSkillFiles(skill: string, base?: string): ChangedSince {
-  const skillDir = realpathSync(skill);
+export function changedSkillFiles(skill: string | false, base?: string, cwd = process.cwd(), owned?: ReadonlySet<string>): ChangedSince {
+  const skillDir = realpathSync(skill || cwd);
   const git = new Git(skillDir);
   const top = git.top();
   if (!top) throw new ConfigError(`--changed needs a git repository to tell which skill files changed; ${skillDir} is not in one`);
@@ -28,11 +30,11 @@ export function changedSkillFiles(skill: string, base?: string): ChangedSince {
   const commit = git.mergeBase(ref, 'HEAD');
   const skillPath = relative(realpathSync(top), skillDir).split(sep).join('/');
   const prefix = skillPath ? `${skillPath}/` : '';
-  const files = git
-    .changedSince(commit)
-    .filter((c) => c.startsWith(prefix))
-    .map((c) => c.slice(prefix.length));
-  return { ref, commit, files };
+  const paths = new Git(top).changedSince(commit);
+  const inSkill = (p: string) => p.startsWith(prefix) && (!owned || owned.has(posix.normalize(p.slice(prefix.length))));
+  const files = skill === false ? [] : paths.filter(inSkill).map((p) => p.slice(prefix.length));
+  const declarations = new Set(paths.map((p) => join(top, p)));
+  return { ref, commit, files, declarations, outside: paths.length > files.length };
 }
 
 export function changedSelection(changed: ChangedSince): Selection {
@@ -40,5 +42,10 @@ export function changedSelection(changed: ChangedSince): Selection {
   const norm = (p: string) => posix.normalize(p.split('\\').join('/'));
   const anyMarkdown = changed.files.some((f) => f.endsWith('.md'));
 
-  return (q) => files.has(norm(q.file)) || (q.withFiles === 'all' ? anyMarkdown : q.withFiles.some((f) => files.has(norm(f))));
+  return (q) => {
+    const file = q.declared.file;
+    if (changed.declarations && (changed.declarations.has(file) || (existsSync(file) && changed.declarations.has(realpathSync(file))))) return true;
+    if ('state' in q) return Boolean(changed.outside);
+    return files.has(norm(q.file)) || (q.withFiles === 'all' ? anyMarkdown : q.withFiles.some((f) => files.has(norm(f))));
+  };
 }

@@ -99,7 +99,7 @@ export function stub(answer: (request: DecisionRequest) => Record<string, Decisi
 }
 
 /** The settings of a skill with one file, `SKILL.md`, whose section "Retries" has one rule. */
-export function skillProject(): Config {
+export function skillProject(): Config & { skill: string } {
   const root = scratch('test');
   writeFileSync(join(root, 'SKILL.md'), '# Skill\n\n## Retries\n\nRetry only GET requests.\n');
   return { skill: root, model: { provider: 'typesafe' }, thresholds: { ...DEFAULT_THRESHOLDS } };
@@ -140,7 +140,7 @@ export interface Ran {
  * `GITHUB_BASE_REF` reach it unless `env` gives them.
  */
 export function cli(cwd: string, args: string[], env: Record<string, string> = {}): Promise<Ran> {
-  const clean: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
+  const clean: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' };
   for (const name of PROVIDER_NAMES) for (const v of PROVIDERS[name].env) delete clean[v];
   delete clean.GITHUB_BASE_REF;
   return new Promise((resolve, reject) => {

@@ -220,7 +220,7 @@ describe('checking.md', () => {
   unit(
     'extra-file',
     {
-      when: 'the skill folder has a file of its own.',
+      when: 'the skill folder has a file of its own and no unit uses `target`.',
       value: `a file in the skill folder that no \`${setup.name}()\` declares is reported, whatever its name and wherever it is, in a dot folder or \`node_modules\` too, and \`${write}\` leaves it there.`,
     },
     async () => {
@@ -299,7 +299,7 @@ describe('checking.md', () => {
     'changed',
     {
       when: `a run should ask only about what a branch changed, with \`${option('check', '--changed')}\`.`,
-      value: `\`${option('check', '--changed')}\` asks only the questions about the skill files, or their \`with\` files, that differ from the merge base of HEAD and \`${option('check', '--base')}\`, with uncommitted and untracked changes. Without \`${option('check', '--base')}\`, the base is the target branch of the pull request in GitHub Actions (\`GITHUB_BASE_REF\`), or else the default branch.`,
+      value: `\`${option('check', '--changed')}\` selects questions whose test file, skill file or \`with\` files differ from the merge base of HEAD and \`${option('check', '--base')}\`, with uncommitted and untracked changes. A change outside the skill selects all state questions. With \`skill: false\` any change selects them. Without \`${option('check', '--base')}\`, the base is the target branch of the pull request in GitHub Actions (\`GITHUB_BASE_REF\`), or else the default branch.`,
     },
     async () => {
       const p = await built();
@@ -317,6 +317,12 @@ describe('checking.md', () => {
       expect(changed.files.sort()).toEqual(['SKILL.md', 'new.md', 'retries.md']);
       const select = changedSelection(changed);
       expect([question('in-retries', { file: 'retries.md' }), question('in-index', { file: 'SKILL.md' }), question('with-retries', { file: 'SKILL.md', withFiles: ['retries.md'] }), question('in-errors', { file: 'errors.md' })].map(select)).toEqual([true, true, true, false]);
+      p.write(TEST_FILE, '// Changed the question');
+      const declaration = question('declared', { file: 'errors.md', declared: { file: join(p.root, TEST_FILE), line: 1 } });
+      const edited = changedSelection(changedSkillFiles(p.skill, 'main'));
+      expect(edited(declaration)).toBe(true);
+      expect(edited(question('tools', { state: {} }))).toBe(true);
+      expect(changedSelection(changedSkillFiles(false, 'main', p.root))(question('tools', { state: {} }))).toBe(true);
       const repo = new Git(p.root);
       expect(defaultBase(repo)).toBe('main');
       git('update-ref', 'refs/remotes/origin/develop', 'HEAD');

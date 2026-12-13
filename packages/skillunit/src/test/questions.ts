@@ -8,7 +8,7 @@
  * have, a file that is not there or is outside the folder.
  */
 import { existsSync, statSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { join, posix, relative } from 'node:path';
 import type { ReadQuestion, ReadUnit } from '../build/records.js';
 import { checkQuestions, leavesFolder, type AskedQuestion, type PassedQuestion, type PassedUnit } from '../unit/contract.js';
 
@@ -36,6 +36,8 @@ export interface Question extends TestCase {
   declared: { file: string; line: number };
   /** The file of the skill folder the question is about, with `/`. */
   file: string;
+  /** Present only for data questions. file then holds the display label. */
+  state?: unknown;
   /** Headings to cut out of `file`. Empty means the whole file. */
   sections: string[];
   /** Other files of the skill the reader gets too, whole. `all` means every other `.md` file. */
@@ -62,14 +64,14 @@ export interface Collected {
  * The questions of `units` and `asked`, in their order. `skillUnits` are the units of the skill
  * folder, for the file each unit is in.
  */
-export function collectQuestions(units: ReadUnit[], asked: ReadQuestion[], skillDir: string, skillUnits: { id: string; file: string }[]): Collected {
+export function collectQuestions(units: ReadUnit[], asked: ReadQuestion[], skillDir: string | false, skillUnits: { id: string; file: string }[], cwd = process.cwd()): Collected {
   const questions: Question[] = [];
   const problems: QuestionProblem[] = [];
   const first = new Map<string, { file: string; line: number }>();
   const inSkill = new Map<string, string>();
   for (const u of skillUnits) if (!inSkill.has(u.id)) inSkill.set(u.id, u.file);
 
-  const add = (q: AskedQuestion, file: string, declared: { file: string; line: number }, unit?: string) => {
+  const add = (q: AskedQuestion, file: string, declared: { file: string; line: number }, unit?: string, source?: { state: unknown }) => {
     const problem = (message: string) => problems.push({ id: q.id, ...(unit ? { unit } : {}), declared, message });
     const before = first.get(q.id);
     if (before) return problem(`the question \`${q.id}\` is also declared at ${before.file}:${before.line}; give one of them another \`id\``);
@@ -80,6 +82,7 @@ export function collectQuestions(units: ReadUnit[], asked: ReadQuestion[], skill
     }
     questions.push({
       id: q.id,
+      ...(source ? { state: source.state } : {}),
       scenarios: Array.isArray(q.scenario) ? q.scenario : [q.scenario],
       question: q.question,
       ...(q.options === undefined ? {} : { options: Array.isArray(q.options) ? Object.fromEntries(q.options.map((l) => [l, null])) : q.options }),
@@ -110,6 +113,12 @@ export function collectQuestions(units: ReadUnit[], asked: ReadQuestion[], skill
     const declared = { file: r.abs, line: r.line };
     if (r.kind === 'question') {
       const q = r as PassedQuestion & ReadQuestion;
+      if ('state' in q) {
+        const list = checked(q.id, q.ask, declared);
+        if (list) add(list[0]!, q.label ?? relative(cwd, q.abs).split('\\').join('/'), declared, undefined, q);
+        continue;
+      }
+      if (skillDir === false) continue; // reported with the other incompatible records
       const file = norm(q.skillFile);
       const where = leavesFolder(file) ? 'outside the skill folder' : !isFile(join(skillDir, file)) ? 'not a file in the skill folder' : undefined;
       if (where) {
@@ -121,13 +130,13 @@ export function collectQuestions(units: ReadUnit[], asked: ReadQuestion[], skill
       continue;
     }
     const u = r as PassedUnit & ReadUnit;
-    if (u.ask === undefined) continue;
+    if (skillDir === false || u.ask === undefined) continue;
     const file = inSkill.get(u.id);
     const list = checked(u.id, u.ask, declared, u.id);
     if (!list) continue;
-    if (file === undefined) {
+    if (file === undefined || (u.target && file !== norm(u.target))) {
       for (const q of list) {
-        problems.push({ id: q.id, unit: u.id, declared, message: `the skill folder has no unit \`${u.id}\`, which this question is about: build it with \`skillunit proof --write\`` });
+        problems.push({ id: q.id, unit: u.id, declared, message: u.target ? `cannot ask about missing or invalid target block ${u.id} in ${u.target}` : `the skill folder has no unit \`${u.id}\`, which this question is about: build it with \`skillunit proof --write\`` });
       }
       continue;
     }

@@ -23,13 +23,28 @@ Even when: the project has a skill or a README already: units copied from them s
 
 When: a test declares a file of the skill with `setup()`.
 
-Value: `setup(id, spec)` declares a file of the skill; its spec takes `file`, `title`, `when`, `description` and `frontmatter`. `SKILL.md` needs `frontmatter`, the name and description of the skill, and takes no `when`. Any other file needs `when`: the task its row in the table of `SKILL.md` names. The text of a `setup()` has no number.
+Value: `setup(id, spec)` declares a file of the skill; its spec takes `file`, `title`, `when`, `description`, `frontmatter` and `index`. `SKILL.md` needs `frontmatter`, the name and description of the skill, and takes no `when`. Any other file needs `when`: the task its parent index lists. Use `index` to name a parent from the skill folder. It defaults to `SKILL.md`. Links are relative to the parent. The text of a `setup()` has no number.
+
+### fact: target-blocks
+
+When: the project already has a hand-written Markdown file.
+
+Value: use `target` relative to the skill folder. Put the unit id in a pair of HTML comments on separate lines. Omit `setup()` and optionally `when`. Only the block changes. Use `u.value()` for text, `u.markdown()` for Markdown or `u.example()` for a fenced example. The unit's `ask` reads the entire file by default.
+
+```md
+<!-- skillunit:start formats -->
+<!-- skillunit:end formats -->
+```
+
+```ts
+unit('formats', { target: './README.md' }, (u) => u.value(formats.join(', ')));
+```
 
 ### fact: units-belong
 
 When: a test file declares units and questions after a `setup()`.
 
-Value: each unit and question belongs to the file of the last `setup()` before it in its test file, in the order they are declared. A unit with no `setup()` before it fails the build.
+Value: each unit without `target` and each question without an explicit file or state belongs to the file of the last `setup()` before it in its test file, in the order they are declared. A unit without `target` and with no `setup()` before it fails the build.
 
 ### decision: which-entry
 
@@ -75,7 +90,7 @@ Value: the keys of its spec make the kind of a unit: `do` a rule, `value` a fact
 
 When: a test writes the spec of a unit.
 
-Value: a spec takes `when`, `do`, `value`, `decide`, `paths`, `unknown`, `evenWhen`, `values` and `ask`, and no other key; every unit has `when`. `unknown` goes only with a fact and `evenWhen` goes only with a rule or a decision.
+Value: a spec takes `target`, `when`, `do`, `value`, `decide`, `paths`, `unknown`, `evenWhen`, `values` and `ask`, and no other key; every unit without `target` has `when`. `unknown` goes only with a fact and `evenWhen` goes only with a rule or a decision.
 
 ### fact: ids
 

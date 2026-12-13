@@ -1,15 +1,42 @@
 ---
-title: "Benchmark: 6 Active 2026 Repositories"
-description: "Empirical measurement of SKILL.md drift, CI detection via blind T0→T1 forward replays, and single-turn accuracy across 6 active 2026 TypeScript/JavaScript repositories."
+title: "How well did SkillUnit work on six projects?"
+description: "Compare task success with and without a skill, see which API changes failed CI and inspect the results for each repository."
 ---
 
-Evaluated `2026-12-10` across 6 open-source TypeScript/JavaScript repositories created in 2026 (`227`–`8,887` ⭐) that ship an official hand-written `SKILL.md` alongside source code: [`vercel-labs/ui`](#vercel-labsui), [`dashersw/gea`](#dasherswgea), [`teng-lin/agent-fetch`](#teng-linagent-fetch), [`kaltwrk/spektral`](#kaltwrkspektral), [`dannote/figma-use`](#dannotefigma-use), and [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite).
+In `figma-use`, the skill showed how to create a frame without coordinates. The CLI
+required both `--x` and `--y`. We found gaps like this in all six projects we reviewed.
 
-*Disclosure: This benchmark was run by the author of SkillUnit. To control for hindsight bias and author–benchmark alignment, we ran blind forward `T0 → T1` replays on gitless historical snapshots (2 repos) and author-independent blind evaluation suites (4 repos) in addition to the initial pilot.*
+## Did more tasks pass?
 
-## 1. Flagship `gpt-4.1` Across All 6 Repositories
+**GPT-4.1 passed 30 more runs out of 144** with skills built from tests than with
+the projects' existing skills. We gave the model one turn per run. Each project
+contributed eight tasks, each repeated three times.
 
-`3` runs/task · `temperature: 0.2` · single-turn code/CLI generation · graded deterministically against each repository's real compiler, runtime, or CLI (`144` runs per condition).
+<figure class="bench-results" aria-label="GPT-4.1 runs passing all checks">
+  <figcaption>Runs passing every check · GPT-4.1</figcaption>
+  <div><span>SkillUnit</span><strong>101 / 144 · 70.1%</strong><i aria-hidden="true" style="--score:70.1%"></i></div>
+  <div><span>Existing skill</span><strong>71 / 144 · 49.3%</strong><i aria-hidden="true" style="--score:49.3%"></i></div>
+  <div><span>No skill</span><strong>5 / 144 · 3.5%</strong><i aria-hidden="true" style="--score:3.5%"></i></div>
+</figure>
+
+*SkillUnit’s author ran this study on December 10, 2026. [How we chose the projects](#method-and-limits)*
+
+SkillUnit scored higher on four projects. The two skills tied on Gea.
+**The existing skill did better on IFC Lite.** One task explains the three-run
+gap. GPT-4.1 used the wrong [georeferencing flag](#ltplus-agifc-lite) on all
+three attempts with the generated skill.
+
+| Project | Existing skill | SkillUnit |
+| --- | ---: | ---: |
+| [figma-use](#dannotefigma-use) | 9/24 | 21/24 |
+| [agent-fetch](#teng-linagent-fetch) | 12/24 | 24/24 |
+| [Spektral](#kaltwrkspektral) | 9/24 | 14/24 |
+| [Vercel UI](#vercel-labsui) | 2/24 | 6/24 |
+| [Gea](#dasherswgea) | 24/24 | 24/24 |
+| [IFC Lite](#ltplus-agifc-lite) | 15/24 | 12/24 |
+
+<details>
+<summary>All three conditions, evaluation type and links to the fixes</summary>
 
 | Repository | Eval Suite | No skill (24) | Prose `SKILL.md` (24) | SkillUnit (24) | Live Drift Found on `main` | Upstream Fix |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -21,18 +48,27 @@ Evaluated `2026-12-10` across 6 open-source TypeScript/JavaScript repositories c
 | [`vercel-labs/ui`](#vercel-labsui) | Author-independent blind | 0/24 (0.0%) | 2/24 (8.3%) | 6/24 (25.0%) | 7 live + PR `#463` | [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → [PR #2176](https://github.com/vercel-labs/ui/pull/2176) |
 | **6-Repo Total** | **2 pilot + 4 blind** | **5/144 (3.5%)** | **71/144 (49.3%)** | **101/144 (70.1%)** | **6 / 6 repos** | **6 / 6 PRs** |
 
-## 2. Author-Independent Blind Evaluations (4 Repositories)
+</details>
 
-For `figma-use`, `spektral`, `ifc-lite`, and `vercel-labs/ui`, an independent agent wrote 8 new tasks and graders reading **only** `repo/` (strictly blocked from `skill-out/`, `skill-tests/`, and any pilot `eval/` — on `vercel-labs/ui`, authored before `skill-out/` existed). The untouched SkillUnit skills were then tested against each repository's official prose skill across `gpt-4.1-mini` and `gpt-4.1` (`192` runs per condition).
+## Blind evaluation on four projects
 
-| Condition | Core Tasks (120) | Drift Tasks (72) | Overall Tasks (192) | `gpt-4.1-mini` (96) | `gpt-4.1` (96) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| No skill | 1/120 (0.8%) | 3/72 (4.2%) | **4/192 (2.1%)** | 2/96 (2.1%) | 2/96 (2.1%) |
-| Prose `SKILL.md` | 60/120 (50.0%) | 8/72 (11.1%) | **68/192 (35.4%)** | 33/96 (34.4%) | 35/96 (36.5%) |
-| SkillUnit | 72/120 (60.0%) | 23/72 (31.9%) | **95/192 (49.5%)** | 42/96 (43.8%) | 53/96 (55.2%) |
+For four projects, a separate agent wrote the tasks and the code that graded them.
+It could read the repository but had no access to the generated skill, its tests or
+the pilot tasks. We ran those tasks with GPT-4.1 and GPT-4.1 mini. These figures
+overlap with the comparison above.
+
+| Runs that passed | Existing skill | SkillUnit |
+| --- | ---: | ---: |
+| Everyday tasks | 60/120 | 72/120 |
+| Tasks involving outdated instructions | 8/72 | 23/72 |
+| **All runs** | **68/192 (35.4%)** | **95/192 (49.5%)** |
+
+Even with SkillUnit, 49 of the 72 runs involving outdated instructions failed.
+For example, Vercel UI tasks often needed type definitions the model could not
+look up during a single turn.
 
 <details>
-<summary>Full per-repo blind matrix (`gpt-4.1` & `gpt-4.1-mini`)</summary>
+<summary>Scores by model, repository and task type</summary>
 
 | Repo (Blind Suite) | Model | Condition | Avg Input Tokens | Core Tasks (15) | Drift Tasks (9) | Overall Tasks (24) | Overall Checks |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -61,26 +97,66 @@ For `figma-use`, `spektral`, `ifc-lite`, and `vercel-labs/ui`, an independent ag
 | `vercel-labs/ui` | `gpt-4.1` | Prose (9 files) | 19,696 | 2/15 (13.3%) | 0/9 (0.0%) | 2/24 (8.3%) | 60/110 (54.5%) |
 | `vercel-labs/ui` | `gpt-4.1` | SkillUnit | 4,547 | 3/15 (20.0%) | 3/9 (33.3%) | 6/24 (25.0%) | 86/141 (61.0%) |
 
-</details>
-
-*Notes on blind suites:*
-- *`ifc-lite`: SkillUnit trailed prose on task count (`12/24` vs `15/24`, tied `78/108` checks on `gpt-4.1` at 44% fewer tokens) because the blind suite tested `georef` and two MCP sub-surfaces (`--read-only` scopes and QuickJS `bim.query.byType`) outside the SkillUnit build's scope.*
 - *`vercel-labs/ui`: Single-turn pass rates were low for both skills because `@ui-sdk/core`'s strict `definePrimitive` types normally rely on reading `node_modules/@ui-sdk/*/docs/core.md` (`300 KB+`) and `.d.ts` files. Still, SkillUnit tripled `gpt-4.1` task accuracy (`6/24` vs `2/24`, `3/3` vs `0/3` on `drift-agent-snapshot-closed`) at `76.9%` fewer input tokens (`4,547` vs `19,696`).*
 
-## 3. Blind Forward Time-Travel (`T0 → T1`, Zero Hindsight Bias)
+</details>
 
-Each repository was exported via `git archive <T0>` with no `.git` history, issues, or future commits. A blind agent built a SkillUnit skill strictly from `T0` source code, passed `skillunit check` (`exit 0`), and the untouched `T0` suite was replayed forward onto real subsequent commits.
+<details>
+<summary>Results by task type, including runs without a skill</summary>
+
+| Condition | Core Tasks (120) | Drift Tasks (72) | Overall Tasks (192) | `gpt-4.1-mini` (96) | `gpt-4.1` (96) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| No skill | 1/120 (0.8%) | 3/72 (4.2%) | **4/192 (2.1%)** | 2/96 (2.1%) | 2/96 (2.1%) |
+| Prose `SKILL.md` | 60/120 (50.0%) | 8/72 (11.1%) | **68/192 (35.4%)** | 33/96 (34.4%) | 35/96 (36.5%) |
+| SkillUnit | 72/120 (60.0%) | 23/72 (31.9%) | **95/192 (49.5%)** | 42/96 (43.8%) | 53/96 (55.2%) |
+
+</details>
+
+## Would CI catch a later API change?
+
+We took an old copy of each of two projects and removed its Git history. An agent
+built tests using only the code available at that point. We kept the tests unchanged
+and ran them against later commits.
+
+- **Gea** passed at `8112b6b` in April. At `28bbc72` in September, five checks
+  failed, including the ones for JSX events and inline styles.
+- **agent-fetch** passed at `2c58f63`. Three days later, five CLI and logging checks
+  failed. The following day the type checker caught two removed exports.
+
+This works for behavior the tests cover. A new feature with no corresponding test can
+remain undocumented. For example, the Gea suite missed a new restriction on reassigning
+`let` in `template()`.
+
+<details>
+<summary>Starting commits, first failures and affected tests</summary>
 
 | Repository | `T0` Snapshot | Blind `T0` Build | Live `T0` Prose Bugs Found Organically | First Future Commit Caught (`T1`) | What Tripped `skillunit proof` |
 | :--- | :--- | :--- | :---: | :--- | :--- |
 | [`dashersw/gea`](#dasherswgea) | `8112b6b` (`2026-04-13`) | 28 units (28 proved) · `18/18` test (`1.9 s`) | 15 (incl. `#223` & `matchRoute`) | `28bbc72` (`2026-09-24`) → `exit 1` | 5 units (`function-component-syntax`, `jsx-delegated-events`, `jsx-inline-styles`, `jsx-unsupported-patterns`, `store-singleton-export`) |
 | [`teng-lin/agent-fetch`](#teng-linagent-fetch) | `2c58f63` (`2026-02-04`) | 22 units (22 proved) · `11/11` test (`2.2 s`) | 10 (incl. `npx` 404 & Pino stdout) | `cc21ef1` (`2026-02-07`, +3 days) → `exit 1` · `10d9f8d` (`2026-02-08`, +4 days) → `exit 2` (`0.8 s`) | 5 CLI/logging units at `cc21ef1`; `tsc --noEmit` caught removed `httpRequest`/`quickValidate` exports via `key<T>()` at `10d9f8d` |
 
-*What blind `T0 → T1` does not catch automatically: brand-new rules or features absent at `T0` (such as `gea` `#168` rejecting reassigned `let` in `template()`) do not fail until a `unit()` is authored for them.*
+</details>
 
-## 4. Build, Token & Historical Proof Summary (All 6 Repositories)
+## What does a check cost?
 
-All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5.3 s` max) and `skillunit test` (`40/40` verdicts on `typesafe · jev-1.14.0`), and caught `12/12` historical breaking commits when replayed against parent commits.
+A local `skillunit proof` took **0.4 to 5.3 seconds** in these projects. It needs no
+model key. The 95 units included 89 with a passing test and six declared as guidance.
+A separate model check answered all 40 questions as expected on TypeSafe `jev-1.14.0`.
+Those questions measure how the model reads the instructions. The task scores above
+measure whether the generated code or command worked.
+
+Average **input per run** fell from 7,681 to 4,213 tokens across the six projects.
+The size depended on coverage. Vercel UI went from nine files to four, while
+agent-fetch grew from 1,357 to 3,355 input tokens when we added runnable examples.
+We did not measure the time a maintainer spends writing or updating the tests.
+
+<details>
+<summary>Timings, token counts and 12 checks against older commits</summary>
+
+We also ran the current tests against two selected older commits per repository.
+All 12 comparisons detected a difference. Here the tests already reflected the
+later code, so these checks answer a different question from the two forward runs above.
+P means a unit with a passing test, D means a declaration.
 
 | Repository | Commit · Stars · Runner | Units (P/D) | `proof` · `test` | Avg Input Tokens (Prose → SkillUnit) | Historical Commits Caught by `HEAD` Proof |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -92,8 +168,10 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 | [`kaltwrk/spektral`](#kaltwrkspektral) | `4acb4c5` · 227 ⭐ · `vitest` | 18 (17/1) | `0` (0.4s) · 8/8 | 6,076 → 4,986 (-17.9%) | 2/2 (`d5de04d`, `7191aef`) |
 | **6-Repo Aggregate** | **6 repos · 95 units** | **95 (89/6)** | **6/6 · 40/40** | **7,681 → 4,213 (avg)** | **12/12 commits** |
 
+</details>
+
 <details>
-<summary>Initial 5-repo pilot matrix (`gpt-4.1-mini` + `gpt-4o-mini`, 240 runs / condition)</summary>
+<summary>Earlier pilot with GPT-4.1 mini and GPT-4o mini (five projects)</summary>
 
 | Repository | No-skill Tasks (48) | Prose Tasks (48) | SkillUnit Tasks (48) |
 | :--- | :---: | :---: | :---: |
@@ -108,11 +186,59 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 
 </details>
 
----
+## Can you update one block without replacing the skill?
 
-## 5. Per-Repository Drift Findings
+In the comparison above, we replaced each repository's entire skill to test full generation. On [IFC Lite](#ltplus-agifc-lite), replacing the hand-written files lost a working `georef set --map-unit METRE` example while fixing outdated CLI format tables and MCP tool counts.
+
+With [`target` blocks](/docs/proof/#update-one-block), a project keeps its existing `SKILL.md` and generates only the lists, flag tables or examples that drift when code changes. We tested this approach offline on two of the snapshots above without a model key:
+
+- **IFC Lite (`630a20978`)**: wrapping the Models line of `mcp-tools.md` in `<!-- skillunit:start model-tools -->` and `<!-- skillunit:end model-tools -->` caught the four missing `model_*` tools from `buildDefaultToolRegistry().list()` (7 listed vs. 11 registered), updated that line from 7 to 11 names and left the rest of the 608-line skill, including `georef`, byte-for-byte unchanged.
+- **Vercel UI (`12379238`)**: wrapping the adapter list in `SKILL.md` read `packages/*/package.json`, detected the missing `@ui-sdk/angular` package and preserved the remaining hand-written prose.
+
+```js
+import assert from 'node:assert/strict';
+import { unit } from 'skillunit/node-test';
+import { buildDefaultToolRegistry } from './packages/mcp/dist/index.js';
+
+unit('model-tools', { target: './mcp-tools.md' }, (u) => {
+  const tools = buildDefaultToolRegistry()
+    .list()
+    .filter((t) => t.name.startsWith('model_'))
+    .filter((t) => t.scope !== 'export')
+    .map((t) => '`' + t.name + '`')
+    .sort();
+  assert.ok(tools.includes('`model_stats`'));
+  u.value('Models: ' + tools.join(', ') + '.');
+});
+```
+
+Projects that ship an MCP server without Markdown files can also test their live `initialize` instructions and `tools/list` schemas directly with [`ask()` and `inspectMcp`](/docs/questions/#inspect-a-local-mcp-server). We added `target` and `inspectMcp` after running the 144-run study, so the task scores above reflect full skill generation only.
+
+## Method and limits
+
+We selected six open-source JavaScript or TypeScript projects created in 2026 with
+at least 200 stars, a published skill, a permissive license and tests we could run
+locally. We excluded projects where the model already passed 60% or more of runs
+without a skill. That selection favors projects where instructions can help.
+
+For the six-project comparison we set the temperature to 0.2. The model received
+the assigned skill, if any, in context and had no access to a
+terminal or installed dependencies. We graded answers with the project's compiler,
+runtime or CLI and reviewed failed runs with either skill against the raw responses.
+An interactive agent could read more files or retry. Repeated runs of one task share
+the same prompt, and the two skills sometimes covered different features.
+
+## Findings by project
+
+Each example describes the version we tested. Open the details for file names, code
+references and the corresponding upstream changes.
 
 ### `vercel-labs/ui`
+
+When a callback cancelled a change, `act` reported failure and stopped. The skill said the call could still report success.
+
+<details>
+<summary>What the skill said and what the code did</summary>
 
 [`vercel-labs/ui`](https://github.com/vercel-labs/ui) (`Apache-2.0`) · commit `12379238` (`@ui-sdk/core@0.1.0-beta.25`) · created `2026-10-26` · 8,887 ⭐ · `vitest` (`jsdom`) · `packages/core/skills/ui-sdk/` (9 files, 1,133 lines, 1,039 `packages/` commits vs. 33 skill commits) · upstream report: [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → fix [PR #2176](https://github.com/vercel-labs/ui/pull/2176).
 
@@ -127,8 +253,10 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 | Live drift | `build-interface.md` L7–58 component picker table | Omits shipped `Timeline` component (`@ui-sdk/core/timeline` and all 6 framework packages) |
 | Historical (`#463`, `#990`, `#1722`, `#2076`, `#2081`, `#2040`) | Repeated manual skill-sync fixes (`dd7c5495` *"correct stale claims in the ui-sdk skill"*, `911474ee` toast region, `664ebd98` server `agentTools` import, `186f7483` unnamed actionless omission, `48900d3f` button-role Enter/Space) | Caught structurally by live `skillunit proof` (2/2 parent commits caught below) |
 
+</details>
+
 <details>
-<summary>Build stats, historical proof replay, and author-independent blind eval (`vercel-labs/ui`)</summary>
+<summary>Build, historical checks and model scores</summary>
 
 - **SkillUnit build:** 4 files (`SKILL.md` 30 lines + 3 topic files; 274 lines / 14.7 KB vs. prose 9 files / 1,133 lines / 83.9 KB), 12 units (11 proved, 1 declared), `proof` `exit 0` (`1.6 s`), `test` `7/7` (`0.99`–`1.00`, `7,742 in / 311 out tokens`).
 - **Historical commits caught by `HEAD` proof:** `f14f42c7` (parent of `#2040` before button-role Enter/Space) → `exit 1` (`1.7 s`); `63621ef6` (parent of `#2081` before unnamed actionless omission) → `exit 1` (`1.7 s`).
@@ -138,9 +266,12 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 
 </details>
 
----
-
 ### `dashersw/gea`
+
+The skill said `matchRoute` returned a `path`. The result contained only `pattern` and `params`.
+
+<details>
+<summary>What the skill said and what the code did</summary>
 
 [`dashersw/gea`](https://github.com/dashersw/gea) (MIT) · commit `46609c8` (`@geajs/core@1.5.1`, `@geajs/vite-plugin@1.5.0`) · created `2026-03-18` · 1,265 ⭐ · `node:test` · `.cursor/skills/gea-framework/SKILL.md` (556 lines, 277 code commits vs. 9 skill commits) · upstream fix PR: [#249](https://github.com/dashersw/gea/pull/249).
 
@@ -152,8 +283,10 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 | Live drift | L421–426: 4 JSX patterns listed as build-time compiler errors (`<{DynamicTag} />`, `{() => <div />}`, `export function Foo()`, `<>{items.map(...)}</>`) | 0 of 4 throw in `@geajs/vite-plugin@1.5.0`; actual compiler errors (`#168` reassigned `let` in `template()`, `template()` decorators, namespaced/member JSX tags) are absent |
 | [PR #219](https://github.com/dashersw/gea/pull/219) (`638ee01`, fixed) | Pre-`638ee01`: `<div {...props} />` listed as compiler error | HTML element spreads work since `638ee01`; component spreads dropped silently (`#198`) |
 
+</details>
+
 <details>
-<summary>Build stats, historical proof replay, and 3-model eval (`dashersw/gea`)</summary>
+<summary>Build, historical checks and model scores</summary>
 
 - **SkillUnit build:** 5 files (`SKILL.md` 62 lines + 4 topic files; 396 lines / 13.0 KB vs. prose 556 lines / 19.4 KB), 19 units (17 proved, 2 declared), `proof` `exit 0` (`1.0 s`), `test` `5/5` (`1.00`). Scope: `@geajs/core` + `@geajs/vite-plugin` (`@geajs/ssr`, `@geajs/ui`, `@geajs/mobile` views excluded).
 - **Historical commits caught by `HEAD` proof:** `26a605b` (CSS numeric auto-units) → `exit 1` (`1.1 s`); `45b1eb0` (parent of PR `#219` HTML spread) → `exit 1` (`1.1 s`).
@@ -164,9 +297,12 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 
 </details>
 
----
-
 ### `teng-lin/agent-fetch`
+
+The quick start used `npx agent-fetch`. The published package was scoped as `@teng-lin/agent-fetch`.
+
+<details>
+<summary>What the skill said and what the code did</summary>
 
 [`teng-lin/agent-fetch`](https://github.com/teng-lin/agent-fetch) (MIT) · commit `7632d13` (`@teng-lin/agent-fetch@0.1.6`) · created `2026-02-07` · 316 ⭐ · `vitest` · `skills/agent-fetch/SKILL.md` (162 lines, 48 `src/` commits vs. 4 skill commits) · upstream fix PR: [#8](https://github.com/teng-lin/agent-fetch/pull/8).
 
@@ -179,8 +315,10 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 | Live drift | L49–51 omits `--timeout`, `--proxy`, `AGENT_FETCH_COOKIE_FILE`, and programmatic API | `--timeout` (default `20000` ms), `--proxy`, SSRF checks, and 9 exported API functions exist in `src/cli.ts` and `src/index.ts` |
 | Historical (`2c58f63` → `ef53d60`) | Frozen at 113 lines for 37 days (45 commits across `v0.1.1`–`v0.1.6`) | `--version`, `--timeout`, `--select`/`--remove`/PDF/`crawl`, `--proxy`/`--cookie`, and `--cookie-file` ([PR #6](https://github.com/teng-lin/agent-fetch/pull/6)) shipped before `SKILL.md` was updated |
 
+</details>
+
 <details>
-<summary>Build stats, historical proof replay, and 3-model eval (`teng-lin/agent-fetch`)</summary>
+<summary>Build, historical checks and model scores</summary>
 
 - **SkillUnit build:** 4 files (`SKILL.md` 48 lines + 3 topic files; 207 lines / 11.2 KB vs. prose 162 lines / 4.5 KB), 16 units (16 proved, 0 declared), `proof` `exit 0` (`0.9 s`), `test` `6/6` (`1.00`).
 - **Historical commits caught by `HEAD` proof:** `64ce8b7` (parent of PR `#6` `--cookie-file`) → `exit 1` (`1.0 s`); `cc21ef1` (parent of PR `#35` IPv6 SSRF fix) → `exit 1` (`1.0 s`).
@@ -191,9 +329,12 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 
 </details>
 
----
-
 ### `kaltwrk/spektral`
+
+The shader example omitted a required input, `@builtin(global_invocation_id)`. The runtime checks for it.
+
+<details>
+<summary>What the skill said and what the code did</summary>
 
 [`kaltwrk/spektral`](https://github.com/kaltwrk/spektral) (MIT) · commit `4acb4c5` (`spektral@0.17.2`) · created `2026-02-28` · 227 ⭐ · `vitest` (headless Node, no physical GPU) · `SKILL.md` (509 lines, 280 `packages/` commits vs. 13 skill commits) · upstream fix PR: [#75](https://github.com/kaltwrk/spektral/pull/75).
 
@@ -205,8 +346,10 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 | Live drift | L123: *"`ComputePass` shader must contain `@compute`, `@workgroup_size(...)`, and a `fn compute(...)` entrypoint."* | `assertComputeContract` also requires `@builtin(global_invocation_id)` in `fn compute(...)` |
 | [PR #62](https://github.com/kaltwrk/spektral/pull/62) (`8b5c4e1`, live) | L49: docs path `apps/web/src/lib/content/docs`; L65–77: canvas attr forwarding listed only under Vue | Docs moved to `apps/web/src/lib/site/content/docs/`; React and Svelte also forward native canvas attrs and block `width`/`height` |
 
+</details>
+
 <details>
-<summary>Build stats, historical proof replay, and blind + pilot evals (`kaltwrk/spektral`)</summary>
+<summary>Build, historical checks and model scores</summary>
 
 - **SkillUnit build:** 5 files (`SKILL.md` 56 lines + 4 topic files; 317 lines / 16.5 KB vs. prose 509 lines / 23.3 KB), 18 units (17 proved, 1 declared), `proof` `exit 0` (`0.4 s`), `test` `8/8` (`0.88`–`1.00`).
 - **Historical commits caught by `HEAD` proof:** `d5de04d` (`0.17.1`, before texture UV flip) → `exit 1` (`0.5 s`); `7191aef` (`0.17.0`, before UV flip + React `usePointer` mount fix) → `exit 1` (`0.4 s`).
@@ -217,9 +360,12 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 
 </details>
 
----
-
 ### `dannote/figma-use`
+
+The CLI required coordinates for creation commands. Several examples omitted both `--x` and `--y`.
+
+<details>
+<summary>What the skill said and what the code did</summary>
 
 [`dannote/figma-use`](https://github.com/dannote/figma-use) (MIT) · commit `7bfa9ba` (`figma-use@0.13.5`) · created `2026-01-17` · 617 ⭐ · `node:test` via `tsx` · `SKILL.md` (674 lines + `REFERENCE.md` 494 lines, 220 `packages/` commits vs. 66 `SKILL.md` commits) · upstream fix PR: [#20](https://github.com/dannote/figma-use/pull/20).
 
@@ -233,8 +379,10 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 | Live drift | `SKILL.md` L359–366: unified diff example omits `@@ -1,3 +1,3 @@` hunk header | `parseFigmaPatch()` throws `Error: Unknown line 3 " type: FRAME"` without a valid hunk header |
 | Live drift | `SKILL.md` L134: `export jsx` minified by default; `REFERENCE.md`: `create star --outer-radius`, `create polygon --radius`, `set rotation <id> 45`, `node move --dx`, `find --exact`, `variable bind <node-id>` | `export/jsx.ts` defaults to `pretty: true`; `create star`/`polygon` require `--size`; `set rotation` requires `--angle`; `variable bind` requires `--node`; `find --exact` and `node move --dx` do not exist |
 
+</details>
+
 <details>
-<summary>Build stats, historical proof replay, and blind + pilot evals (`dannote/figma-use`)</summary>
+<summary>Build, historical checks and model scores</summary>
 
 - **SkillUnit build:** 5 files (`SKILL.md` 42 lines + 4 topic files; 245 lines / 12.8 KB vs. prose 674 lines / 18.7 KB), 13 units (12 proved, 1 declared), `proof` `exit 0` (`1.7 s`), `test` `7/7` (`0.90`–`1.00`). Scope: `packages/cli`, `packages/linter`, `packages/plugin` (`rpc.ts`, `query.ts`).
 - **Historical commits caught by `HEAD` proof:** `6ffadcc` (`v0.13.4`, before PR `#16` custom CDP port) → `exit 1` (`1.3 s`); `6835ab9` (before pipe transport) → `exit 1` (`1.3 s`).
@@ -245,9 +393,33 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 
 </details>
 
----
-
 ### `LTplus-AG/ifc-lite`
+
+The existing skill won 15/24 to 12/24 with both models. Each model missed a
+different task with the generated skill.
+
+- **GPT-4.1** created both walls, then used `georef set --unit METRE` on all
+  three attempts. The CLI rejected `--unit`, so the script stopped before
+  validation. The existing skill showed `--map-unit METRE` in a working example.
+  The generated skill left out `georef`. As a diagnostic, we replayed each
+  saved script with only that flag corrected. All three went from 2/5 to 5/5
+  checks. The scores above count the original attempts.
+- **GPT-4.1 mini** passed georeferencing all three times. It failed the query
+  task instead. Two scripts returned the wrong shape for the spatial tree.
+  The third passed two IDs to a command that expects one. The generated skill
+  listed `--spatial`. The existing skill showed a full command. All three
+  scripts with the existing skill used that flag and all three with the
+  generated skill omitted it.
+
+Both skills scored 0/9 complete runs on the three MCP tasks with each model.
+For GPT-4.1, SkillUnit gained nine individual checks on MCP and lost nine on
+georeferencing. That explains the tie at 78/108 checks. A run only counts as a
+pass when every check in it passes.
+
+The skill recommended `--json` everywhere. For `export` and `schedule`, the CLI needed `--format json` to produce JSON instead of CSV.
+
+<details>
+<summary>What the skill said and what the code did</summary>
 
 [`LTplus-AG/ifc-lite`](https://github.com/LTplus-AG/ifc-lite) (`MPL-2.0`) · commit `630a20978` (`@ifc-lite/cli@0.51.2`, `@ifc-lite/sdk@11.2.0`, `@ifc-lite/create@6.3.0`, `@ifc-lite/mcp@0.38.0`) · created `2026-01-10` · 516 ⭐ · `vitest` + `tsc --noEmit` · `.claude/skills/use-ifclite/` (3 files, 608 lines, 812 package commits vs. 19 skill commits; 509 commits since PR `#11825`) · upstream fix PR: [#13204](https://github.com/LTplus-AG/ifc-lite/pull/13204) (merged).
 
@@ -261,8 +433,10 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 | Live drift | `cli-reference.md` L199: `create wall --from-json` without casing note; `help.ts` lists 28 element types | `ELEMENT_TYPES` has **29** types; `--from-json` reads PascalCase keys and silently falls back to defaults on camelCase |
 | [PR #11825](https://github.com/LTplus-AG/ifc-lite/pull/11825) (`3e4871d2d`, fixed `2026-11-28`) | Pre-`3e4871d2d`: *"every command takes `--json`"*, *"~70 tools"*, 23 of 45 commands listed | Multi-agent docs pass edited 100 files (+1,896/-1,045 lines); 509 subsequent commits introduced the 6 live drifts above |
 
+</details>
+
 <details>
-<summary>Build stats, historical proof replay, and blind + pilot evals (`LTplus-AG/ifc-lite`)</summary>
+<summary>Build, historical checks and model scores</summary>
 
 - **SkillUnit build:** 4 files (`SKILL.md` 70 lines + 3 topic files; 251 lines / 15.7 KB vs. prose 608 lines / 29.8 KB), 17 units (16 proved, 1 declared), `proof` `exit 0` (`4.7`–`5.3 s`), `test` `7/7` (`0.93`–`1.00`). Scope: headless CLI, `@ifc-lite/create`, `@ifc-lite/sdk`, live MCP tool catalog (viewer REST/bridge, OCI, `flow`, `bsdd`, `georef`, `ids` excluded).
 - **Historical commits caught by `HEAD` proof:** `2630abef3` (before `model_door_topology`) → `exit 1` (`5.2 s`); `049e59f01` (before `--format geoparquet` & `props --id` guard) → `exit 1` (`3.5 s`).
@@ -274,10 +448,3 @@ All 6 repositories passed `skillunit proof` (`exit 0`, `0.4–4.8 s` typical, `5
 </details>
 
 ---
-
-## 6. Methodology & Limitations
-
-- **Selection criteria:** Open-source TypeScript/JavaScript repositories created in 2026 (`≥ 200` ⭐, permissive license, official `SKILL.md` in-repo, locally runnable tests, non-contamination gate `< 60%` pass rate without skill).
-- **Skill size varies by scope:** Average input tokens were `~4,213` for SkillUnit vs. `~7,681` for prose across the 6 repos, ranging from `-76.9%` on `vercel-labs/ui` (concise core contract vs. 9-file handbook) to `+147.2%` on `agent-fetch` (runnable examples replacing a short summary).
-- **Single-turn evaluation:** Models received one turn with the skill in context and no terminal or `node_modules` access. An interactive agent with terminal access may self-correct some errors on a subsequent turn at higher token/latency cost (except on silent behavioral failures).
-- **Independent verification:** Every failed `prose` and `skillunit` run was audited against raw responses to eliminate grader bugs; `skillunit proof` ran live (`exit 0`) on all 6 configurations, and `skillunit test` passed `40/40` verdicts on `typesafe · jev-1.14.0`.

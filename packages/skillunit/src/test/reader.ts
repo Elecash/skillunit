@@ -103,6 +103,14 @@ export function framing(context?: string, withReferences = false, yesNo = false)
   return context ? `${base} What the skill is about: ${context}` : base;
 }
 
+function stateFraming(context: string | undefined, yesNo: boolean): string {
+  const unknown = yesNo ? 'give yes and no the same probability' : 'answer `none`';
+  return 'The state contains instructions, tool definitions or outputs given to an AI coding agent. ' +
+    'Answer only from the state, never from general knowledge. Compare quoted names, commands and paths character by character. ' +
+    `If the state does not settle the question or no option matches, ${unknown}.` +
+    (context ? ` Context: ${context}` : '');
+}
+
 /** Question id for phrasing `i` of a test. A test with one phrasing uses its id. */
 function questionKey(test: TestCase, i: number): string {
   return test.scenarios.length === 1 ? test.id : `${test.id}#${i + 1}`;
@@ -113,8 +121,10 @@ export function buildRequest(
   tests: TestCase[],
   context?: string,
   references: Record<string, string> = {},
+  snapshot?: { state: unknown },
 ): DecisionRequest {
   const withReferences = Object.keys(references).length > 0;
+  const instructions = (yesNo: boolean) => snapshot ? stateFraming(context, yesNo) : framing(context, withReferences, yesNo);
   const questions: DecisionQuestion[] = [];
   for (const test of tests) {
     test.scenarios.forEach((scenario, i) => {
@@ -122,17 +132,22 @@ export function buildRequest(
       if (test.options) {
         question.options = [
           ...Object.entries(test.options).map(([id, description]) => (description === null ? { id } : { id, description })),
-          { id: NONE, description: NONE_DESCRIPTION },
+          { id: NONE, description: snapshot ? 'None of the options above matches what the state says, or the state does not settle this' : NONE_DESCRIPTION },
         ];
       } else {
-        question.instructions = framing(context, withReferences, true);
+        question.instructions = instructions(true);
       }
       questions.push(question);
     });
   }
+  if (snapshot) {
+    const value = snapshot.state;
+    const state = value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : { state: value };
+    return { instructions: instructions(false), state, questions };
+  }
   const state: Record<string, unknown> = { skill: skillText };
   if (withReferences) state.references = references;
-  return { instructions: framing(context, withReferences), state, questions };
+  return { instructions: instructions(false), state, questions };
 }
 
 /**

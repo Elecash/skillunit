@@ -30,6 +30,8 @@ The first command runs **Proof** (compiles your skill from passing unit tests an
 
 ## Setting up by hand
 
+Already have a README or skill? [Generate one block](proof.md#update-one-block) and keep the rest of the document as it is.
+
 To configure a project yourself without an agent:
 
 ```sh

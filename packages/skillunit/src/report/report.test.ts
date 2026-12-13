@@ -177,7 +177,7 @@ describe('reporters', () => {
 
   it('json: the report as it is, with the schema', () => {
     const json = JSON.parse(render(full, 'json', options));
-    expect(json).toMatchObject({ schema: 8, command: 'check', ok: false });
+    expect(json).toMatchObject({ schema: 9, command: 'check', ok: false });
     expect(json.test.requests[0].verdicts[1].borderline).toBe(true);
     expect(json.units).toEqual(units);
   });

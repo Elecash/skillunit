@@ -87,7 +87,7 @@ describe('a skill built from the records alone', () => {
     expect(retries).toContain(`Right:\n\n${F}ts\nawait tf.get(url, { retry: 3 });\n${F}\n`);
     // A file with no unit has no rules.
     expect(readFileSync(join(root, 'skill/features/clients.md'), 'utf8')).toBe('# tinyfetch — clients\n\nA client holds a base URL.\n');
-    expect(result.units.map((u) => `${u.id} ${u.from} ${u.file} ${u.setup.file}:${u.setup.line}`)).toEqual([
+    expect(result.units.map((u) => `${u.id} ${u.from} ${u.file} ${u.setup!.file}:${u.setup!.line}`)).toEqual([
       'retry-defaults test features/retries.md ../tests/retries.test.ts:4',
       'retry-idempotent-only declared features/retries.md ../tests/retries.test.ts:4',
       'await-every-request test SKILL.md ../tests/index.test.ts:5',
@@ -156,5 +156,157 @@ describe('a skill built from the records alone', () => {
   it('a record of a file is held to the checks of setup()', () => {
     const root = project({ ...GOOD, 'tmp/skill-units/f.json': file('clients', 'tests/clients.test.ts', 2, { skillFile: 'features/clients.md', title: 'Clients, 2 kinds', when: 'W', description: 'D.' }) });
     expect(run(root, true).result.problems.map((p) => p.message)).toContainEqual(expect.stringMatching(/^f\.json: setup `clients`: the number 2 in `title`/));
+  });
+
+  it('builds a two-level index tree with relative links, with and without units on the sub-index', () => {
+    const base = {
+      'tests/index.test.ts': '',
+      'tests/widgets.test.ts': '',
+      'tests/button.test.ts': '',
+      'tests/checkbox.test.ts': '',
+      'tests/dialog.test.ts': '',
+      'tmp/skill-units/a.json': file('ui', 'tests/index.test.ts', 1, {
+        skillFile: 'SKILL.md',
+        title: 'UI',
+        description: 'UI widgets.',
+        frontmatter: { name: 'ui', description: 'Build UI with widgets.' },
+      }),
+      'tmp/skill-units/b.json': file('widgets', 'tests/widgets.test.ts', 2, {
+        skillFile: 'references/widgets.md',
+        title: 'Widgets',
+        when: 'Look up widget docs',
+        description: 'Per-widget reference files.',
+      }),
+      'tmp/skill-units/c.json': file('button', 'tests/button.test.ts', 3, {
+        skillFile: 'references/widgets/button.md',
+        title: 'Button',
+        when: 'Render a button',
+        description: 'Button reference.',
+        index: 'references/widgets.md',
+      }),
+      'tmp/skill-units/d.json': file('checkbox', 'tests/checkbox.test.ts', 4, {
+        skillFile: 'references/widgets/checkbox.md',
+        title: 'Checkbox',
+        when: 'Render a checkbox',
+        description: 'Checkbox reference.',
+        index: 'references/widgets.md',
+      }),
+      'tmp/skill-units/e.json': file('dialog', 'tests/dialog.test.ts', 5, {
+        skillFile: 'other/dialog.md',
+        title: 'Dialog',
+        when: 'Render a dialog',
+        description: 'Dialog reference.',
+        index: 'references/widgets.md',
+      }),
+    };
+
+    // Sub-index with zero units of its own.
+    const noUnits = project(base);
+    const first = run(noUnits, true);
+    expect(first.result.problems.map(show)).toEqual([]);
+    expect(readFileSync(join(noUnits, 'skill/SKILL.md'), 'utf8')).toBe(
+      [
+        '---',
+        'name: ui',
+        'description: Build UI with widgets.',
+        '---',
+        '',
+        '# UI',
+        '',
+        'UI widgets.',
+        '',
+        '## Where to look',
+        '',
+        '| Task | File |',
+        '| --- | --- |',
+        '| Look up widget docs | [references/widgets.md](references/widgets.md) |',
+        '',
+      ].join('\n'),
+    );
+    expect(readFileSync(join(noUnits, 'skill/references/widgets.md'), 'utf8')).toBe(
+      [
+        '# Widgets',
+        '',
+        'Per-widget reference files.',
+        '',
+        '## Where to look',
+        '',
+        '| Task | File |',
+        '| --- | --- |',
+        '| Render a dialog | [../other/dialog.md](../other/dialog.md) |',
+        '| Render a button | [widgets/button.md](widgets/button.md) |',
+        '| Render a checkbox | [widgets/checkbox.md](widgets/checkbox.md) |',
+        '',
+      ].join('\n'),
+    );
+    expect(first.origin('references/widgets.md', 10)).toEqual({ kind: 'test', file: '../tests/button.test.ts', line: 3 });
+
+    // Sub-index with its own unit renders `## Where to look` above `## Rules`.
+    const withUnits = project({
+      ...base,
+      'tmp/skill-units/f.json': unit('widgets-rule', 'tests/widgets.test.ts', 10, {
+        setup: 'widgets',
+        order: 0,
+        kind: 'rule',
+        when: 'picking a widget.',
+        do: 'read its page first.',
+      }),
+    });
+    const second = run(withUnits, true);
+    expect(second.result.problems.map(show)).toEqual([]);
+    const widgetsText = readFileSync(join(withUnits, 'skill/references/widgets.md'), 'utf8');
+    expect(widgetsText.indexOf('## Where to look')).toBeGreaterThan(-1);
+    expect(widgetsText.indexOf('## Rules')).toBeGreaterThan(widgetsText.indexOf('## Where to look'));
+    expect(widgetsText).toContain('### rule: widgets-rule');
+  });
+
+  it('reports an undeclared `index` target and cycles between sub-indexes', () => {
+    const missing = project({
+      ...GOOD,
+      'tests/button.test.ts': '',
+      'tmp/skill-units/g.json': file('button', 'tests/button.test.ts', 7, {
+        skillFile: 'references/widgets/button.md',
+        title: 'Button',
+        when: 'Render a button',
+        description: 'Button reference.',
+        index: 'references/widgets.md',
+      }),
+    });
+    expect(run(missing, true).result.problems.map(show)).toEqual([
+      '../tests/button.test.ts:7 -: `index` is `references/widgets.md`, which no `setup()` declares',
+    ]);
+
+    const cycle = project({
+      ...GOOD,
+      'tests/a.test.ts': '',
+      'tests/b.test.ts': '',
+      'tests/c.test.ts': '',
+      'tmp/skill-units/g.json': file('alpha', 'tests/a.test.ts', 3, {
+        skillFile: 'a.md',
+        title: 'Alpha',
+        when: 'Alpha',
+        description: 'Alpha.',
+        index: 'b.md',
+      }),
+      'tmp/skill-units/h.json': file('beta', 'tests/b.test.ts', 4, {
+        skillFile: 'b.md',
+        title: 'Beta',
+        when: 'Beta',
+        description: 'Beta.',
+        index: 'a.md',
+      }),
+      'tmp/skill-units/i.json': file('gamma', 'tests/c.test.ts', 5, {
+        skillFile: 'c.md',
+        title: 'Gamma',
+        when: 'Gamma',
+        description: 'Gamma.',
+        index: 'a.md',
+      }),
+    });
+    expect(run(cycle, true).result.problems.map(show)).toEqual([
+      '../tests/a.test.ts:3 -: `index` forms a cycle (a.md -> b.md -> a.md): every file must reach `SKILL.md`',
+      '../tests/b.test.ts:4 -: `index` forms a cycle (b.md -> a.md -> b.md): every file must reach `SKILL.md`',
+      '../tests/c.test.ts:5 -: `index` forms a cycle (a.md -> b.md -> a.md): every file must reach `SKILL.md`',
+    ]);
   });
 });

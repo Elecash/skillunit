@@ -34,8 +34,8 @@ export interface Thresholds {
 }
 
 export interface Config {
-  /** Absolute path of the folder with SKILL.md. */
-  skill: string;
+  /** Absolute path of the folder with SKILL.md, or false for state questions alone. */
+  skill: string | false;
   context?: string;
   model: ModelConfig;
   thresholds: Thresholds;
@@ -117,8 +117,9 @@ export function loadConfig(path?: string): Config {
   config.skill = root;
 
   if (raw.skill !== undefined) {
-    if (typeof raw.skill !== 'string') throw fail('`skill` must be a path');
-    config.skill = resolve(root, raw.skill);
+    if (raw.skill === false) config.skill = false;
+    else if (typeof raw.skill === 'string' && raw.skill.trim()) config.skill = resolve(root, raw.skill);
+    else throw fail('`skill` must be a path or false');
   }
   if (raw.context !== undefined) {
     if (typeof raw.context !== 'string') throw fail('`context` must be text');

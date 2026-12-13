@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname, join, relative } from 'node:path';
 import { and, code, key, or, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
-import { INIT, OPTIONS } from '../commands.js';
+import { EXIT, INIT, OPTIONS } from '../commands.js';
 import { CONFIG_FILE, DEFAULT_PROOF_UNITS, DEFAULT_THRESHOLDS, FORMAT_FILE, loadConfig, PROOF_KEYS, SETTINGS_KEYS, type ModelConfig, type Thresholds } from '../config.js';
 import { ENV_FILE, loadEnv } from '../env.js';
 import { init, RUNNERS_DOC, suggestedRun } from '../init.js';
@@ -91,6 +91,18 @@ describe('setup.md', () => {
       }
     },
   );
+
+  unit('state-only', {
+    when: 'a project checks instructions or tool output without building a skill folder.',
+    do: `set \`${setting('skill')}: false\` and run the tests with \`proof.run\`. Use \`ask()\` with \`state\`. Leave out \`setup()\`, \`unit()\` and file questions. Run \`${BIN} check --dry-run\` to check the requests locally. There is no folder for \`--write\`.`,
+  }, async () => {
+    const p = await project(({ ask }) => {
+      ask('can-retry', { state: 'Retry on timeout.', scenario: 'A request times out.', question: 'May it retry?', expect: 'yes' });
+    }, { settings: 'skill: false\nproof: {}\n' });
+    expect(loadConfig(join(p.root, CONFIG_FILE)).skill).toBe(false);
+    expect((await cli(p.root, ['check', '--dry-run'])).status).toBe(0);
+    expect((await cli(p.root, ['proof', '--write'])).status).toBe(EXIT.usage);
+  });
 
   unit('settings-keys', { when: `the code writes or reads \`${CONFIG_FILE}\`.` }, (u) => {
     const valid: Record<Setting, string> = {
