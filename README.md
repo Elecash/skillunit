@@ -19,7 +19,7 @@ Compatibility
 **SKILLUNIT DOES NOT CHECK WHETHER AN AGENT FOLLOWS THE SKILL.** No check can promise that: an
 agent can read a true and clear skill and still do something else. SkillUnit checks the skill itself.
 
-In [a study of six projects](https://skillunit.dev/benchmarks/), GPT-4.1 passed 101 of 144 runs with skills built from tests and 71 with the existing skills. The study also shows which changes CI caught and where the existing skill worked better.
+In [a study of six projects](https://skillunit.dev/benchmarks/), GPT-4.1 passed 104 of 144 runs with full skills built from tests and 102 of 144 when SkillUnit only updated marked `target` blocks inside each project's existing skill (keeping 80% of the original lines untouched), compared to 71 with the existing skills alone. The study also shows blind scores across two models, which changes CI caught, and what each check cost.
 
 ## Quick start
 

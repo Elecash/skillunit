@@ -166,6 +166,10 @@ site-search button[data-open-modal]:hover {
   color: var(--sl-color-accent);
 }
 
+.bench-results div.su-bar-target strong {
+  color: var(--sl-color-accent-high);
+}
+
 .sl-markdown-content .bench-results i {
   grid-column: 1 / -1;
   height: 0.625rem;
@@ -176,4 +180,8 @@ site-search button[data-open-modal]:hover {
 
 .bench-results div:first-of-type i {
   --bar: var(--sl-color-accent);
+}
+
+.bench-results div.su-bar-target i {
+  --bar: var(--sl-color-accent-high);
 }

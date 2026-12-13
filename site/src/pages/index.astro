@@ -221,31 +221,41 @@ const models = [
                 <thead>
                   <tr>
                     <th scope="col">Metric</th>
-                    <th scope="col" class="col-su">SkillUnit</th>
-                    <th scope="col">Hand-written <code>SKILL.md</code></th>
+                    <th scope="col" class="col-su-target">Target blocks</th>
+                    <th scope="col" class="col-su">Full build</th>
+                    <th scope="col">Hand-written</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <th scope="row">GPT-4.1 runs passed</th>
-                    <td class="col-su"><strong>101 / 144</strong></td>
+                    <th scope="row">GPT-4.1 runs</th>
+                    <td class="col-su-target"><strong>102 / 144</strong></td>
+                    <td class="col-su"><strong>104 / 144</strong></td>
                     <td>71 / 144</td>
                   </tr>
                   <tr>
                     <th scope="row">Pass rate</th>
-                    <td class="col-su"><strong>70.1%</strong></td>
+                    <td class="col-su-target"><strong>70.8%</strong></td>
+                    <td class="col-su"><strong>72.2%</strong></td>
                     <td>49.3%</td>
                   </tr>
                   <tr>
-                    <th scope="row">Avg. input per run</th>
-                    <td class="col-su"><strong>4,213 tokens</strong></td>
-                    <td>7,681 tokens</td>
+                    <th scope="row">Blind suite (192)</th>
+                    <td class="col-su-target"><strong>53.1%</strong></td>
+                    <td class="col-su"><strong>52.6%</strong></td>
+                    <td>35.4%</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Avg. input / run</th>
+                    <td class="col-su-target">9,195 tok</td>
+                    <td class="col-su"><strong>4,246 tok</strong></td>
+                    <td>7,681 tok</td>
                   </tr>
                 </tbody>
               </table>
             </div>
             <div class="bench-footer">
-              <span>6 projects · 48 tasks · 3 runs per task</span>
+              <span>6 projects · 80% original lines kept in target mode</span>
               <a href="/benchmarks/" class="bench-link">Read the benchmark →</a>
             </div>
           </div>
@@ -1278,8 +1288,9 @@ Decide: where `unit()` comes from.
     border-collapse: separate;
     border-spacing: 0;
     font-size: 14px;
-    --label-su: "SkillUnit";
-    --label-prose: "Hand-written SKILL.md";
+    --label-target: "Target blocks";
+    --label-su: "Full build";
+    --label-prose: "Hand-written";
   }
 
   .bench-table thead th {
@@ -1287,7 +1298,7 @@ Decide: where `unit()` comes from.
     inset-block-start: 0;
     z-index: 1;
     background: #0D110E;
-    padding: 14px 18px;
+    padding: 14px 14px;
     text-align: left;
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 12px;
@@ -1301,9 +1312,13 @@ Decide: where `unit()` comes from.
     color: #4ADE80;
   }
 
+  .bench-table thead th.col-su-target {
+    color: #86EFAC;
+  }
+
   .bench-table tbody th,
   .bench-table tbody td {
-    padding: 14px 18px;
+    padding: 13px 14px;
     text-align: left;
     border-bottom: 1px solid #1E2620;
   }
@@ -1319,6 +1334,7 @@ Decide: where `unit()` comes from.
     background: #0E1210;
     font-weight: 500;
     color: #E7ECE8;
+    white-space: nowrap;
   }
 
   .bench-table tbody td {
@@ -1329,7 +1345,7 @@ Decide: where `unit()` comes from.
   }
 
   .bench-table tbody td.col-su {
-    background: rgba(74, 222, 128, 0.04);
+    background: rgba(74, 222, 128, 0.045);
     color: #4ADE80;
   }
 
@@ -1338,7 +1354,17 @@ Decide: where `unit()` comes from.
     color: #4ADE80;
   }
 
-  @container (width < 420px) {
+  .bench-table tbody td.col-su-target {
+    background: rgba(134, 239, 172, 0.03);
+    color: #86EFAC;
+  }
+
+  .bench-table tbody td.col-su-target strong {
+    font-weight: 600;
+    color: #86EFAC;
+  }
+
+  @container (width < 460px) {
     .bench-table,
     .bench-table thead,
     .bench-table tbody,
@@ -1375,17 +1401,24 @@ Decide: where `unit()` comes from.
       white-space: normal;
     }
 
-    .bench-table tbody td.col-su {
+    .bench-table tbody td.col-su,
+    .bench-table tbody td.col-su-target {
       background: transparent;
     }
 
     .bench-table tbody td:nth-child(2)::before {
-      content: var(--label-su) ": ";
+      content: var(--label-target) ": ";
       color: #7C8880;
       font-weight: 400;
     }
 
     .bench-table tbody td:nth-child(3)::before {
+      content: var(--label-su) ": ";
+      color: #7C8880;
+      font-weight: 400;
+    }
+
+    .bench-table tbody td:nth-child(4)::before {
       content: var(--label-prose) ": ";
       color: #7C8880;
       font-weight: 400;
