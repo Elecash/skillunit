@@ -43,7 +43,9 @@ Only `--changed` reads git history.
 
 `--changed` selects a question when the test file declaring it changes. Editing just
 `expect` therefore selects all questions declared in that test file. File questions also
-run when their Markdown file or a file in `with` changes.
+run when their Markdown file or a file in `with` changes. With `with: 'all'`, adding,
+editing, moving or deleting a Markdown reference also selects the question, even if
+the reference has no `target` blocks. The reader skips hidden paths and `node_modules`.
 
 A test can import data from anywhere. To cover those inputs, changes anywhere outside the
 skill folder select every `state` question. With `skill: false` any repository change selects

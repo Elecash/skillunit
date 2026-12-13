@@ -205,9 +205,9 @@ const models = [
           <div class="hero-copy">
             <h1>Catch outdated agent instructions before they reach your users.</h1>
             <p class="lead">
-              Update marked blocks inside a <code>SKILL.md</code> you already write by hand, or build
-              the whole skill from your unit tests. Every flag, constant, example, and MCP tool schema
-              stays checked in CI for Claude Code, Cursor, Codex, and <code>skills.sh</code>.
+              Keep the <code>SKILL.md</code> you already write by hand. Use your unit tests to update
+              just the blocks you mark, or generate the whole skill. CI catches changes to the flags,
+              defaults, and examples your tests cover.
             </p>
             <div class="cta-row">
               <a href="/docs/" class="btn-primary">Quick Start</a>
@@ -690,14 +690,14 @@ Decide: where `unit()` comes from.
 
         <section id="mcp" class="section">
           <p class="eyebrow">05 · mcp tool routing</p>
-          <h2>Test which tool an agent picks in your MCP.</h2>
+          <h2>Can a model pick the right MCP tool?</h2>
           <p class="section-lead">
-            Operational MCP servers keep their guidance in <code>initialize</code> instructions, tool
-            descriptions, and JSON Schemas rather than in a <code>SKILL.md</code> folder. Set
-            <a href="/docs/configuration/#without-a-skill-folder"><code>skill: false</code></a> in
-            <code>skillunit.yaml</code>, inspect your local stdio server with
-            <a href="/docs/questions/#inspect-a-local-mcp-server"><code>inspectMcp</code></a>, and
-            verify that agents route each task to the right tool.
+            Use <a href="/docs/questions/#inspect-a-local-mcp-server"><code>inspectMcp</code></a>
+            to read instructions, tool descriptions, and schemas from your local stdio server.
+            Give the model a scenario and a list of tools to choose from. SkillUnit checks its
+            answer without calling any tools. If you have no <code>SKILL.md</code>, set
+            <a href="/docs/configuration/#without-a-skill-folder"><code>skill: false</code></a>
+            in <code>skillunit.yaml</code>.
           </p>
           <div class="split-code test-split">
             <div class="code-card code-card-test mcp-card-left">
@@ -741,8 +741,8 @@ Decide: where `unit()` comes from.
                 <h3>Overlapping tool descriptions</h3>
                 <p>
                   Someone edits <code>catalog_open</code> to say "Open a document by ID or title"
-                  while its <code>inputSchema</code> only accepts <code>docId</code>. CI catches the
-                  routing ambiguity before publish.
+                  while its <code>inputSchema</code> only accepts <code>docId</code>. The model
+                  now picks <code>open</code> before it has an ID, so the test fails.
                 </p>
                 <pre class="output-box">test  <span class="err">✗</span> Catalog MCP › lookup-by-title  open 0.61
   expected:  search</pre>
@@ -806,8 +806,8 @@ Decide: where `unit()` comes from.
               <div class="card">
                 <h3>2. Imported directly into your MCP</h3>
                 <p>
-                  Your MCP bundles the exact same tested Markdown with <code>?raw</code> or
-                  <code>readFileSync</code>, so your MCP tools and <code>SKILL.md</code> never diverge.
+                  Use <code>?raw</code> or <code>readFileSync</code> to load the same tested
+                  Markdown that your <code>SKILL.md</code> links to.
                 </p>
                 <pre class="output-box"><span class="hl-bright">import</span> datePickerMd <span class="hl-bright">from</span>
   <span class="hl-str">'../../../skill/references/widgets/date-picker.md?raw'</span>;

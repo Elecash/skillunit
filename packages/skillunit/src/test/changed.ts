@@ -5,8 +5,11 @@
  */
 import { existsSync, realpathSync } from 'node:fs';
 import { join, posix, relative, sep } from 'node:path';
+import { isMarkdownPath } from '../files.js';
 import { defaultBase, Git } from '../git.js';
 import { ConfigError } from '../problems.js';
+import { normalizeSkillPath } from '../unit/contract.js';
+import type { Question } from './questions.js';
 import type { Selection } from './runner.js';
 
 export interface ChangedSince {
@@ -19,8 +22,21 @@ export interface ChangedSince {
   outside?: boolean;
 }
 
+/** With targets, the skill covers declared documents and the files questions read. */
+export function targetScope(documents: string[], questions: Question[]) {
+  const files = new Set(documents);
+  let allMarkdown = false;
+  for (const q of questions) {
+    if ('state' in q) continue;
+    files.add(normalizeSkillPath(q.file));
+    if (q.withFiles === 'all') allMarkdown = true;
+    else for (const file of q.withFiles) files.add(normalizeSkillPath(file));
+  }
+  return (file: string) => files.has(file) || (allMarkdown && isMarkdownPath(file));
+}
+
 /** The skill files that differ in the working tree from the merge base of `base` and HEAD. */
-export function changedSkillFiles(skill: string | false, base?: string, cwd = process.cwd(), owned?: ReadonlySet<string>): ChangedSince {
+export function changedSkillFiles(skill: string | false, base?: string, cwd = process.cwd(), owns?: (file: string) => boolean): ChangedSince {
   const skillDir = realpathSync(skill || cwd);
   const git = new Git(skillDir);
   const top = git.top();
@@ -31,7 +47,7 @@ export function changedSkillFiles(skill: string | false, base?: string, cwd = pr
   const skillPath = relative(realpathSync(top), skillDir).split(sep).join('/');
   const prefix = skillPath ? `${skillPath}/` : '';
   const paths = new Git(top).changedSince(commit);
-  const inSkill = (p: string) => p.startsWith(prefix) && (!owned || owned.has(posix.normalize(p.slice(prefix.length))));
+  const inSkill = (p: string) => p.startsWith(prefix) && (!owns || owns(p.slice(prefix.length)));
   const files = skill === false ? [] : paths.filter(inSkill).map((p) => p.slice(prefix.length));
   const declarations = new Set(paths.map((p) => join(top, p)));
   return { ref, commit, files, declarations, outside: paths.length > files.length };
@@ -40,7 +56,7 @@ export function changedSkillFiles(skill: string | false, base?: string, cwd = pr
 export function changedSelection(changed: ChangedSince): Selection {
   const files = new Set(changed.files);
   const norm = (p: string) => posix.normalize(p.split('\\').join('/'));
-  const anyMarkdown = changed.files.some((f) => f.endsWith('.md'));
+  const anyMarkdown = changed.files.some(isMarkdownPath);
 
   return (q) => {
     const file = q.declared.file;
