@@ -22,12 +22,12 @@ tasks, each repeated three times.
   <div><span>No skill</span><strong>5 / 144 · 3.5%</strong><i aria-hidden="true" style="--score:3.5%"></i></div>
 </figure>
 
-*SkillUnit’s author ran this study in December 2026. [How we chose the projects](#method-and-limits)*
+*SkillUnit’s author ran this study in December 2026. [How we chose the projects](#method-and-limits) · [See how the benchmark evolved on GitHub](https://github.com/Elecash/skillunit/commits/main/site/src/content/docs/benchmarks/index.md)*
 
 Both SkillUnit modes scored higher than the existing skill on four projects and tied on Gea
 and [IFC Lite](#ltplus-agifc-lite). Updating `target` blocks inside the existing prose beat
 full generation on `figma-use` (`23/24` vs. `21/24`) and Spektral (`15/24` vs. `14/24`),
-and matched it on Gea and IFC Lite (`87/108` checks on both GPT-4.1 and GPT-4.1 mini). Full
+and tied it on Gea (`24/24`) and IFC Lite (`15/24`). Full
 generation led on `agent-fetch` (`24/24` vs. `22/24`) and Vercel UI (`6/24` vs. `3/24`),
 where trimming a 9-file, 20k-token skill to 4,547 tokens kept the single-turn prompt focused.
 

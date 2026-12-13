@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { symlinkSync } from 'node:fs';
+import { symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { checkRecord } from './build/records.js';
@@ -148,6 +148,44 @@ it('protects marked prose even when a filtered run leaves only setup()', async (
   expect(p.read('skill/SKILL.md')).toBe(text);
 });
 
+function commitBaseline(root: string) {
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'baseline');
+}
+
+it('selects only questions that read an unmarked reference via `with: all` in target mode', async () => {
+  const ref = 'skill/references/coordinates.md';
+  const p = await project(
+    ({ unit }) => {
+      unit('frame', { target, ask: [ask, { ...ask, with: 'all' }], value: 'Coordinates.' });
+    },
+    { files: { [file]: block('frame', 'Coordinates.\n'), [ref]: 'Original' } },
+  );
+  commitBaseline(p.root);
+  const selected = async (command: string) => {
+    const run = await cli(p.root, [command, '--changed', '--base', 'HEAD', '--dry-run', '--json']);
+    expect(run.status, run.stdout + run.stderr).toBe(0);
+    return report(run).test?.requests.map((r) => r.with);
+  };
+  p.write('outside.md', 'Outside the skill');
+  p.write('skill/.notes/private.md', 'Hidden');
+  p.write('skill/node_modules/pkg/README.md', 'Dependency');
+  expect(await selected('check')).toEqual([]);
+  p.write(ref, 'Edited');
+  expect(await selected('check')).toEqual([['references/coordinates.md']]);
+  unlinkSync(join(p.root, ref));
+  expect(await selected('test')).toEqual([[]]);
+  p.write(ref, 'Original');
+  p.write('skill/new.md', 'Untracked');
+  expect(await selected('test')).toEqual([['new.md', 'references/coordinates.md']]);
+  unlinkSync(join(p.root, 'skill/new.md'));
+  execFileSync('git', ['mv', ref, 'moved.md'], { cwd: p.root });
+  expect(await selected('check')).toEqual([[]]);
+});
+
 it('selects target or state questions at the repo root, skipping ignored paths', async () => {
   const text = block('frame', 'Coordinates.\n');
   const p = await project(
@@ -160,11 +198,7 @@ it('selects target or state questions at the repo root, skipping ignored paths',
       files: { 'README.md': text, '.gitignore': 'tmp/\nignored.log\n', 'src/server.ts': 'export const tools = [];\n' },
     },
   );
-  const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: p.root });
-  git('init', '-q');
-  git('add', '-A');
-  git('commit', '-q', '-m', 'baseline');
+  commitBaseline(p.root);
   const check = () => cli(p.root, ['check', '--changed', '--base', 'HEAD', '--dry-run', '--json']);
   expect(report(await check()).test?.summary.skipped).toBe(2);
   p.write('ignored.log', 'noise\n');

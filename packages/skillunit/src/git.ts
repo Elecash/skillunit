@@ -40,7 +40,8 @@ export class Git {
    * folder.
    */
   changedSince(commit: string): string[] {
-    const tracked = this.run(['diff', '--name-only', '-z', commit, '--', '.'])!.split('\0');
+    // Keep both paths when a reference moves into or out of the skill folder.
+    const tracked = this.run(['diff', '--no-renames', '--name-only', '-z', commit, '--', '.'])!.split('\0');
     const untracked = this.run(['ls-files', '--others', '--exclude-standard', '--full-name', '-z', '--', '.'])!.split('\0');
     return [...new Set([...tracked, ...untracked].filter(Boolean))];
   }

@@ -15,7 +15,7 @@ import { isProviderName, loadModel, ModelError, PROVIDER_NAMES, PROVIDERS, type 
 import { ConfigError } from './problems.js';
 import { incompatibleRecords, NO_FOLDER, runFailure, runProof, runTests, undeclared, type ProofResult, type TestRun } from './proof/index.js';
 import { buildReport, colorByDefault, render, REPORT_SCHEMA, REPORTERS, type Command, type ReporterName } from './report/index.js';
-import { changedSelection, changedSkillFiles } from './test/changed.js';
+import { changedSelection, changedSkillFiles, targetScope } from './test/changed.js';
 import { collectQuestions, type QuestionProblem } from './test/questions.js';
 import { runAll, type Report } from './test/runner.js';
 import { listUnits, unitHeadings } from './units/index.js';
@@ -221,17 +221,14 @@ async function runCommand(command: Command, args: Args) {
     if (testing) {
       const model = await loadModel(config.model);
       const collected = collectQuestions(records.units, records.questions, config.skill, skillUnits, cfg.cwd);
-      const owned =
-        targets.length && config.skill
-          ? new Set([
-              ...targets.map((t) => t.file),
-              ...records.files.filter((f) => f.status === 'passed').map((f) => normalizeSkillPath(f.skillFile)),
-              ...collected.questions.flatMap((q) =>
-                'state' in q ? [] : [normalizeSkillPath(q.file), ...(Array.isArray(q.withFiles) ? q.withFiles.map(normalizeSkillPath) : [])],
-              ),
-            ])
+      const owns =
+        args.changed && targets.length
+          ? targetScope(
+              [...targets.map((t) => t.file), ...records.files.filter((f) => f.status === 'passed').map((f) => normalizeSkillPath(f.skillFile))],
+              collected.questions,
+            )
           : undefined;
-      const changed = args.changed ? changedSkillFiles(config.skill, args.base, config.proof.cwd, owned) : undefined;
+      const changed = args.changed ? changedSkillFiles(config.skill, args.base, config.proof.cwd, owns) : undefined;
       const select = changed ? changedSelection(changed) : undefined;
       const problems = own ? recordProblems(cfg, own, records, config.skill) : [];
       if (own) {
