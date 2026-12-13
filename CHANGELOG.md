@@ -1,3 +1,17 @@
+## 0.6.0 (2026-12-13)
+
+### 🚀 Features
+
+- ⚠️  add target blocks, state questions and mcp support ([#19](https://github.com/Elecash/skillunit/pull/19))
+
+### ⚠️  Breaking Changes
+
+- add target blocks, state questions and mcp support  ([#19](https://github.com/Elecash/skillunit/pull/19))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.5.5 (2026-12-11)
 
 ### 🚀 Features
