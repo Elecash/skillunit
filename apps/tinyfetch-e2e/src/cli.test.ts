@@ -165,7 +165,8 @@ describe('the table reporter by unit', () => {
     ids = (app.run('check', '--dry-run').report.units as { id: string }[]).map((u) => u.id);
   }, 120_000);
   const table = (...args: string[]) => {
-    const result = spawnSync(process.execPath, [CLI, 'check', '--dry-run', ...args], { cwd: app.root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
+    // Compare both renderings of the records produced in beforeAll.
+    const result = spawnSync(process.execPath, [CLI, 'check', '--no-run', '--dry-run', ...args], { cwd: app.root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
     expect(result.status, result.stderr).toBe(0);
     return result.stdout;
   };
@@ -237,6 +238,6 @@ describe('--changed on a copy of tinyfetch', () => {
     const app = App.copy('changed-none');
     const run = app.run('test', '--changed', '--dry-run');
     expect(run.report.test.summary.tests).toBe(0);
-    expect(table(app, 'test', '--changed', '--dry-run', '--base', app.base)).toBe(`OK  test dry run ok: no question is about a file changed since ${app.base} (${app.base.slice(0, 7)})`);
+    expect(table(app, 'test', '--changed', '--no-run', '--dry-run', '--base', app.base)).toBe(`OK  test dry run ok: no question is about a file changed since ${app.base} (${app.base.slice(0, 7)})`);
   });
 });
