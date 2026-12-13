@@ -51,7 +51,7 @@ function unitCall(text: string, id: string): { start: number; end: number } {
   return { start, end: end + (end === close ? '\n  );\n'.length : '\n  });\n'.length) };
 }
 
-export const scenarios: Scenario[] = [
+const usage: Scenario[] = [
   {
     name: 'ignored option',
     change: 'stop reading `retryDelay` in the code, leave its type and the skill',
@@ -233,6 +233,9 @@ export const scenarios: Scenario[] = [
     },
     expect: {},
   },
+];
+
+const proof: Scenario[] = [
   {
     name: 'proof 1: default changed under a fact and a table',
     change: 'in `src/retry.ts`, change `DEFAULT_RETRY_DELAY` from 300 to 500, leave the skill and the tests',
@@ -394,3 +397,10 @@ export const scenarios: Scenario[] = [
     expect: {},
   },
 ];
+
+// Separate files let Vitest run independent copies in parallel. Keep live requests together.
+export const scenarios = {
+  usage: usage.filter((s) => !s.model),
+  proof: proof.filter((s) => !s.model),
+  model: [...usage, ...proof].filter((s) => s.model),
+};
