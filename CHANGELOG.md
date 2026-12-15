@@ -1,3 +1,17 @@
+## 0.6.2 (2026-12-15)
+
+### 🚀 Features
+
+- add audit mcp ([#22](https://github.com/Elecash/skillunit/pull/22))
+
+### 🩹 Fixes
+
+- **mcp:** leave out skill files git ignores, and ask the agent to run the project's checks ([#23](https://github.com/Elecash/skillunit/pull/23))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.6.1 (2026-12-13)
 
 ### 🩹 Fixes
