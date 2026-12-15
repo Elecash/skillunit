@@ -1,13 +1,16 @@
 // The file `SKILL.md` of the audit skill: its `setup()`, then its units in the order the file shows them.
 import { readFileSync } from 'node:fs';
-import { and, code, key, setup, unit } from 'skillunit/vitest';
+import { pathToFileURL } from 'node:url';
+import { and, code, key, or, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
 import { parseCliArgs } from '../cli.js';
 import { HINT_RULES, METHOD } from '../method.js';
 import type { Rejection } from '../findings.js';
 import { IGNORED_REASON, PROMPT_NAME, TOOL_NAMES, type AuditReview, type FindingInput } from '../review.js';
+import { HOST_ROOTS_METHOD, HOST_ROOT_SCHEME, WORK_TREE_PROBE, NAME_A_CHECKOUT, NO_CHECKOUT, ROOT_OPTION, ROOT_SOURCES } from '../roots.js';
 import type { StartResult } from '../start.js';
-import { IGNORED_SKILL, call, cleanUp, connect, fixture, fixtureWithIgnoredSkill, onDraft, onIgnored, reconnect, retries, treeHash } from '../testing/fixture.js';
+import { IGNORED_SKILL, call, cleanUp, connect, connectWith, fixture, fixtureWithIgnoredSkill, host, onDraft, onIgnored, outsideFolder, reconnect, retries, treeHash } from '../testing/fixture.js';
+import { readsOf, traceAccess } from '../testing/trace.js';
 import { MCP_SERVER_NAME } from '../types.js';
 
 afterEach(cleanUp);
@@ -33,15 +36,60 @@ describe('SKILL.md', () => {
   unit('server-command', { when: 'the SkillUnit Audit server is not connected.' }, async (u) => {
     const a = fixture();
     const b = fixture();
-    expect(parseCliArgs(['--root', a, '--root', b]).allowedRoots).toEqual([a, b]);
-    expect(parseCliArgs([]).allowedRoots).toEqual([process.cwd()]);
+    expect(parseCliArgs([ROOT_OPTION, a, ROOT_OPTION, b]).allowedRoots).toEqual([a, b]);
     const client = await connect(a, b);
     const { data } = await call<StartResult>(client, start, { hints: false });
     expect(data.root).toBe(a);
     for (const t of (await client.listTools()).tools) expect(Object.keys(t.inputSchema.properties ?? {}), t.name).toContain('root');
     u.value(
-      `\`${BIN} --root <dir>\` starts the server over stdio. Pass \`--root\` once for each checkout it may read; the first is the \`root\` a tool uses when it gets none, and with no \`--root\` the server reads the folder it starts in.`,
+      `\`${BIN} ${ROOT_OPTION} <dir>\` starts the server over stdio. Pass \`${ROOT_OPTION}\` once for each checkout it may read; the first is the \`root\` a tool uses when it gets none.`,
     );
+  });
+
+  unit('which-checkout', { when: 'a tool gets no `root`, or the user asks which folders the server reads.' }, async (u) => {
+    const [named, a, b, cwd] = [fixture(), fixture(), fixture(), fixture()];
+    const fromHost = host(pathToFileURL(a).href, pathToFileURL(b).href);
+    const sourceOf = async (client: Awaited<ReturnType<typeof connectWith>>) => (await call<StartResult>(client, start, { hints: false })).data;
+    // Line 1 wins, and the host is not asked.
+    expect(await sourceOf(await connectWith({ roots: [named], host: fromHost, cwd }))).toMatchObject({ root: named, [started('rootSource')]: 'user' });
+    expect(fromHost.asked).toBe(0);
+    // Line 2: the first of the host's roots, asked again on the next call.
+    const viaHost = await connectWith({ host: fromHost, cwd });
+    expect(await sourceOf(viaHost)).toMatchObject({ root: a, rootSource: 'host' });
+    fromHost.roots = ['https://example.com/repo', pathToFileURL(b).href];
+    expect(await sourceOf(viaHost)).toMatchObject({ root: b, rootSource: 'host' });
+    // Line 3: the working directory inside a repository, but not the home folder.
+    expect(await sourceOf(await connectWith({ cwd }))).toMatchObject({ root: cwd, rootSource: 'cwd' });
+    expect((await call(await connectWith({ cwd, home: cwd }), start, { hints: false })).isError).toBe(true);
+    expect((await call(await connectWith({ cwd: '/' }), start, { hints: false })).isError).toBe(true);
+    // No line widens: a \`root\` outside is refused.
+    expect((await call(viaHost, start, { root: cwd, hints: false })).isError).toBe(true);
+    const lines = [
+      `the folders ${ROOT_SOURCES.user}`,
+      `else ${ROOT_SOURCES.host}, asked with \`${HOST_ROOTS_METHOD}\`, \`${HOST_ROOT_SCHEME}\` URIs only`,
+      `else ${ROOT_SOURCES.cwd}, when it is neither the home folder nor the root of the file system`,
+    ];
+    u.value(
+      `On every call the server may read ${lines.join('; ')}. The first folder allowed is the \`root\` a tool uses when it gets none, a \`root\` outside them is refused, and \`${start}\` says which line allowed the checkout in \`${started('rootSource')}\`: ${or(code(Object.keys(ROOT_SOURCES)))}.`,
+    );
+  });
+
+  unit('no-checkout', { when: `a tool answers \`${NO_CHECKOUT}\`.` }, async (u) => {
+    const cwd = outsideFolder();
+    const client = await connectWith({ cwd });
+    const args = { [start]: { hints: false }, [check]: { findings: [retries()] }, [review]: { findings: [retries()] } };
+    for (const tool of [start, check, review]) {
+      const trace = traceAccess();
+      const { isError, text, data } = await call(client, tool, args[tool]);
+      const reads = readsOf(trace.stop(), cwd, (a) => a.args?.slice(-WORK_TREE_PROBE.length).join(' ') === WORK_TREE_PROBE.join(' '));
+      expect(isError, tool).toBe(true);
+      expect(text, tool).toContain(NO_CHECKOUT);
+      expect(text.endsWith(NAME_A_CHECKOUT), tool).toBe(true);
+      expect(data, tool).toBeUndefined();
+      expect(reads, tool).toEqual([]);
+    }
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(Object.values(TOOL_NAMES).sort());
+    u.value(`None of the three lines gave a folder: every tool answers with this error and reads no file of the folder the server started in, and the server still lists its tools. Pass on what the error says: ${NAME_A_CHECKOUT}`);
   });
 
   unit('tools', { when: 'the agent audits a skill with the server.' }, async (u) => {

@@ -4,6 +4,7 @@ import type { SourceLocation } from './scan/types.js';
 import { discoverSkillFiles } from './findings.js';
 import { HINT_RULES, METHOD } from './method.js';
 import { formatRange } from './review.js';
+import type { RootSource } from './roots.js';
 import { inspectSnapshot } from './security.js';
 
 interface Hint {
@@ -15,6 +16,8 @@ interface Hint {
 
 export interface StartResult {
   root: string;
+  /** Which line of the rule allowed the checkout: `--root`, the host's roots, or the working directory. */
+  rootSource: RootSource;
   commit: string | null;
   dirty: boolean;
   skills: { path: string; references: string[] }[];
@@ -55,11 +58,12 @@ function scanHints(root: string, ignored: string[]): NonNullable<StartResult['hi
   }
 }
 
-export function startAudit(root: string, hints: boolean): StartResult {
+export function startAudit(root: string, hints: boolean, rootSource: RootSource): StartResult {
   const snapshot = inspectSnapshot(root);
   const { skills, ignored, limits } = discoverSkillFiles(root);
   return {
     root,
+    rootSource,
     commit: snapshot.commit,
     dirty: snapshot.dirty,
     skills,

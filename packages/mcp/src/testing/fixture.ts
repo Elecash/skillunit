@@ -3,10 +3,11 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ListRootsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { createAuditMcpServer } from '../server.js';
 
 const folders: string[] = [];
@@ -68,11 +69,13 @@ interface FixtureOptions {
   untracked?: string[];
   /** `false`: a plain folder, with no Git repository. */
   git?: boolean;
+  /** The start of the folder's name. */
+  prefix?: string;
 }
 
 /** A Git checkout of `FIXTURE_FILES` (`.env` stays untracked), plus `extra` files. */
 export function fixture(extra: Record<string, string> = {}, options: FixtureOptions = {}): string {
-  const root = tempFolder('skillunit-mcp-fixture-');
+  const root = tempFolder(options.prefix ?? 'skillunit-mcp-fixture-');
   folders.push(root);
   for (const [file, text] of Object.entries({ ...FIXTURE_FILES, ...extra })) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -139,14 +142,46 @@ export function treeHash(dir: string): string {
   return hash.digest('hex');
 }
 
-/** A client connected in-process to a new server that allows `roots`. */
-export async function connect(...roots: string[]): Promise<Client> {
-  const { server } = createAuditMcpServer({ allowedRoots: roots });
+/** What the client of `connectWith` declares: with `roots`, the capability, and the URIs it answers. */
+export interface FixtureHost {
+  /** The URIs `roots/list` returns; change it between calls to change the workspace. */
+  roots: string[];
+  /** How many times the server asked. */
+  asked: number;
+}
+
+/** A host that declares `roots` and answers with `uris`. */
+export const host = (...uris: string[]): FixtureHost => ({ roots: uris, asked: 0 });
+
+/**
+ * A client connected in-process to a new server. `roots` are the folders the user named; `host`
+ * makes the client declare `roots`; `cwd` is where the server starts, by default a new folder
+ * outside any repository, and `home` the home folder.
+ */
+export async function connectWith(options: { roots?: string[]; host?: FixtureHost; cwd?: string; home?: string } = {}): Promise<Client> {
+  const { server } = createAuditMcpServer({ allowedRoots: options.roots ?? [], cwd: options.cwd ?? emptyFolder(), home: options.home ?? homedir() });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
-  const client = new Client({ name: 'fixture-client', version: '1.0.0' });
+  const fixtureHost = options.host;
+  const client = new Client({ name: 'fixture-client', version: '1.0.0' }, fixtureHost ? { capabilities: { roots: { listChanged: true } } } : {});
+  if (fixtureHost) {
+    client.setRequestHandler(ListRootsRequestSchema, () => {
+      fixtureHost.asked++;
+      return { roots: fixtureHost.roots.map((uri) => ({ uri })) };
+    });
+  }
   await client.connect(b);
   return client;
+}
+
+/** A client connected in-process to a new server that allows `roots`, named as with `--root`. */
+export const connect = (...roots: string[]): Promise<Client> => connectWith({ roots });
+
+/** A new empty folder outside any repository. */
+export function emptyFolder(prefix = 'skillunit-mcp-empty-'): string {
+  const dir = tempFolder(prefix);
+  folders.push(dir);
+  return dir;
 }
 
 /** A finding the fixture's code contradicts: the default retries. */

@@ -1,4 +1,5 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { ROOTS_ENV } from './roots.js';
 import { createAuditMcpServer } from './server.js';
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from './types.js';
 
@@ -33,14 +34,8 @@ export function parseCliArgs(argv: string[]): {
     }
   }
 
-  if (process.env.SKILLUNIT_MCP_ROOTS) {
-    for (const part of process.env.SKILLUNIT_MCP_ROOTS.split(',')) {
-      if (part.trim()) roots.push(part.trim());
-    }
-  }
-
-  if (roots.length === 0) {
-    roots.push(process.cwd());
+  for (const part of (process.env[ROOTS_ENV] ?? '').split(',')) {
+    if (part.trim()) roots.push(part.trim());
   }
 
   return { allowedRoots: roots, showHelp, showVersion };
@@ -63,13 +58,17 @@ export async function runStdioCli(argv = process.argv.slice(2)): Promise<void> {
         '  skillunit-mcp [--root <dir>] [--allowed-root <dir>...]',
         '',
         'Options:',
-        '  --root, --allowed-root <dir>  Allow auditing local checkouts inside <dir> (repeatable; defaults to cwd).',
+        '  --root, --allowed-root <dir>  Allow auditing local checkouts inside <dir> (repeatable).',
         '  -h, --help                    Print this help message to stderr.',
         '  -v, --version                 Print server version to stderr.',
         '',
         'Environment:',
         '  SKILLUNIT_MCP_ROOTS           Comma-separated list of allowed workspace roots.',
         '  SKILLUNIT_AUDIT_APP_HTML      Optional path override for the bundled MCP App HTML file.',
+        '',
+        'Which folders it reads, on each tool call: the --root folders; else the host\'s',
+        'workspace roots (roots/list, file: URIs only); else the folder it starts in, when that',
+        'is inside a Git repository and is neither the home folder nor /; else none.',
         '',
         'Note: stdout is strictly reserved for JSON-RPC 2.0 stdio protocol frames.',
       ].join('\n') + '\n',

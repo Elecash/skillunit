@@ -1,18 +1,29 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { inspectMcp } from '../../../packages/skillunit/dist/inspect-mcp.js';
-import { IGNORED_REASON, TOOL_NAMES, PROMPT_NAME, type AuditReview, type StartResult } from '../../../packages/mcp/dist/index.js';
+import {
+  CWD_REFUSALS,
+  IGNORED_REASON,
+  PROMPT_NAME,
+  ROOT_SOURCES,
+  TOOL_NAMES,
+  noCheckoutMessage,
+  type AuditReview,
+  type StartResult,
+} from '../../../packages/mcp/dist/index.js';
+import { readsOf, type Access } from '../../../packages/mcp/src/testing/trace.js';
 
 const WORKSPACE_ROOT = resolve(process.cwd(), '../..');
 const MCP_BIN = resolve(WORKSPACE_ROOT, 'packages/mcp/bin/skillunit-mcp.js');
 const SKILLUNIT_CLI = resolve(WORKSPACE_ROOT, 'packages/skillunit/dist/cli.js');
 const MCP_PKG_DIR = resolve(WORKSPACE_ROOT, 'packages/mcp');
+const TRACE_READS = resolve(process.cwd(), 'src/trace-reads.mjs');
 
 const tempDirs: string[] = [];
 const clients: Client[] = [];
@@ -234,4 +245,94 @@ describe('Fix & protect, as the handoff asks it', () => {
     expect(updated).not.toContain('Default retries: 5.');
     execFileSync(process.execPath, [SKILLUNIT_CLI, 'proof'], { cwd: fixture, encoding: 'utf8' });
   });
+});
+
+/**
+ * A client of the built server started the way a host with no workspace starts it: no `--root`,
+ * no SKILLUNIT_MCP_ROOTS, in `cwd`, with `home` as HOME. Every file system call and process of the
+ * server is recorded; `accesses()` reads them once the server has exited.
+ */
+async function startedIn(cwd: string, home: string) {
+  const log = join(mkdtempSync(join(tmpdir(), 'skillunit-mcp-trace-')), 'trace.json');
+  tempDirs.push(dirname(log));
+  const env: Record<string, string> = { ...(process.env as Record<string, string>), HOME: home, SKILLUNIT_TRACE_LOG: log };
+  delete env.SKILLUNIT_MCP_ROOTS;
+  const transport = new StdioClientTransport({ command: process.execPath, args: ['--import', TRACE_READS, MCP_BIN], cwd, env, stderr: 'pipe' });
+  const client = new Client({ name: 'mcp-e2e', version: '1.0.0' });
+  await client.connect(transport);
+  return {
+    client,
+    accesses: async (): Promise<Access[]> => {
+      await client.close();
+      for (let i = 0; i < 100 && !existsSync(log); i++) await new Promise((r) => setTimeout(r, 50));
+      return JSON.parse(readFileSync(log, 'utf8')) as Access[];
+    },
+  };
+}
+
+function emptyDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return realpathSync(dir);
+}
+
+describe('the built server with no --root', () => {
+  it('reads the Git repository it starts in, and refuses a root outside it', async () => {
+    const repo = realpathSync(fixtureRepo());
+    const { client } = await startedIn(repo, emptyDir('skillunit-mcp-home-'));
+    clients.push(client);
+    const { data, text } = await call<StartResult>(client, TOOL_NAMES.start, { hints: false });
+    expect(data).toMatchObject({ root: repo, rootSource: 'cwd' });
+    expect(data.skills.map((s) => s.path)).toEqual(['skills/widget/SKILL.md']);
+    expect(text).toContain(ROOT_SOURCES.cwd);
+    const outside = await call(client, TOOL_NAMES.check, { root: emptyDir('skillunit-mcp-outside-'), findings });
+    expect(outside.isError).toBe(true);
+    expect(outside.text).toContain('outside the allowed workspace roots');
+  });
+
+  const probe = (a: Access) => a.args?.slice(-2).join(' ') === '--is-inside-work-tree --show-toplevel';
+  const cases: Array<[string, () => { cwd: string; home: string; why: string }]> = [
+    [
+      'a folder outside any repository',
+      () => {
+        const cwd = emptyDir('skillunit-mcp-private-');
+        mkdirSync(join(cwd, 'skills/notes'), { recursive: true });
+        writeFileSync(join(cwd, 'skills/notes/SKILL.md'), '---\nname: notes\ndescription: Private.\n---\n\nPrivate.\n');
+        return { cwd, home: emptyDir('skillunit-mcp-home-'), why: CWD_REFUSALS.notRepo };
+      },
+    ],
+    [
+      'the home folder, a repository here',
+      () => {
+        const home = realpathSync(fixtureRepo());
+        return { cwd: home, home, why: CWD_REFUSALS.home };
+      },
+    ],
+    ['the root of the file system', () => ({ cwd: '/', home: emptyDir('skillunit-mcp-home-'), why: CWD_REFUSALS.fsRoot })],
+  ];
+  for (const [name, make] of cases) {
+    it(`started in ${name}, lists its tools, answers every call with the error, and reads no file there`, async () => {
+      const { cwd, home, why } = make();
+      const { client, accesses } = await startedIn(cwd, home);
+      const { tools } = await client.listTools();
+      expect(tools.map((t) => t.name).sort()).toEqual(Object.values(TOOL_NAMES).sort());
+      for (const [tool, args] of [
+        [TOOL_NAMES.start, {}],
+        [TOOL_NAMES.check, { findings }],
+        [TOOL_NAMES.review, { findings }],
+        [TOOL_NAMES.start, { root: cwd }],
+      ] as const) {
+        const result = await call(client, tool, args);
+        expect(result.isError, tool).toBe(true);
+        expect(result.text, tool).toBe(`Error: ${noCheckoutMessage(cwd, why)}`);
+      }
+      const seen = await accesses();
+      expect(seen.some(probe) || why !== CWD_REFUSALS.notRepo).toBe(true);
+      // The server loads its own code from the workspace and Node's folder, which for `/` are inside the folder.
+      const ownCode = [WORKSPACE_ROOT, dirname(process.execPath)].map((d) => d.toLowerCase());
+      const theirs = seen.filter((a) => a.args || !ownCode.some((d) => !relative(d, a.path.toLowerCase()).startsWith('..')));
+      expect(readsOf(theirs, cwd, probe)).toEqual([]);
+      expect(readsOf(theirs, home, probe)).toEqual([]);
+    });
+  }
 });
