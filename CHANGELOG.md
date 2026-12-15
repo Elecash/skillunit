@@ -1,3 +1,13 @@
+## 0.6.3 (2026-12-15)
+
+### 🩹 Fixes
+
+- **mcp:** read only a folder the user, the host or the repository names ([#24](https://github.com/Elecash/skillunit/pull/24))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.6.2 (2026-12-15)
 
 ### 🚀 Features
