@@ -4,9 +4,14 @@ export type { CheckOutcome, ItemResult, Rejection } from './findings.js';
 export { HINT_RULES, METHOD } from './method.js';
 export {
   FINDING_KINDS,
+  IGNORED_REASON,
   LIMITS,
+  OWN_CHECKS,
   PROMPT_NAME,
+  PROOF_COMMAND,
+  PROOF_IN_CI,
   QUICK_START_COMMANDS,
+  TESTS_WHERE_CHECKED,
   TOOL_NAMES,
   buildHandoffMessage,
   type AuditReview,

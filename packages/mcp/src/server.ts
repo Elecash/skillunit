@@ -9,7 +9,7 @@ import { buildReview, overlappingFixes } from './build-review.js';
 import { checkFindings, findingJsonSchema, type CheckOutcome, type Rejection } from './findings.js';
 import { methodText } from './method.js';
 import { loadAuditAppHtml, renderReviewMarkdown } from './render.js';
-import { LIMITS, PROMPT_NAME, TOOL_NAMES, fence } from './review.js';
+import { IGNORED_REASON, LIMITS, PROMPT_NAME, TOOL_NAMES, fence } from './review.js';
 import { normalizeAllowedRoots, resolveAllowedWorkspaceRoot } from './security.js';
 import { HINTS_NOTE, startAudit } from './start.js';
 import { AUDIT_APP_RESOURCE_URI, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './types.js';
@@ -69,7 +69,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     TOOL_NAMES.start,
     {
       title: 'Start an audit',
-      description: `Returns the head commit and whether the tree is dirty, the skills with their reference files, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
+      description: `Returns the head commit and whether the tree is dirty, the skills with their reference files, the skill files left out because git ignores them, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
       inputSchema: {
         root: rootSchema,
         hints: z.boolean().optional().describe('Run the static scan for hints. Default: true.'),
@@ -83,6 +83,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
           `Checkout: ${result.root}, ${result.commit ? `commit ${result.commit.slice(0, 12)}` : 'not a Git repository'}${result.dirty ? ', with uncommitted changes' : ''}.`,
           `Skills (${result.skills.length}):`,
           ...result.skills.map((s) => `- ${s.path}${s.references.length ? ` (references: ${s.references.join(', ')})` : ''}`),
+          ...(result.ignored.length ? [`Left out (${result.ignored.length}), because git ignores ${result.ignored.length === 1 ? 'it' : 'them'}: ${IGNORED_REASON}.`, ...result.ignored.map((p) => `- ${p}`)] : []),
           ...result.skillLimits.map((l) => `Skill discovery stopped early: ${l}`),
           '',
           'Method:',

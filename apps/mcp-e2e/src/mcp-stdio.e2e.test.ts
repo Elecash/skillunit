@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { inspectMcp } from '../../../packages/skillunit/dist/inspect-mcp.js';
-import { TOOL_NAMES, PROMPT_NAME, type AuditReview } from '../../../packages/mcp/dist/index.js';
+import { IGNORED_REASON, TOOL_NAMES, PROMPT_NAME, type AuditReview, type StartResult } from '../../../packages/mcp/dist/index.js';
 
 const WORKSPACE_ROOT = resolve(process.cwd(), '../..');
 const MCP_BIN = resolve(WORKSPACE_ROOT, 'packages/mcp/bin/skillunit-mcp.js');
@@ -39,13 +39,14 @@ function hashTree(dir: string): string {
 }
 
 /** A synthetic Git checkout: a skill that says 5 retries and 60 seconds, code that says 3 and 30000 ms. */
-function fixtureRepo(): string {
+function fixtureRepo(extra: Record<string, string> = {}): string {
   const dir = mkdtempSync(join(tmpdir(), 'skillunit-mcp-e2e-'));
   tempDirs.push(dir);
   const files: Record<string, string> = {
     'package.json': JSON.stringify({ name: 'acme-widget', version: '2.0.0', type: 'module', exports: { '.': './src/index.ts' } }, null, 2),
     'src/index.ts': ['export function createWidget() {', '  return { id: "w-1" };', '}', 'export const DEFAULT_RETRIES = 3;', 'export const DEFAULT_TIMEOUT_MS = 30000;', ''].join('\n'),
     'skills/widget/SKILL.md': ['---', 'name: widget', 'description: Build widgets.', '---', '', '# Widget', '', 'Default retries: 5.', 'Requests time out after 60 seconds.', 'Widgets reconnect after 5 seconds.', ''].join('\n'),
+    ...extra,
   };
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
@@ -179,6 +180,22 @@ describe('the built stdio server', () => {
       expect(listing).toContain(file);
     }
     expect(listing.some((f) => f.includes('/testing/') || f.endsWith('.test.js'))).toBe(false);
+  });
+});
+
+describe('a skill folder git ignores', () => {
+  it('is left out by the built server, and a finding on it is rejected', async () => {
+    // `git add .` in the fixture skips the ignored folder, as a commit in the project would.
+    const local = '.claude/skills/local/SKILL.md';
+    const repo = fixtureRepo({ '.gitignore': '.claude/\n', [local]: ['---', 'name: local', 'description: Local notes.', '---', '', 'Default retries: 5.', ''].join('\n') });
+    expect(execFileSync('git', ['ls-files', '--', local], { cwd: repo, encoding: 'utf8' })).toBe('');
+    const client = await serverProcess(repo);
+    const { data, text } = await call<StartResult>(client, TOOL_NAMES.start, { hints: false });
+    expect(data.skills.map((s) => s.path)).toEqual(['skills/widget/SKILL.md']);
+    expect(data.ignored).toEqual([local]);
+    expect(text).toContain(IGNORED_REASON);
+    const checked = await call<Checked>(client, TOOL_NAMES.check, { findings: [findings[0], { ...findings[0], id: 'local-retries', doc: `${local}:6` }] });
+    expect(checked.data.results.map((r) => [r.ok, r.field])).toEqual([[true, undefined], [false, 'doc']]);
   });
 });
 

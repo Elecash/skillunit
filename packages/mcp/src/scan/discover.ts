@@ -89,6 +89,8 @@ export function discoverSkillsAndReferences(
     maxMarkdownFiles?: number;
     maxMarkdownBytes?: number;
     maxReferenceDepth?: number;
+    /** Files to leave out, as if they were not there: neither read nor followed. */
+    exclude?: ReadonlySet<string>;
   } = {},
 ): DiscoveryResult {
   const maxFiles = options.maxMarkdownFiles ?? DEFAULT_MAX_MD_FILES;
@@ -129,6 +131,7 @@ export function discoverSkillsAndReferences(
     }
     if (visited.has(norm)) continue;
     visited.add(norm);
+    if (options.exclude?.has(norm)) continue;
 
     if (files.length >= maxFiles) {
       skippedFiles.push({ path: norm, reason: `exceeds maxMarkdownFiles (${maxFiles})` });

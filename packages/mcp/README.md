@@ -62,7 +62,9 @@ When the host cannot take a message, the App shows it to copy.
 ## What it does not do
 
 - It does not run, import, install in or write to the checkout. It reads files and runs
-  `git rev-parse` and `git status`.
+  `git rev-parse`, `git status` and `git ls-files`, with the repository's fsmonitor hook off.
+- It does not audit skill files git ignores: `audit_start` lists them apart, since a fix or a test
+  there would not reach a clean clone.
 - It keeps nothing between calls: no sessions. The same findings give the same review in any
   server process.
 - It reads no credential files (`.env`, keys, `.npmrc` and the like) and no path outside the

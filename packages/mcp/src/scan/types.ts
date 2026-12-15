@@ -175,6 +175,8 @@ export interface AuditOptions {
   commit?: string;
   /** Optional explicit skill path(s) relative to repo root. */
   skillPaths?: string[];
+  /** Markdown files skill discovery leaves out: neither read nor followed. */
+  excludeSkillFiles?: string[];
   /** Include code->doc candidate retrieval output (used for Phase 1.5 evaluation). */
   includeCandidateRetrieval?: boolean;
   /** Safety bounds. */

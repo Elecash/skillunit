@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { chromium, type Browser, type FrameLocator, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { QUICK_START_COMMANDS, TOOL_NAMES, createAuditMcpServer, type AuditReview } from '../../../packages/mcp/dist/index.js';
+import { OWN_CHECKS, PROOF_IN_CI, QUICK_START_COMMANDS, TESTS_WHERE_CHECKED, TOOL_NAMES, createAuditMcpServer, type AuditReview } from '../../../packages/mcp/dist/index.js';
 
 const WORKSPACE_ROOT = resolve(process.cwd(), '../..');
 const APP_HTML = readFileSync(resolve(WORKSPACE_ROOT, 'apps/audit-ui/dist/audit-app.html'), 'utf8');
@@ -266,6 +266,9 @@ describe('the App renders the review alone', () => {
       expect(message).toContain(`Call \`${TOOL_NAMES.check}\``);
       expect(message).toContain('Skipped: `retries-setting`, `timeout-setting`.');
       expect(message).not.toContain(QUICK_START_COMMANDS[0]);
+      expect(message).toContain(OWN_CHECKS);
+      expect(message).not.toContain(TESTS_WHERE_CHECKED);
+      expect(message).not.toContain(PROOF_IN_CI);
       const args = JSON.parse(/```json\n([\s\S]*)\n```/.exec(message)![1]!);
       expect(args.findings.map((f: { id: string }) => f.id)).toEqual(SETTINGS.slice(2).map((s) => `${s}-setting`));
       expect(await app.locator('#proceed').count()).toBe(0);
@@ -296,6 +299,7 @@ describe('the App renders the review alone', () => {
       const sent = await messages(page);
       expect(sent).toHaveLength(1);
       for (const command of QUICK_START_COMMANDS) expect(sent[0]!.content[0]!.text).toContain(command);
+      for (const sentence of [TESTS_WHERE_CHECKED, PROOF_IN_CI, OWN_CHECKS]) expect(sent[0]!.content[0]!.text).toContain(sentence);
       expect(sent[0]!.content[0]!.text).toContain('Nothing was skipped.');
       await noOverflow(page);
       await shot(page, 'sent-desktop');
@@ -323,6 +327,7 @@ describe('the App renders the review alone', () => {
         expect(await text(app)).toContain(note);
         const shown = await app.locator('#handoff-message').innerText();
         expect(shown).toContain(TOOL_NAMES.check);
+        expect(shown).toContain(OWN_CHECKS);
         expect(await messages(page)).toHaveLength(0);
         expect(await app.locator('#proceed').count()).toBe(0);
         await noOverflow(page);

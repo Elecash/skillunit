@@ -62,23 +62,57 @@ function tempFolder(prefix: string): string {
   return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
 }
 
+/** How a fixture differs from a plain Git checkout of its files. */
+interface FixtureOptions {
+  /** Files of `extra` written but not added to Git: ignored ones, when a `.gitignore` names them. */
+  untracked?: string[];
+  /** `false`: a plain folder, with no Git repository. */
+  git?: boolean;
+}
+
 /** A Git checkout of `FIXTURE_FILES` (`.env` stays untracked), plus `extra` files. */
-export function fixture(extra: Record<string, string> = {}): string {
+export function fixture(extra: Record<string, string> = {}, options: FixtureOptions = {}): string {
   const root = tempFolder('skillunit-mcp-fixture-');
   folders.push(root);
   for (const [file, text] of Object.entries({ ...FIXTURE_FILES, ...extra })) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   }
+  if (options.git === false) return root;
+  const untracked = new Set(['.env', ...(options.untracked ?? [])]);
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, stdio: 'ignore' });
   git('init', '-q');
   git('config', 'user.email', 'fixture@example.com');
   git('config', 'user.name', 'Fixture');
-  git('add', '--', ...Object.keys({ ...FIXTURE_FILES, ...extra }).filter((f) => f !== '.env'));
+  git('add', '--', ...Object.keys({ ...FIXTURE_FILES, ...extra }).filter((f) => !untracked.has(f)));
   git('commit', '-q', '-m', 'fixture');
   return root;
 }
+
+/** A skill file as the fixture's skill is, under another name: it gives the same hints. */
+const skillLike = (name: string): string => FIXTURE_FILES['skills/widget/SKILL.md']!.replace('name: widget', `name: ${name}`);
+
+/**
+ * Two more skills of the fixture's shape: one in a local folder the repository ignores, as
+ * `.claude/` often is, with a reference file, and a draft that is only untracked.
+ */
+export const IGNORED_SKILL = { skill: '.claude/skills/local/SKILL.md', reference: '.claude/skills/local/references/api.md', draft: 'skills/draft/SKILL.md' } as const;
+const IGNORED_SKILL_FILES: Record<string, string> = {
+  '.gitignore': '.claude/\n',
+  [IGNORED_SKILL.skill]: skillLike('local'),
+  [IGNORED_SKILL.reference]: '# API\n\nLocal notes.\n',
+  [IGNORED_SKILL.draft]: skillLike('draft'),
+};
+
+/** The fixture with `IGNORED_SKILL`; with `git: false`, the same files in a folder with no Git repository. */
+export const fixtureWithIgnoredSkill = (options: Pick<FixtureOptions, 'git'> = {}): string =>
+  fixture(IGNORED_SKILL_FILES, { untracked: [IGNORED_SKILL.skill, IGNORED_SKILL.reference, IGNORED_SKILL.draft], ...options });
+
+/** `retries` on the ignored skill, whose line is the same. */
+export const onIgnored = (more: Record<string, unknown> = {}) => retries({ id: 'ignored-retries', doc: `${IGNORED_SKILL.skill}:${retries().doc.split(':')[1]}`, ...more });
+/** `retries` on the untracked draft. */
+export const onDraft = (more: Record<string, unknown> = {}) => retries({ id: 'draft-retries', doc: `${IGNORED_SKILL.draft}:${retries().doc.split(':')[1]}`, ...more });
 
 /** A folder outside every fixture, for paths the server must refuse. */
 export function outsideFolder(): string {
