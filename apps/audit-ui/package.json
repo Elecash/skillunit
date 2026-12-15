@@ -1,0 +1,27 @@
+{
+  "name": "@skillunit/audit-ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The MCP App of @skillunit/mcp: one self-contained HTML file that renders the review.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "nx": {
+    "name": "audit-ui",
+    "targets": {
+      "build": {
+        "dependsOn": [],
+        "outputs": ["{projectRoot}/dist"]
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "node ../../tools/tsc.mjs --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "1.7.5"
+  }
+}

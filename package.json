@@ -14,7 +14,8 @@
     "typecheck": "nx run-many -t typecheck",
     "test": "nx run-many -t test",
     "skill": "nx run-many -t build -p skillunit && node packages/skillunit/dist/cli.js check",
-    "skill:dry": "nx run-many -t build -p skillunit && node packages/skillunit/dist/cli.js check --dry-run"
+    "skill:dry": "nx run-many -t build -p skillunit && node packages/skillunit/dist/cli.js check --dry-run",
+    "test:release": "node --test tools/release-rules.test.mjs"
   },
   "devDependencies": {
     "@nx/js": "^24.0.6",

@@ -16,20 +16,23 @@ jobs:
       - run: npm ci
         env:
           CYPRESS_INSTALL_BINARY: 0
-      # Both test suites write their skill records in this clean checkout. Run them once,
+      # The test suites write their skill records in this clean checkout. Run them once,
       # without restoring cached tests, then check those records and the model inputs.
       - run: npx nx run-many -t typecheck build test --skip-nx-cache
+      - run: npm run test:release
       - run: node packages/skillunit/dist/cli.js check --no-run --dry-run --reporter github
       - working-directory: apps/tinyfetch
         run: node ../../packages/skillunit/dist/cli.js check --no-run --dry-run --reporter github
+      - working-directory: packages/mcp
+        run: node ../skillunit/dist/cli.js check --no-run --dry-run --reporter github
 
   e2e:
-    # Each Nx target builds SkillUnit in its own checkout. Neither suite needs a secret.
+    # Each Nx target builds what it needs in its own checkout. No suite needs a secret.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        project: [tinyfetch-e2e, runners-e2e]
+        project: [tinyfetch-e2e, runners-e2e, mcp-e2e]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,6 +53,9 @@ jobs:
           key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: matrix.project == 'runners-e2e'
         run: npx cypress install
+      # The App's tests drive Chromium through Playwright.
+      - if: matrix.project == 'mcp-e2e'
+        run: npx playwright install --with-deps chromium
       - run: npx nx e2e ${{ matrix.project }}
 
   skill:

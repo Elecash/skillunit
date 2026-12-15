@@ -10,6 +10,7 @@ packages/skillunit/README.md
 packages/skillunit/LICENSE
 packages/skillunit/skills
 packages/skillunit/docs
+packages/mcp/LICENSE
 lab/
 /PLAN.md
 # What a test run leaves for `skillunit proof`: the units the tests declare, in any project.

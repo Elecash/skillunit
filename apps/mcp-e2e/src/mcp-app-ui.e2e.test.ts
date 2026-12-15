@@ -1,0 +1,361 @@
+// The App in a browser, inside a simulated host. The host answers `ui/initialize`, sends one
+// tool result, records each `ui/message`, and fails every `tools/call`: the App must render the
+// review from that result alone. The review is built by the real server on a synthetic checkout.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { chromium, type Browser, type FrameLocator, type Page } from 'playwright';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { QUICK_START_COMMANDS, TOOL_NAMES, createAuditMcpServer, type AuditReview } from '../../../packages/mcp/dist/index.js';
+
+const WORKSPACE_ROOT = resolve(process.cwd(), '../..');
+const APP_HTML = readFileSync(resolve(WORKSPACE_ROOT, 'apps/audit-ui/dist/audit-app.html'), 'utf8');
+/** Set to a folder to save screenshots of each screen there. */
+const SCREENSHOTS = process.env.SKILLUNIT_AUDIT_SCREENSHOTS;
+const WIDTHS = { phone: 390, desktop: 1280 } as const;
+
+const tempDirs: string[] = [];
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+afterAll(async () => {
+  await browser?.close();
+});
+afterEach(() => {
+  while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
+
+/** Eleven settings the skill gets wrong, across two files; the code is right. */
+const SETTINGS = ['retries', 'timeout', 'port', 'workers', 'batch', 'cache', 'depth', 'window', 'backlog', 'buffer', 'ttl'] as const;
+
+function checkout(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'skillunit-app-e2e-'));
+  tempDirs.push(dir);
+  const files: Record<string, string> = {
+    'src/settings.ts': `${SETTINGS.map((s, i) => `export const ${s.toUpperCase()} = ${i + 2};`).join('\n')}\n`,
+    'skills/settings/SKILL.md': [
+      '---',
+      'name: settings',
+      'description: The settings of the service.',
+      '---',
+      '',
+      '# Settings',
+      '',
+      ...SETTINGS.slice(0, 6).map((s, i) => `The ${s} setting is ${i + 20}.`),
+      'The service reconnects after a short pause.',
+      '',
+      'More in [the limits](references/limits.md).',
+      '',
+    ].join('\n'),
+    'skills/settings/references/limits.md': ['# Limits', '', ...SETTINGS.slice(6).map((s, i) => `The ${s} setting is ${i + 26}.`), ''].join('\n'),
+  };
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  }
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.email=e2e@example.com', '-c', 'user.name=E2E', 'commit', '-q', '-m', 'fixture']]) {
+    execFileSync('git', args, { cwd: dir, env, stdio: 'ignore' });
+  }
+  return dir;
+}
+
+function findings() {
+  return SETTINGS.map((s, i) => {
+    const inSkill = i < 6;
+    const line = inSkill ? 8 + i : 3 + (i - 6);
+    const said = inSkill ? i + 20 : i - 6 + 26;
+    return {
+      id: `${s}-setting`,
+      kind: 'contradiction',
+      title: `The ${s} setting`,
+      explanation: `The skill says ${said}; \`${s.toUpperCase()}\` is ${i + 2}.`,
+      doc: `${inSkill ? 'skills/settings/SKILL.md' : 'skills/settings/references/limits.md'}:${line}`,
+      docQuote: `The ${s} setting is ${said}.`,
+      source: `src/settings.ts:${i + 1}`,
+      sourceQuote: `${s.toUpperCase()} = ${i + 2}`,
+      // The last one has no replacement: the agent writes it.
+      ...(i < SETTINGS.length - 1 ? { fix: { replacement: `The ${s} setting is ${i + 2}.` } } : {}),
+    };
+  }).concat([
+    {
+      id: 'reconnect-pause',
+      kind: 'needs_runtime',
+      title: 'Reconnect pause',
+      explanation: 'How long the pause is depends on the live connection. <img src=x onerror="window.__xss=1">',
+      doc: 'skills/settings/SKILL.md:14',
+      docQuote: 'reconnects after a short pause',
+    } as never,
+  ]);
+}
+
+/** The structured result of `audit_review`, from the built server, in-process. */
+async function review(args: { findings: unknown[]; notChecked?: string[] }): Promise<{ structuredContent: { review: AuditReview }; content: unknown }> {
+  const root = checkout();
+  const { server } = createAuditMcpServer({ allowedRoots: [root] });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  const client = new Client({ name: 'app-e2e', version: '1.0.0' });
+  await client.connect(b);
+  const result = await client.callTool({ name: TOOL_NAMES.review, arguments: args });
+  await client.close();
+  expect(result.isError).toBeFalsy();
+  return result as never;
+}
+
+type MessageMode = 'ok' | 'refuse' | 'fail' | 'none';
+
+/** A host page: `none` advertises no message capability; `refuse` answers isError; `fail` answers a JSON-RPC error. */
+function hostPage(toolResult: unknown, mode: MessageMode): string {
+  const dir = mkdtempSync(join(tmpdir(), 'skillunit-app-host-'));
+  tempDirs.push(dir);
+  const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
+  const html = `<!doctype html>
+<html><body style="margin:0;background:#ffffff;">
+<iframe id="app-frame" style="width:100%;height:1400px;border:0;"></iframe>
+<script>
+  window.__messages = [];
+  window.__toolCalls = [];
+  window.__requests = [];
+  const mode = ${json(mode)};
+  const toolResult = ${json(toolResult)};
+  const frame = document.getElementById('app-frame');
+  const reply = (msg) => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...msg }, '*');
+  window.addEventListener('message', (ev) => {
+    const msg = ev.data;
+    if (!msg || typeof msg !== 'object' || ev.source !== frame.contentWindow) return;
+    if (msg.method) window.__requests.push(msg.method);
+    if (msg.method === 'ui/initialize') {
+      reply({ id: msg.id, result: {
+        protocolVersion: msg.params.protocolVersion,
+        hostInfo: { name: 'test-host', version: '1.0.0' },
+        hostCapabilities: mode === 'none' ? {} : { message: { text: {} } },
+        hostContext: { theme: 'light' },
+      } });
+    } else if (msg.method === 'ui/notifications/initialized') {
+      reply({ method: 'ui/notifications/tool-result', params: toolResult });
+    } else if (msg.method === 'tools/call') {
+      window.__toolCalls.push(msg.params);
+      reply({ id: msg.id, error: { code: -32601, message: 'This host takes no tool calls from the App.' } });
+    } else if (msg.method === 'ui/message') {
+      setTimeout(() => {
+        if (mode === 'fail') return reply({ id: msg.id, error: { code: -32000, message: 'connection dropped' } });
+        if (mode !== 'refuse') window.__messages.push(msg.params);
+        reply({ id: msg.id, result: { isError: mode === 'refuse' } });
+      }, 60);
+    } else if (msg.id !== undefined) {
+      reply({ id: msg.id, result: {} });
+    }
+  });
+  frame.srcdoc = ${json(APP_HTML)};
+</script>
+</body></html>`;
+  const path = join(dir, 'host.html');
+  writeFileSync(path, html);
+  return path;
+}
+
+async function open(toolResult: unknown, mode: MessageMode, width: number = WIDTHS.phone) {
+  const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: 'light' });
+  page.setDefaultTimeout(4000);
+  await page.goto(`file://${hostPage(toolResult, mode)}`);
+  const app = page.frameLocator('#app-frame');
+  await app.locator('h1.screen-title').waitFor();
+  return { page, app };
+}
+
+const messages = (page: Page) => page.evaluate(() => (window as unknown as { __messages: Array<{ content: Array<{ text: string }> }> }).__messages);
+const toolCalls = (page: Page) => page.evaluate(() => (window as unknown as { __toolCalls: unknown[] }).__toolCalls.length);
+const text = (app: FrameLocator) => app.locator('#app').innerText();
+
+/** No horizontal scroll inside the App. */
+async function noOverflow(page: Page): Promise<void> {
+  const frame = page.frames().find((f) => f !== page.mainFrame())!;
+  const { scroll, client } = await frame.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+  expect(scroll).toBeLessThanOrEqual(client);
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  if (!SCREENSHOTS) return;
+  mkdirSync(SCREENSHOTS, { recursive: true });
+  const frame = page.frames().find((f) => f !== page.mainFrame())!;
+  const height = await frame.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: Math.min(Math.max(height, 600), 1400) });
+  await page.locator('#app-frame').screenshot({ path: join(SCREENSHOTS, `${name}.png`) });
+}
+
+/** Accept every finding but those in `skip`, in the order the rows show them. */
+async function decideAll(app: FrameLocator, skip: string[]): Promise<void> {
+  for (const s of SETTINGS) {
+    const id = `${s}-setting`;
+    const row = app.locator(`article.review-item[data-finding-id="${id}"]`);
+    if ((await row.getAttribute('class'))?.includes('open') !== true) await row.locator('button.row-btn').click();
+    await row.locator(`[data-mark="${skip.includes(id) ? 'skipped' : 'accepted'}"]`).click();
+  }
+}
+
+describe('the App renders the review alone', () => {
+  it('shows eleven rows at first render; accept, skip and reopen; Complete review once all are decided; the outcomes; one message for Fix only', async () => {
+    const result = await review({ findings: findings(), notChecked: ['The CLI flags: the skill names none.'] });
+    const { page, app } = await open(result, 'ok');
+    try {
+      expect(await app.locator('html').getAttribute('data-theme')).toBe('dark');
+      expect(await app.locator('article.review-item').count()).toBe(SETTINGS.length);
+      expect(await text(app)).toContain(`0 of ${SETTINGS.length} reviewed`);
+      expect(await app.locator('#complete-review').isDisabled()).toBe(true);
+      await noOverflow(page);
+      await shot(page, 'review-390');
+
+      // The claim that needs runtime is under details, with no Accept.
+      const runtime = app.locator('#needs-runtime');
+      await runtime.locator('summary').click();
+      expect(await runtime.innerText()).toContain('Reconnect pause');
+      expect(await runtime.locator('[data-mark]').count()).toBe(0);
+      expect(await app.locator('#not-checked').innerText()).toContain('Not checked (1)');
+
+      // Accept the first, skip the second, then reopen the first and skip it.
+      const first = app.locator('article.review-item').nth(0);
+      await first.locator('[data-mark="accepted"]').click();
+      expect(await first.locator('.row-status').innerText()).toBe('Accepted');
+      await app.locator('article.review-item').nth(1).locator('[data-mark="skipped"]').click();
+      await first.locator('button.row-btn').click();
+      await first.locator('[data-mark="skipped"]').click();
+      expect(await first.locator('.row-status').innerText()).toBe('Skipped');
+      expect(await text(app)).toContain(`2 of ${SETTINGS.length} reviewed`);
+      expect(await app.locator('#complete-review').isDisabled()).toBe(true);
+
+      await decideAll(app, ['retries-setting', 'timeout-setting']);
+      expect(await text(app)).toContain(`${SETTINGS.length} of ${SETTINGS.length} reviewed`);
+      expect(await app.locator('#complete-review').isEnabled()).toBe(true);
+      await app.locator('#complete-review').click();
+
+      // Next step: one row per file, documentation fixes only, and the three outcomes.
+      expect(await app.locator('h1').innerText()).toBe('Next step');
+      expect(await app.locator('.file-row').count()).toBe(2);
+      expect(await app.locator('.file-row').nth(0).getAttribute('data-file-path')).toBe('skills/settings/SKILL.md');
+      expect(await app.locator('.file-row').nth(0).locator('.file-counts').innerText()).toMatch(/\+4\s*−4/);
+      expect(await app.locator('.file-row').nth(1).locator('.file-counts').innerText()).toMatch(/\+4\s*−4/);
+      expect(await app.locator('.choice-card').count()).toBe(3);
+      expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toContain('Nothing is sent');
+      await app.locator('.file-row').nth(0).locator('summary').click();
+      await noOverflow(page);
+      await shot(page, 'next-step-390');
+
+      // Leave unchanged sends nothing.
+      await app.locator('#proceed').click();
+      expect(await app.locator('h1').innerText()).toBe('Review complete');
+      expect(await messages(page)).toHaveLength(0);
+      await app.locator('#back-to-review').click();
+      await app.locator('#complete-review').click();
+
+      // Fix only: its consequence, then one message, also on a double click.
+      await app.locator('[data-choice="fix_only"]').click();
+      expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toContain(TOOL_NAMES.check);
+      expect(await messages(page)).toHaveLength(0);
+      await app.locator('#proceed').dblclick();
+      await app.locator('h1', { hasText: 'Sent to your agent' }).waitFor();
+      await page.waitForTimeout(300);
+      const sent = await messages(page);
+      expect(sent).toHaveLength(1);
+      const message = sent[0]!.content[0]!.text;
+      expect(message).toContain(`Call \`${TOOL_NAMES.check}\``);
+      expect(message).toContain('Skipped: `retries-setting`, `timeout-setting`.');
+      expect(message).not.toContain(QUICK_START_COMMANDS[0]);
+      const args = JSON.parse(/```json\n([\s\S]*)\n```/.exec(message)![1]!);
+      expect(args.findings.map((f: { id: string }) => f.id)).toEqual(SETTINGS.slice(2).map((s) => `${s}-setting`));
+      expect(await app.locator('#proceed').count()).toBe(0);
+      await app.locator('#view-review-summary').click();
+      expect(await app.locator('.summary-item-row .tag.accent').count()).toBe(SETTINGS.length - 2);
+      expect(await toolCalls(page)).toBe(0);
+      expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('sends one message for Fix & protect, with the install commands, also on a double click', async () => {
+    const result = await review({ findings: findings() });
+    const { page, app } = await open(result, 'ok', WIDTHS.desktop);
+    try {
+      await noOverflow(page);
+      await shot(page, 'review-desktop');
+      await decideAll(app, []);
+      await app.locator('#complete-review').click();
+      await app.locator('[data-choice="fix_and_protect"]').click();
+      expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toContain('skillunit proof');
+      await noOverflow(page);
+      await shot(page, 'next-step-desktop');
+      await app.locator('#proceed').dblclick();
+      await app.locator('h1', { hasText: 'Sent to your agent' }).waitFor();
+      await page.waitForTimeout(300);
+      const sent = await messages(page);
+      expect(sent).toHaveLength(1);
+      for (const command of QUICK_START_COMMANDS) expect(sent[0]!.content[0]!.text).toContain(command);
+      expect(sent[0]!.content[0]!.text).toContain('Nothing was skipped.');
+      await noOverflow(page);
+      await shot(page, 'sent-desktop');
+      expect(await toolCalls(page)).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  const fallbacks: Array<[MessageMode, string]> = [
+    ['none', 'cannot take a message'],
+    ['refuse', 'refused the message'],
+    ['fail', 'did not confirm the message'],
+  ];
+  for (const [mode, note] of fallbacks) {
+    it(`shows the message to copy when the host ${mode === 'none' ? 'cannot take one' : mode === 'refuse' ? 'refuses it' : 'drops it'}`, async () => {
+      const result = await review({ findings: findings() });
+      const { page, app } = await open(result, mode);
+      try {
+        await decideAll(app, []);
+        await app.locator('#complete-review').click();
+        await app.locator('[data-choice="fix_only"]').click();
+        await app.locator('#proceed').click();
+        await app.locator('h1', { hasText: 'Copy the message' }).waitFor();
+        expect(await text(app)).toContain(note);
+        const shown = await app.locator('#handoff-message').innerText();
+        expect(shown).toContain(TOOL_NAMES.check);
+        expect(await messages(page)).toHaveLength(0);
+        expect(await app.locator('#proceed').count()).toBe(0);
+        await noOverflow(page);
+        if (mode === 'none') await shot(page, 'copy-390');
+        expect(await toolCalls(page)).toBe(0);
+      } finally {
+        await page.close();
+      }
+    });
+  }
+
+  it('shows an empty review with nothing to decide', async () => {
+    const result = await review({ findings: [] });
+    const { page, app } = await open(result, 'ok');
+    try {
+      expect(await app.locator('h1').innerText()).toBe('Nothing to fix');
+      expect(await app.locator('article.review-item').count()).toBe(0);
+      expect(await app.locator('#proceed, #complete-review').count()).toBe(0);
+      await noOverflow(page);
+      expect(await toolCalls(page)).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('shows the text of a result that carries no review', async () => {
+    const { page, app } = await open({ isError: true, content: [{ type: 'text', text: 'No review: fix these and call again.' }] }, 'ok');
+    try {
+      expect(await app.locator('h1').innerText()).toBe('No review');
+      expect(await text(app)).toContain('fix these and call again');
+      expect(await toolCalls(page)).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+});

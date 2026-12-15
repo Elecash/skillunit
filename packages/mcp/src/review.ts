@@ -1,0 +1,240 @@
+/**
+ * The review: its shape, the diffs of its fixes and the message the agent gets after Proceed.
+ * The server builds the review with these functions and the App renders it with them, so this
+ * module imports nothing from Node.
+ */
+
+/** The names of the server's tools and of its prompt. */
+export const TOOL_NAMES = {
+  start: 'audit_start',
+  check: 'audit_check',
+  review: 'audit_review',
+} as const;
+export const PROMPT_NAME = 'audit' as const;
+
+/** `contradiction`: the code says otherwise. `needs_runtime`: only running the code can settle it. */
+export const FINDING_KINDS = ['contradiction', 'needs_runtime'] as const;
+export type FindingKind = (typeof FINDING_KINDS)[number];
+
+/** The limits `audit_check` and `audit_review` apply. */
+export const LIMITS = {
+  /** Findings in one `audit_check` call: at least this many. */
+  minFindings: 1,
+  /** Findings in one call. */
+  maxFindings: 50,
+  idLength: 64,
+  titleLength: 120,
+  explanationLength: 1000,
+  quoteLength: 500,
+  replacementLength: 4000,
+  /** Lines one citation may span. */
+  citedLines: 60,
+  notChecked: 50,
+  notCheckedLength: 300,
+} as const;
+
+/** Lines shown around each change of a diff. */
+export const DIFF_CONTEXT = 3;
+
+/** A finding as the agent sends it to `audit_check` and `audit_review`. */
+export interface FindingInput {
+  id: string;
+  kind: FindingKind;
+  title: string;
+  explanation: string;
+  /** `path:start-end` in a skill file. */
+  doc: string;
+  docQuote: string;
+  /** `path:start-end` in the code. Required for a `contradiction`. */
+  source?: string;
+  sourceQuote?: string;
+  fix?: { replacement: string };
+}
+
+/** Lines of a file, from `start`, as they are on disk. */
+export interface CitedLines {
+  path: string;
+  start: number;
+  end: number;
+  lines: string[];
+}
+
+/** One replacement, reduced to the lines it changes, with the lines around them. */
+export interface FixHunk {
+  path: string;
+  /** First line removed, or the line the added lines go before when none is removed. */
+  start: number;
+  removed: string[];
+  added: string[];
+  /** Up to `DIFF_CONTEXT` lines before `start`, from `start - before.length`. */
+  before: string[];
+  /** Up to `DIFF_CONTEXT` lines after the removed lines. */
+  after: string[];
+}
+
+export interface ReviewFinding {
+  input: FindingInput;
+  doc: CitedLines;
+  source: CitedLines | null;
+  fix: { hunk: FixHunk; diff: string; added: number; removed: number } | null;
+}
+
+export interface FileChange {
+  path: string;
+  findingIds: string[];
+  diff: string;
+  added: number;
+  removed: number;
+}
+
+export interface AuditReview {
+  reviewId: string;
+  root: string;
+  project: string;
+  commit: string | null;
+  dirty: boolean;
+  findings: ReviewFinding[];
+  files: FileChange[];
+  notChecked: string[];
+}
+
+/** The commands of the Quick start of SkillUnit's README: the package, then the skill. */
+export const QUICK_START_COMMANDS = [
+  'npm install --save-dev skillunit',
+  'npx skills add https://github.com/Elecash/skillunit --skill skillunit',
+] as const;
+
+/** The command whose pass a protected passage needs. */
+export const PROOF_COMMAND = 'skillunit proof' as const;
+
+/** A `needs_runtime` finding cannot be accepted; a `contradiction` can. */
+export const canAccept = (f: ReviewFinding): boolean => f.input.kind === 'contradiction';
+
+/**
+ * The diff of each file for the fixes of `findings`, one entry per file in the order the
+ * findings name them. Two fixes close enough to share context lines make one hunk.
+ */
+export function fileChanges(findings: ReviewFinding[]): FileChange[] {
+  const byPath = new Map<string, { ids: string[]; hunks: FixHunk[] }>();
+  for (const f of findings) {
+    if (!f.fix) continue;
+    const entry = byPath.get(f.fix.hunk.path) ?? { ids: [], hunks: [] };
+    entry.ids.push(f.input.id);
+    entry.hunks.push(f.fix.hunk);
+    byPath.set(f.fix.hunk.path, entry);
+  }
+  return [...byPath].map(([path, { ids, hunks }]) => ({
+    path,
+    findingIds: ids,
+    diff: unifiedDiff(path, hunks),
+    added: hunks.reduce((n, h) => n + h.added.length, 0),
+    removed: hunks.reduce((n, h) => n + h.removed.length, 0),
+  }));
+}
+
+/** A unified diff of `hunks`, all of one file and none overlapping. */
+export function unifiedDiff(path: string, hunks: FixHunk[]): string {
+  const sorted = [...hunks].sort((a, b) => a.start - b.start);
+  // Every original line the hunks know, by number: their context and the lines they remove.
+  const original = new Map<number, string>();
+  for (const h of sorted) {
+    h.before.forEach((line, i) => original.set(h.start - h.before.length + i, line));
+    h.removed.forEach((line, i) => original.set(h.start + i, line));
+    h.after.forEach((line, i) => original.set(h.start + h.removed.length + i, line));
+  }
+  const out = [`--- a/${path}`, `+++ b/${path}`];
+  let shift = 0;
+  let i = 0;
+  while (i < sorted.length) {
+    // Hunks whose context lines meet are one hunk of the diff.
+    const group = [sorted[i]!];
+    while (i + 1 < sorted.length) {
+      const last = group[group.length - 1]!;
+      const next = sorted[i + 1]!;
+      if (next.start - (last.start + last.removed.length) > 2 * DIFF_CONTEXT) break;
+      group.push(next);
+      i++;
+    }
+    i++;
+    const first = group[0]!;
+    const last = group[group.length - 1]!;
+    const from = first.start - first.before.length;
+    const to = last.start + last.removed.length + last.after.length - 1;
+    const body: string[] = [];
+    let oldCount = 0;
+    let newCount = 0;
+    let line = from;
+    for (const h of group) {
+      for (; line < h.start; line++) {
+        body.push(` ${original.get(line) ?? ''}`);
+        oldCount++;
+        newCount++;
+      }
+      for (const removed of h.removed) body.push(`-${removed}`);
+      for (const added of h.added) body.push(`+${added}`);
+      oldCount += h.removed.length;
+      newCount += h.added.length;
+      line = h.start + h.removed.length;
+    }
+    for (; line <= to; line++) {
+      body.push(` ${original.get(line) ?? ''}`);
+      oldCount++;
+      newCount++;
+    }
+    const oldStart = oldCount === 0 ? from - 1 : from;
+    const newStart = newCount === 0 ? from - 1 + shift : from + shift;
+    out.push(`@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`, ...body);
+    shift += group.reduce((n, h) => n + h.added.length - h.removed.length, 0);
+  }
+  return out.join('\n');
+}
+
+/** `path:start-end`, or `path:start` for one line. */
+export const formatRange = (c: { path: string; start: number; end: number }): string =>
+  c.start === c.end ? `${c.path}:${c.start}` : `${c.path}:${c.start}-${c.end}`;
+
+interface HandoffChoice {
+  acceptedIds: string[];
+  skippedIds: string[];
+  protect: boolean;
+}
+
+/**
+ * The one message the agent gets for Fix only or Fix & protect. It carries the accepted
+ * findings whole, so it works pasted into another chat.
+ */
+export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice): string {
+  const accepted = review.findings.filter((f) => choice.acceptedIds.includes(f.input.id));
+  const commit = review.commit ? ` at commit ${review.commit.slice(0, 12)}` : '';
+  const replaced = accepted.filter((f) => f.input.fix);
+  const unreplaced = accepted.filter((f) => !f.input.fix);
+  const skipped = choice.skippedIds.length ? `Skipped: ${choice.skippedIds.map((id) => `\`${id}\``).join(', ')}.` : 'Nothing was skipped.';
+  const lines = [
+    `Fix ${accepted.length} finding${accepted.length === 1 ? '' : 's'} of the SkillUnit Audit review ${review.reviewId} of ${review.project}${commit}${choice.protect ? ', and protect them' : ''}.`,
+    '',
+    `1. Call \`${TOOL_NAMES.check}\` with these findings first: \`root\` and \`findings\` are in the JSON below. If one is rejected, the repository changed: stop, say so, and audit again.`,
+    `2. Apply these replacements and nothing else: each \`fix.replacement\` replaces the lines its \`doc\` cites. ${skipped}`,
+    ...replaced.map((f) => `   - \`${f.input.id}\`: ${f.input.doc}`),
+    ...unreplaced.map((f) => `   - \`${f.input.id}\`: ${f.input.doc} has no replacement; change only those lines, so they agree with ${f.input.source}.`),
+  ];
+  if (choice.protect) {
+    lines.push(
+      `3. Protect each fixed passage with SkillUnit, following the SkillUnit skill. If the project lacks the package or the skill, install them with the two commands of the Quick start of SkillUnit's README:`,
+      ...QUICK_START_COMMANDS.map((c) => `   \`${c}\``),
+      `   The value comes from the project's code, not from the Markdown. \`${PROOF_COMMAND}\` has to pass. Say what you protected and what you could not.`,
+      '4. Report what you changed.',
+    );
+  } else {
+    lines.push('3. Report what you changed.');
+  }
+  const args = { root: review.root, findings: accepted.map((f) => f.input) };
+  lines.push('', fence(JSON.stringify(args, null, 2), 'json'));
+  return lines.join('\n');
+}
+
+/** A fenced block whose fence is longer than any run of backticks in `text`. */
+export function fence(text: string, lang = ''): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  const marks = '`'.repeat(longest + 1);
+  return `${marks}${lang}\n${text}\n${marks}`;
+}

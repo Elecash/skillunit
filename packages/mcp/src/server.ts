@@ -1,0 +1,203 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import {
+  RESOURCE_MIME_TYPE,
+  registerAppResource,
+  registerAppTool,
+} from '@modelcontextprotocol/ext-apps/server';
+import * as z from 'zod';
+import { buildReview, overlappingFixes } from './build-review.js';
+import { checkFindings, findingJsonSchema, type CheckOutcome, type Rejection } from './findings.js';
+import { methodText } from './method.js';
+import { loadAuditAppHtml, renderReviewMarkdown } from './render.js';
+import { LIMITS, PROMPT_NAME, TOOL_NAMES, fence } from './review.js';
+import { normalizeAllowedRoots, resolveAllowedWorkspaceRoot } from './security.js';
+import { HINTS_NOTE, startAudit } from './start.js';
+import { AUDIT_APP_RESOURCE_URI, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './types.js';
+
+export interface CreateAuditMcpServerOptions {
+  allowedRoots: string[];
+}
+
+const INSTRUCTIONS = [
+  `Audits agent skills against the code of a local checkout. Start with ${TOOL_NAMES.start}, which returns the method; check findings with ${TOOL_NAMES.check}; show them once with ${TOOL_NAMES.review}.`,
+  'The server reads the checkout as data: it never runs, imports, installs in or writes to it, and keeps nothing between calls.',
+].join(' ');
+
+const errorResult = (message: string) => ({
+  isError: true as const,
+  content: [{ type: 'text' as const, text: `Error: ${message}` }],
+});
+
+const rootSchema = z.string().optional().describe('The checkout, inside the allowed roots. Default: the first allowed root.');
+
+function rejectionsText(outcome: CheckOutcome): string[] {
+  return outcome.results
+    .filter((r): r is Rejection => !r.ok)
+    .flatMap((r) => [
+      `- #${r.index}${r.id ? ` \`${r.id}\`` : ''} rejected, field \`${r.field}\`: ${r.error}`,
+      ...(r.current ? [`  Now at ${r.current.path}:${r.current.start}-${r.current.end} (${r.current.totalLines} lines in the file):`, fence(r.current.text)] : []),
+    ]);
+}
+
+export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { server: McpServer } {
+  const allowedRoots = normalizeAllowedRoots(options.allowedRoots);
+  const server = new McpServer({ name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION }, { instructions: INSTRUCTIONS });
+  const item = z.unknown().meta(findingJsonSchema());
+
+  registerAppResource(
+    server,
+    'SkillUnit Audit review',
+    AUDIT_APP_RESOURCE_URI,
+    {
+      description: `Shows the result of ${TOOL_NAMES.review}: accept or skip each finding, then leave the skill unchanged, fix it, or fix and protect it.`,
+      mimeType: RESOURCE_MIME_TYPE,
+      _meta: { ui: { csp: {}, prefersBorder: true } },
+    },
+    async () => ({
+      contents: [
+        {
+          uri: AUDIT_APP_RESOURCE_URI,
+          mimeType: RESOURCE_MIME_TYPE,
+          text: loadAuditAppHtml(),
+          _meta: { ui: { csp: {}, prefersBorder: true } },
+        },
+      ],
+    }),
+  );
+
+  server.registerTool(
+    TOOL_NAMES.start,
+    {
+      title: 'Start an audit',
+      description: `Returns the head commit and whether the tree is dirty, the skills with their reference files, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
+      inputSchema: {
+        root: rootSchema,
+        hints: z.boolean().optional().describe('Run the static scan for hints. Default: true.'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ root, hints }) => {
+      try {
+        const result = startAudit(resolveAllowedWorkspaceRoot(root, allowedRoots), hints ?? true);
+        const text = [
+          `Checkout: ${result.root}, ${result.commit ? `commit ${result.commit.slice(0, 12)}` : 'not a Git repository'}${result.dirty ? ', with uncommitted changes' : ''}.`,
+          `Skills (${result.skills.length}):`,
+          ...result.skills.map((s) => `- ${s.path}${s.references.length ? ` (references: ${s.references.join(', ')})` : ''}`),
+          ...result.skillLimits.map((l) => `Skill discovery stopped early: ${l}`),
+          '',
+          'Method:',
+          methodText(),
+        ];
+        if (result.hints) {
+          text.push('', `Hints (${result.hints.items.length}). ${HINTS_NOTE}`);
+          text.push(...result.hints.items.map((h) => `- ${h.rule}: ${h.doc}${h.source ? ` vs ${h.source}` : ''}. ${h.explanation}`));
+          text.push(...result.hints.problems.map((p) => `Scan limit: ${p}`));
+        }
+        return { content: [{ type: 'text' as const, text: text.join('\n') }], structuredContent: { ...result } };
+      } catch (err) {
+        return errorResult((err as Error).message);
+      }
+    },
+  );
+
+  server.registerTool(
+    TOOL_NAMES.check,
+    {
+      title: 'Check findings',
+      description: `Validates ${LIMITS.minFindings} to ${LIMITS.maxFindings} findings against the checkout as it is now, and stores nothing. A quote matches when it occurs in the cited lines after whitespace is collapsed. Each item gets its own result; a rejected item names the field and, for a citation, returns the text at the cited lines now.`,
+      inputSchema: {
+        root: rootSchema,
+        findings: z.array(item).min(LIMITS.minFindings).max(LIMITS.maxFindings).describe('The findings to check.'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ root, findings }) => {
+      try {
+        const outcome = checkFindings(resolveAllowedWorkspaceRoot(root, allowedRoots), findings);
+        const text = [`${outcome.accepted} accepted, ${outcome.rejected} rejected.`, ...rejectionsText(outcome)];
+        const { findings: _, ...structured } = outcome;
+        return { content: [{ type: 'text' as const, text: text.join('\n') }], structuredContent: { ...structured } };
+      } catch (err) {
+        return errorResult((err as Error).message);
+      }
+    },
+  );
+
+  registerAppTool(
+    server,
+    TOOL_NAMES.review,
+    {
+      title: 'Show the review',
+      description: `Call once, at the end. Validates the findings as ${TOOL_NAMES.check} does and renders nothing if one fails or if two fixes overlap in a file. Returns the review: each finding with its cited lines, the diff of each fix, one entry per file, what was not checked, and a review ID. Then ask the user in the chat which findings to fix and whether to protect them.`,
+      inputSchema: {
+        root: rootSchema,
+        findings: z.array(item).max(LIMITS.maxFindings).describe('Every finding of the audit.'),
+        notChecked: z
+          .array(z.string().trim().min(1).max(LIMITS.notCheckedLength))
+          .max(LIMITS.notChecked)
+          .optional()
+          .describe('What you could not check, one entry each.'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      _meta: {
+        ui: { resourceUri: AUDIT_APP_RESOURCE_URI },
+        'com.google.antigravity/ui': {
+          entrypoints: [{ type: 'aux_pane', title: 'SkillUnit Audit', hideFloatingComposer: true }],
+        },
+      },
+    },
+    async ({ root, findings, notChecked }) => {
+      try {
+        const checkout = resolveAllowedWorkspaceRoot(root, allowedRoots);
+        const outcome = checkFindings(checkout, findings);
+        const overlaps = outcome.ok ? overlappingFixes(outcome.findings) : [];
+        if (!outcome.ok || overlaps.length) {
+          const text = [
+            'No review: fix these and call again.',
+            ...rejectionsText(outcome),
+            ...overlaps.map((o) => `- The fixes of \`${o.ids[0]}\` and \`${o.ids[1]}\` overlap in ${o.path}: merge them into one finding.`),
+          ];
+          const { findings: _, ...structured } = outcome;
+          return {
+            isError: true as const,
+            content: [{ type: 'text' as const, text: text.join('\n') }],
+            structuredContent: { ...structured, overlaps },
+          };
+        }
+        const review = buildReview(checkout, outcome.findings, notChecked ?? []);
+        return {
+          content: [{ type: 'text' as const, text: renderReviewMarkdown(review) }],
+          structuredContent: { review },
+        };
+      } catch (err) {
+        return errorResult((err as Error).message);
+      }
+    },
+  );
+
+  server.registerPrompt(
+    PROMPT_NAME,
+    {
+      title: 'Audit the skills of a checkout',
+      description: 'Audit the agent skills of a local checkout against its code, and show the findings once.',
+      argsSchema: { root: z.string().optional().describe('The checkout, inside the allowed roots.') },
+    },
+    async ({ root }) => ({
+      messages: [
+        {
+          role: 'user' as const,
+          content: {
+            type: 'text' as const,
+            text: [
+              `Audit the agent skills of ${root ? `\`${root}\`` : 'this checkout'} against its code with the SkillUnit Audit tools. Call \`${TOOL_NAMES.start}\`${root ? ` with \`root: "${root}"\`` : ''}, then follow the method:`,
+              '',
+              methodText(),
+            ].join('\n'),
+          },
+        },
+      ],
+    }),
+  );
+
+  return { server };
+}
