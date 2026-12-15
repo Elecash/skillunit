@@ -1,7 +1,17 @@
 // The file `review.md` of the audit skill: its `setup()`, then its units in the order the file shows them.
 import { code, key, and, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
-import { PROOF_COMMAND, QUICK_START_COMMANDS, TOOL_NAMES, buildHandoffMessage, type AuditReview, type FileChange } from '../review.js';
+import {
+  OWN_CHECKS,
+  PROOF_COMMAND,
+  PROOF_IN_CI,
+  QUICK_START_COMMANDS,
+  TESTS_WHERE_CHECKED,
+  TOOL_NAMES,
+  buildHandoffMessage,
+  type AuditReview,
+  type FileChange,
+} from '../review.js';
 import { call, cleanUp, connect, fixture, reconnect, retries, timeout } from '../testing/fixture.js';
 
 afterEach(cleanUp);
@@ -90,8 +100,17 @@ describe('review.md', () => {
     }
     expect(protect).toContain(PROOF_COMMAND);
     expect(protect).toContain('not from the Markdown');
+    for (const sentence of [TESTS_WHERE_CHECKED, PROOF_IN_CI]) {
+      expect(protect).toContain(sentence);
+      expect(fixOnly).not.toContain(sentence);
+    }
+    // The last step, in both: the project's own checks, then the report.
+    for (const message of [fixOnly, protect]) {
+      const last = message.split('\n').filter((line) => /^\d+\. /.test(line)).at(-1)!;
+      expect(last.endsWith(`. ${OWN_CHECKS} Report what you changed.`)).toBe(true);
+    }
     u.value(
-      `The message carries the accepted findings whole, so it works pasted into another chat. It asks the agent to call \`${check}\` with them first and to stop if one is rejected; to apply their replacements and nothing else, leaving the skipped ones; for Fix & protect, to protect each fixed passage with SkillUnit, installing the package and the skill with ${and(code([...QUICK_START_COMMANDS]))} when the project lacks them, taking the value from the project's code, and to make \`${PROOF_COMMAND}\` pass; and to report what it changed.`,
+      `The message carries the accepted findings whole, so it works pasted into another chat. It asks the agent to call \`${check}\` with them first and to stop if one is rejected; to apply their replacements and nothing else, leaving the skipped ones; for Fix & protect, to protect each fixed passage with SkillUnit, installing the package and the skill with ${and(code([...QUICK_START_COMMANDS]))} when the project lacks them, taking the value from the project's code, putting the tests where the project's own lint and type-check commands reach them, making \`${PROOF_COMMAND}\` pass, and saying which command would run it in CI and where, without editing a CI workflow unless the user asks; and, last, to run the project's own checks on what it changed and fix what fails, then report what it changed.`,
     );
   });
 });

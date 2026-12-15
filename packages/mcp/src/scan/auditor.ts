@@ -65,6 +65,7 @@ export function auditRepository(options: AuditOptions): AuditReport {
     maxMarkdownFiles: options.limits?.maxMarkdownFiles,
     maxMarkdownBytes: options.limits?.maxMarkdownBytes,
     maxReferenceDepth: options.limits?.maxReferenceDepth,
+    exclude: options.excludeSkillFiles ? new Set(options.excludeSkillFiles) : undefined,
   });
 
   const parsedDocs = discovery.files.map((f) => parseMarkdownDocument(f.path, f.content));

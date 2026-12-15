@@ -130,6 +130,19 @@ export function resolveScopedRepoPath(root: string, relPath: string): {
   return { absPath: current, normalizedRel: normalized };
 }
 
+/**
+ * Which of `relPaths` git ignores in the checkout at `root`, in one call. A tracked file is never
+ * ignored, and an untracked one is ignored only when a `.gitignore`, `.git/info/exclude` or
+ * `core.excludesFile` names it. Empty when `root` is not in a Git repository or git cannot answer.
+ */
+export function gitIgnoredPaths(root: string, relPaths: string[]): Set<string> {
+  if (relPaths.length === 0) return new Set();
+  const out = runGitSafe(root, ['--literal-pathspecs', 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ...relPaths]);
+  if (out === null) return new Set();
+  const asked = new Set(relPaths);
+  return new Set(out.split('\0').filter((p) => asked.has(p)));
+}
+
 export function validateCommitRef(commit: string): string {
   const trimmed = commit.trim();
   if (!/^[0-9a-fA-F]{7,40}$/.test(trimmed)) {
@@ -138,9 +151,16 @@ export function validateCommitRef(commit: string): string {
   return trimmed;
 }
 
+/**
+ * Options before every git command, so the audited repository's configuration runs nothing and
+ * git writes nothing: no fsmonitor hook, and no opportunistic index refresh (which would write
+ * `.git/index` and run the `post-index-change` hook).
+ */
+const GIT_SAFE_OPTIONS = ['-c', 'core.fsmonitor=false', '--no-optional-locks'] as const;
+
 export function runGitSafe(root: string, args: string[], maxBuffer = 8 * 1024 * 1024): string | null {
   try {
-    return execFileSync('git', ['-C', root, ...args], {
+    return execFileSync('git', [...GIT_SAFE_OPTIONS, '-C', root, ...args], {
       encoding: 'utf8',
       maxBuffer,
       stdio: ['ignore', 'pipe', 'pipe'],

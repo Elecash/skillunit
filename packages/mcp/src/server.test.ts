@@ -1,11 +1,16 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Rejection } from './findings.js';
 import { HINT_RULES, METHOD } from './method.js';
 import {
+  IGNORED_REASON,
   LIMITS,
+  OWN_CHECKS,
+  PROOF_COMMAND,
+  PROOF_IN_CI,
   QUICK_START_COMMANDS,
+  TESTS_WHERE_CHECKED,
   TOOL_NAMES,
   buildHandoffMessage,
   fileChanges,
@@ -13,7 +18,21 @@ import {
   type AuditReview,
 } from './review.js';
 import type { StartResult } from './start.js';
-import { call, cleanUp, connect, fixture, outsideFolder, reconnect, retries, timeout, treeHash } from './testing/fixture.js';
+import {
+  IGNORED_SKILL,
+  call,
+  cleanUp,
+  connect,
+  fixture,
+  fixtureWithIgnoredSkill,
+  onDraft,
+  onIgnored,
+  outsideFolder,
+  reconnect,
+  retries,
+  timeout,
+  treeHash,
+} from './testing/fixture.js';
 
 afterEach(cleanUp);
 
@@ -64,6 +83,65 @@ describe(TOOL_NAMES.start, () => {
     const { isError, text } = await call(client, TOOL_NAMES.start, { root: outsideFolder() });
     expect(isError).toBe(true);
     expect(text).toContain('outside the allowed workspace roots');
+  });
+});
+
+describe('skill files git ignores', () => {
+  const IGNORED = IGNORED_SKILL;
+  const DRAFT = IGNORED_SKILL.draft;
+  const checkout = () => fixtureWithIgnoredSkill();
+
+  it('leaves them out of the skills and the hints, lists them, and says why; an untracked skill stays', async () => {
+    const client = await connect(checkout());
+    const { data, text } = await call<StartResult>(client, TOOL_NAMES.start, {});
+    expect(data.skills.map((s) => s.path)).toEqual([DRAFT, 'skills/widget/SKILL.md']);
+    expect(data.ignored).toEqual([IGNORED.skill, IGNORED.reference].sort());
+    expect(text).toContain(`Left out (2), because git ignores them: ${IGNORED_REASON}.`);
+    for (const path of data.ignored) expect(text).toContain(`- ${path}`);
+    const hinted = new Set(data.hints!.items.map((h) => h.doc.split(':')[0]));
+    expect(hinted).toContain(DRAFT);
+    expect(hinted).not.toContain(IGNORED.skill);
+  });
+
+  it('rejects a finding on one of them, on `doc`, and the others in the call pass', async () => {
+    const root = checkout();
+    const client = await connect(root);
+    const findings = [retries(), onIgnored(), onDraft()];
+    for (const tool of [TOOL_NAMES.check, TOOL_NAMES.review]) {
+      const { data } = await call<Checked>(client, tool, { findings });
+      expect(data.results.map((r) => r.ok), tool).toEqual([true, false, true]);
+      expect(data.results[1], tool).toMatchObject({ id: 'ignored-retries', field: 'doc' });
+      expect((data.results[1] as Rejection).error, tool).toBe(`"${IGNORED.skill}" is left out because git ignores it: ${IGNORED_REASON}.`);
+    }
+  });
+
+  it('leaves nothing out in a folder with no Git repository', async () => {
+    const root = fixtureWithIgnoredSkill({ git: false });
+    expect(existsSync(join(root, '.git'))).toBe(false);
+    const client = await connect(root);
+    const { data, text } = await call<StartResult>(client, TOOL_NAMES.start, { hints: false });
+    expect(data.commit).toBeNull();
+    expect(data.ignored).toEqual([]);
+    expect(data.skills.map((s) => s.path)).toEqual([IGNORED.skill, DRAFT, 'skills/widget/SKILL.md']);
+    expect(text).not.toContain('Left out');
+    expect((await call<Checked>(client, TOOL_NAMES.check, { findings: [onIgnored()] })).data.ok).toBe(true);
+  });
+
+  it("runs nothing the checkout's Git configuration names, and writes nothing in it", async () => {
+    const root = checkout();
+    const marker = join(outsideFolder(), 'fsmonitor-ran');
+    const hook = join(root, '.git', 'fsmonitor-hook.sh');
+    writeFileSync(hook, `#!/bin/sh\ntouch "${marker}"\n`);
+    chmodSync(hook, 0o755);
+    const configFile = join(root, '.git', 'config');
+    writeFileSync(configFile, `${readFileSync(configFile, 'utf8')}[core]\n\tfsmonitor = ${hook}\n`);
+    const index = readFileSync(join(root, '.git', 'index'));
+    const client = await connect(root);
+    const { data } = await call<StartResult>(client, TOOL_NAMES.start, { hints: false });
+    expect(data.ignored).toHaveLength(2);
+    await call(client, TOOL_NAMES.check, { findings: [onIgnored()] });
+    expect(existsSync(marker)).toBe(false);
+    expect(readFileSync(join(root, '.git', 'index')).equals(index)).toBe(true);
   });
 });
 
@@ -232,6 +310,26 @@ describe('the handoff message', () => {
     for (const command of QUICK_START_COMMANDS) expect(protect).toContain(command);
     expect(protect).toContain('skillunit proof');
     expect(protect).toContain('not from the Markdown');
+  });
+
+  it("asks for the project's own checks in the last step of both choices, and for Fix & protect where the tests go and the proof in CI", async () => {
+    const { data } = await call<{ review: AuditReview }>(await connect(fixture()), TOOL_NAMES.review, { findings: [retries(), timeout()] });
+    const steps = (message: string) => message.split('\n').filter((line) => /^\d+\. /.test(line));
+    const fixOnly = buildHandoffMessage(data.review, { acceptedIds: ['default-retries'], skippedIds: [], protect: false });
+    const protect = buildHandoffMessage(data.review, { acceptedIds: ['default-retries'], skippedIds: [], protect: true });
+    for (const message of [fixOnly, protect]) {
+      const last = steps(message).at(-1)!;
+      expect(last).toContain(OWN_CHECKS);
+      expect(last.indexOf(OWN_CHECKS)).toBeLessThan(last.indexOf('Report what you changed.'));
+      expect(message.split(OWN_CHECKS)).toHaveLength(2);
+    }
+    expect(steps(fixOnly)).toHaveLength(3);
+    expect(steps(protect)).toHaveLength(4);
+    for (const sentence of [TESTS_WHERE_CHECKED, PROOF_IN_CI]) {
+      expect(protect).toContain(sentence);
+      expect(fixOnly).not.toContain(sentence);
+    }
+    expect(protect).toContain(`\`${PROOF_COMMAND}\` has to pass. ${PROOF_IN_CI}`);
   });
 
   it('uses the two commands of the Quick start of the README', () => {

@@ -33,6 +33,9 @@ export const LIMITS = {
   notCheckedLength: 300,
 } as const;
 
+/** Why a skill file git ignores is left out: in the method, the text of `audit_start` and a rejection. */
+export const IGNORED_REASON = 'a fix or a test there would not reach a clean clone';
+
 /** Lines shown around each change of a diff. */
 export const DIFF_CONTEXT = 3;
 
@@ -106,6 +109,16 @@ export const QUICK_START_COMMANDS = [
 
 /** The command whose pass a protected passage needs. */
 export const PROOF_COMMAND = 'skillunit proof' as const;
+
+/** The last step of the message, for both editing choices, before the report. */
+export const OWN_CHECKS =
+  "Before you report, run the project's own checks on what you changed (its formatter, linter, type-check and tests, whichever it has) and fix what fails." as const;
+
+/** Fix & protect: where the tests go. */
+export const TESTS_WHERE_CHECKED = "Put the tests where the project's own lint and type-check commands reach them." as const;
+
+/** Fix & protect: the proof in CI, which the agent names and does not add. It follows the sentence on `PROOF_COMMAND`. */
+export const PROOF_IN_CI = 'Say which command would run it in CI and where it would go. Do not edit a CI workflow unless the user asks.' as const;
 
 /** A `needs_runtime` finding cannot be accepted; a `contradiction` can. */
 export const canAccept = (f: ReviewFinding): boolean => f.input.kind === 'contradiction';
@@ -221,11 +234,12 @@ export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice):
     lines.push(
       `3. Protect each fixed passage with SkillUnit, following the SkillUnit skill. If the project lacks the package or the skill, install them with the two commands of the Quick start of SkillUnit's README:`,
       ...QUICK_START_COMMANDS.map((c) => `   \`${c}\``),
-      `   The value comes from the project's code, not from the Markdown. \`${PROOF_COMMAND}\` has to pass. Say what you protected and what you could not.`,
-      '4. Report what you changed.',
+      `   The value comes from the project's code, not from the Markdown. ${TESTS_WHERE_CHECKED}`,
+      `   \`${PROOF_COMMAND}\` has to pass. ${PROOF_IN_CI} Say what you protected and what you could not.`,
+      `4. ${OWN_CHECKS} Report what you changed.`,
     );
   } else {
-    lines.push('3. Report what you changed.');
+    lines.push(`3. ${OWN_CHECKS} Report what you changed.`);
   }
   const args = { root: review.root, findings: accepted.map((f) => f.input) };
   lines.push('', fence(JSON.stringify(args, null, 2), 'json'));

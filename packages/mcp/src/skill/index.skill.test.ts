@@ -1,17 +1,20 @@
 // The file `SKILL.md` of the audit skill: its `setup()`, then its units in the order the file shows them.
 import { readFileSync } from 'node:fs';
-import { and, code, setup, unit } from 'skillunit/vitest';
+import { and, code, key, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
 import { parseCliArgs } from '../cli.js';
 import { HINT_RULES, METHOD } from '../method.js';
-import { PROMPT_NAME, TOOL_NAMES, type AuditReview } from '../review.js';
+import type { Rejection } from '../findings.js';
+import { IGNORED_REASON, PROMPT_NAME, TOOL_NAMES, type AuditReview, type FindingInput } from '../review.js';
 import type { StartResult } from '../start.js';
-import { call, cleanUp, connect, fixture, reconnect, retries, treeHash } from '../testing/fixture.js';
+import { IGNORED_SKILL, call, cleanUp, connect, fixture, fixtureWithIgnoredSkill, onDraft, onIgnored, reconnect, retries, treeHash } from '../testing/fixture.js';
 import { MCP_SERVER_NAME } from '../types.js';
 
 afterEach(cleanUp);
 
 const { start, check, review } = TOOL_NAMES;
+const started = key<StartResult>;
+const rejected = key<Rejection>;
 const PACKAGE = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { name: string; bin: Record<string, string> };
 /** The command the package installs: `skillunit-mcp`. */
 const BIN = Object.keys(PACKAGE.bin)[0]!;
@@ -70,6 +73,27 @@ describe('SKILL.md', () => {
       review: 'checks the findings the same way and returns the review, with the App that shows it',
     };
     u.value((Object.keys(does) as Array<keyof typeof TOOL_NAMES>).map((name) => `\`${TOOL_NAMES[name]}\` ${does[name]}.`).join(' '));
+  });
+
+  unit('ignored-files', { when: 'a skill file is in a folder git ignores.' }, async (u) => {
+    const client = await connect(fixtureWithIgnoredSkill());
+    const { data } = await call<StartResult>(client, start, {});
+    expect(data.ignored).toEqual([IGNORED_SKILL.skill, IGNORED_SKILL.reference].sort());
+    expect(data.skills.map((s) => s.path)).toContain(IGNORED_SKILL.draft);
+    for (const path of data.ignored) expect(data.skills.flatMap((s) => [s.path, ...s.references])).not.toContain(path);
+    for (const hint of data.hints!.items) expect(data.ignored).not.toContain(hint.doc.split(':')[0]);
+    for (const tool of [check, review]) {
+      const { data: checked } = await call<{ results: Array<{ ok: boolean } | Rejection> }>(client, tool, { findings: [onIgnored(), onDraft()] });
+      expect(checked.results[0], tool).toMatchObject({ ok: false, [rejected('field')]: key<FindingInput>('doc') });
+      expect((checked.results[0] as Rejection).error, tool).toContain(IGNORED_REASON);
+      expect(checked.results[1], tool).toMatchObject({ ok: true });
+    }
+    const plain = await call<StartResult>(await connect(fixtureWithIgnoredSkill({ git: false })), start, { hints: false });
+    expect(plain.data.ignored).toEqual([]);
+    expect(plain.data.skills.map((s) => s.path)).toContain(IGNORED_SKILL.skill);
+    u.value(
+      `\`${start}\` leaves out the skill files git ignores, lists them in \`${started('ignored')}\` and reads no hint from them; \`${check}\` and \`${review}\` reject a finding whose \`${key<FindingInput>('doc')}\` is one of them: ${IGNORED_REASON}. A file that is only untracked stays, and a folder that is not a Git repository has nothing left out.`,
+    );
   });
 
   unit('method', { when: `the agent starts an audit, from \`${start}\` or the \`${PROMPT_NAME}\` prompt.` }, async (u) => {

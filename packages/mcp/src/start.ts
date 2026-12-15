@@ -18,6 +18,8 @@ export interface StartResult {
   commit: string | null;
   dirty: boolean;
   skills: { path: string; references: string[] }[];
+  /** Skill files left out because git ignores them; the hints do not read them either. */
+  ignored: string[];
   /** What kept skill discovery from reading every file. */
   skillLimits: string[];
   method: readonly string[];
@@ -34,9 +36,9 @@ export const HINTS_NOTE =
 
 const range = (l: SourceLocation) => formatRange({ path: l.path, start: l.startLine, end: l.endLine });
 
-function scanHints(root: string): NonNullable<StartResult['hints']> {
+function scanHints(root: string, ignored: string[]): NonNullable<StartResult['hints']> {
   try {
-    const report = auditRepository({ root });
+    const report = auditRepository({ root, excludeSkillFiles: ignored });
     const rules = new Set<string>(HINT_RULES);
     const items = report.findings
       .filter((f) => rules.has(f.ruleId))
@@ -55,14 +57,15 @@ function scanHints(root: string): NonNullable<StartResult['hints']> {
 
 export function startAudit(root: string, hints: boolean): StartResult {
   const snapshot = inspectSnapshot(root);
-  const { skills, limits } = discoverSkillFiles(root);
+  const { skills, ignored, limits } = discoverSkillFiles(root);
   return {
     root,
     commit: snapshot.commit,
     dirty: snapshot.dirty,
     skills,
+    ignored,
     skillLimits: limits,
     method: METHOD,
-    hints: hints ? scanHints(root) : null,
+    hints: hints ? scanHints(root, ignored) : null,
   };
 }

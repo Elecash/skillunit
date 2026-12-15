@@ -1,8 +1,9 @@
 /** How the agent audits: the steps `audit_start` returns and the `audit` prompt gives. */
-import { TOOL_NAMES } from './review.js';
+import { IGNORED_REASON, TOOL_NAMES } from './review.js';
 
 export const METHOD: readonly string[] = [
   `Read each skill file that \`${TOOL_NAMES.start}\` lists, with its reference files.`,
+  `Leave out the skill files git ignores, which \`${TOOL_NAMES.start}\` lists apart: ${IGNORED_REASON}.`,
   'For every claim an agent would act on, find the code that decides it.',
   'Report only what the code contradicts, with both citations: the skill lines and the code lines, each with words quoted from them.',
   `Send the findings to \`${TOOL_NAMES.check}\` and correct what it rejects.`,
