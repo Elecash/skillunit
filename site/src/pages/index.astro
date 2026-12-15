@@ -1,4 +1,6 @@
 ---
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
@@ -14,6 +16,10 @@ const description =
   'Keep marked blocks in your existing SKILL.md or generate the whole skill from your unit tests, and test skills and MCP servers with a decision model in CI.';
 
 const faqs = [
+  {
+    q: 'Can I check the SKILL.md I have before adopting SkillUnit?',
+    a: 'Yes. Add the `@skillunit/mcp` server to your coding agent (`npx add-mcp @skillunit/mcp --name skillunit-audit`, at the root of the repository) and ask it to audit the skills of the repository. The agent reports what the code contradicts, the server checks that each finding cites real lines of the skill and of the code, and you accept or skip each one. The server reads the checkout and never runs or writes to it.',
+  },
   {
     q: 'Do I have to rewrite my existing SKILL.md from scratch?',
     a: 'No. Add `<!-- skillunit:start id -->` and `<!-- skillunit:end id -->` comments around any list, flag table, or example in a SKILL.md or README.md you already maintain, then point `unit(id, { target })` at that file. `npx skillunit proof --write` updates only that block and preserves every surrounding line. When you want to generate whole files, declare them with `setup()` (including nested two-level indexes via `index`).',
@@ -107,6 +113,35 @@ const runners = [
   { name: 'Playwright', href: '/docs/runners/playwright/', logo: '/logos/playwright.svg', width: 24, height: 24 },
   { name: 'Cypress', href: '/docs/runners/cypress/', logo: '/logos/cypress.svg', width: 22, height: 22 },
 ];
+
+// The agents of the audit card in the hero. Each button copies the `add-mcp` command for its agent. An agent
+// that keeps one MCP configuration per user gets the checkout named with `--root`, since it may
+// start the server outside the repository. A logo shows when its file is in `public/logos`.
+const auditAgents = [
+  { ids: ['claude-code'], name: 'Claude Code', logo: 'claude-code.svg', perUser: false },
+  { ids: ['codex'], name: 'Codex', logo: 'openai.svg', perUser: false },
+  // The desktop app that was Cursor, and the terminal app: add-mcp has an entry for each.
+  { ids: ['cursor', 'grok-build'], name: 'Grok Build', logo: 'grok.svg', perUser: false },
+  { ids: ['vscode'], name: 'VS Code', logo: 'vscode.svg', perUser: false },
+  { ids: ['gemini-cli'], name: 'Gemini CLI', logo: 'gemini.svg', perUser: false },
+  { ids: ['antigravity'], name: 'Antigravity', logo: 'antigravity.svg', perUser: true },
+  { ids: ['claude-desktop'], name: 'Claude Desktop', logo: 'claude.svg', perUser: true },
+  { ids: ['windsurf'], name: 'Windsurf', logo: 'windsurf.svg', perUser: true },
+  { ids: [], name: 'Other', logo: '', perUser: false },
+].map((agent) => {
+  const to = agent.ids.map((id) => `-a ${id}`).join(' ');
+  const lines = !agent.ids.length
+    ? ['npx add-mcp @skillunit/mcp', '--name skillunit-audit']
+    : agent.perUser
+      ? ['npx add-mcp @skillunit/mcp', '--name skillunit-audit', `${to} -g -y`, '--args=--root --args="$PWD"']
+      : ['npx add-mcp @skillunit/mcp', '--name skillunit-audit', `${to} -y`];
+  return {
+    ...agent,
+    logo: agent.logo && existsSync(join(process.cwd(), 'public', 'logos', agent.logo)) ? `/logos/${agent.logo}` : '',
+    command: lines.join(' '),
+    shown: lines.join(' \\\n  '),
+  };
+});
 
 const models = [
   { name: 'TypeSafe', href: '/docs/configuration/#decision-models', logo: '/logos/typesafe.svg', width: 24, height: 24 },
@@ -215,48 +250,54 @@ const models = [
             </div>
           </div>
 
-          <div class="hero-bench" aria-label="SkillUnit vs. hand-written SKILL.md benchmark">
-            <div tabindex="0" role="region" aria-label="SkillUnit vs. hand-written SKILL.md benchmark table" class="bench-table-wrap">
-              <table class="bench-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Metric</th>
-                    <th scope="col" class="col-su-target">Target blocks</th>
-                    <th scope="col" class="col-su">Full build</th>
-                    <th scope="col">Hand-written</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <th scope="row">GPT-4.1 runs</th>
-                    <td class="col-su-target"><strong>102 / 144</strong></td>
-                    <td class="col-su"><strong>104 / 144</strong></td>
-                    <td>71 / 144</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Pass rate</th>
-                    <td class="col-su-target"><strong>70.8%</strong></td>
-                    <td class="col-su"><strong>72.2%</strong></td>
-                    <td>49.3%</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Blind suite (192)</th>
-                    <td class="col-su-target"><strong>53.1%</strong></td>
-                    <td class="col-su"><strong>52.6%</strong></td>
-                    <td>35.4%</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Avg. input / run</th>
-                    <td class="col-su-target">9,195 tok</td>
-                    <td class="col-su"><strong>4,246 tok</strong></td>
-                    <td>7,681 tok</td>
-                  </tr>
-                </tbody>
-              </table>
+          <div id="audit" class="hero-audit">
+            <h2 class="audit-title">Audit the SKILL.md you already have</h2>
+            <div class="audit-step" data-picker>
+              <h3>1. Install the MCP</h3>
+              <div class="agent-chips" role="group" aria-label="Your coding agent">
+                {auditAgents.map((agent) => (
+                  <button
+                    class:list={['agent-chip', { 'agent-icon': agent.logo }]}
+                    type="button"
+                    aria-pressed="false"
+                    aria-label={agent.logo ? agent.name : undefined}
+                    title={agent.logo ? agent.name : undefined}
+                    data-name={agent.ids.length ? agent.name : undefined}
+                    data-copy={agent.command}
+                    data-shown={agent.shown}
+                  >
+                    {agent.logo ? (
+                      <img src={agent.logo} alt="" width="20" height="20" aria-hidden="true" />
+                    ) : (
+                      <span>{agent.name}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              <div class="copied-box" aria-live="polite">
+                <p class="copied-label" data-label>Pick your agent, or run this in your repository:</p>
+                <pre data-command>{auditAgents.at(-1)?.shown}</pre>
+              </div>
+            </div>
+            <div class="audit-step" data-picker>
+              <div class="audit-step-head">
+                <h3>2. Ask your agent</h3>
+                <button
+                  class="agent-chip"
+                  type="button"
+                  data-copy="Audit the skills in this repository against the code with the SkillUnit Audit tools. Follow the method that audit_start returns, and show me the review at the end."
+                  data-idle="Copy">Copy</button
+                >
+              </div>
+              <div class="copied-box">
+                <pre>Audit the skills in this repository against the code with the SkillUnit Audit tools. Follow the method that audit_start returns, and show me the review at the end.</pre>
+              </div>
             </div>
             <div class="bench-footer">
-              <span>6 projects · 80% original lines kept in target mode</span>
-              <a href="/benchmarks/" class="bench-link">Read the benchmark →</a>
+              <span>Reads your checkout. Never runs or writes to it.</span>
+              <a href="https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme" class="bench-link"
+                >How it works →</a
+              >
             </div>
           </div>
         </section>
@@ -1021,6 +1062,35 @@ Decide: where `unit()` comes from.
           scheduleNext();
         }
       }
+
+      // Hero audit card: a button copies its text; the command of an agent then shows below it.
+      document.querySelectorAll<HTMLElement>('[data-picker]').forEach((picker) => {
+        const buttons = Array.from(picker.querySelectorAll<HTMLButtonElement>('[data-copy]'));
+        const label = picker.querySelector<HTMLElement>('[data-label]');
+        const command = picker.querySelector<HTMLElement>('[data-command]');
+        buttons.forEach((button) => {
+          button.addEventListener('click', async () => {
+            let copied = true;
+            try {
+              await navigator.clipboard.writeText(button.dataset.copy ?? '');
+            } catch {
+              copied = false;
+            }
+            if (command && label) {
+              // An agent's button: mark it, and show what was copied.
+              buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+              command.textContent = button.dataset.shown ?? '';
+              const who = button.dataset.name ? ` for ${button.dataset.name}` : '';
+              label.textContent = copied ? `Copied${who}! Run it in your repository:` : `The command${who}. Run it in your repository:`;
+              label.toggleAttribute('data-copied', copied);
+            } else {
+              // The prompt's button: say so on the button for a moment.
+              button.textContent = copied ? 'Copied!' : 'Not copied';
+              setTimeout(() => (button.textContent = button.dataset.idle ?? 'Copy'), 1500);
+            }
+          });
+        });
+      });
     </script>
   </body>
 </html>
@@ -1259,6 +1329,128 @@ Decide: where `unit()` comes from.
 
   .btn-secondary:hover {
     border-color: #4ADE80;
+    color: #4ADE80;
+  }
+
+  /* Hero audit card: a button per agent copies its command, which then shows below */
+  .hero-audit {
+    flex: 1 1 520px;
+    min-width: 0;
+    scroll-margin-top: 100px;
+    background: #0E1210;
+    border: 1px solid #222A24;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .audit-title {
+    margin: 0;
+    padding: 18px 20px 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: #E7ECE8;
+  }
+
+  .audit-step {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 20px 0;
+  }
+
+  .audit-step + .bench-footer {
+    margin-top: 18px;
+  }
+
+  .audit-step h3 {
+    margin: 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: #9BA79F;
+  }
+
+  .audit-step-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .agent-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .agent-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid #2B342D;
+    border-radius: 8px;
+    background: transparent;
+    color: #B4BEB7;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .agent-chip:hover,
+  .agent-chip:focus-visible {
+    border-color: #4ADE80;
+    color: #E7ECE8;
+  }
+
+  .agent-chip[aria-pressed='true'] {
+    border-color: #4ADE80;
+    color: #4ADE80;
+  }
+
+  .agent-icon {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .agent-icon[aria-pressed='true'] {
+    background: rgba(74, 222, 128, 0.12);
+  }
+
+  .hero-audit .agent-chips .agent-chip:not(.agent-icon) {
+    min-height: 40px;
+  }
+
+  .copied-box {
+    padding: 12px 14px;
+    background: #0A0D0B;
+    border-radius: 8px;
+  }
+
+  .copied-box pre {
+    margin: 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #B4BEB7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .copied-label {
+    margin: 0 0 6px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    color: #6F7B73;
+  }
+
+  .copied-label[data-copied] {
     color: #4ADE80;
   }
 

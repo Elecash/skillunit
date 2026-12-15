@@ -14,6 +14,7 @@ Compatible with AI coding agents that read Agent Skills (SKILL.md / agentskills.
 
 Install: `npm install --save-dev skillunit`
 Agent skill install: `npx skills add https://github.com/Elecash/skillunit --skill skillunit`
+Audit a skill you already have, before adopting SkillUnit: add the MCP server `@skillunit/mcp` to a coding agent (`npx add-mcp @skillunit/mcp --name skillunit-audit`, at the root of the repository) and ask it to audit the skills. The agent reports what the code contradicts, the server checks that each finding cites real lines, and it never runs or writes to the checkout.
 License: MIT
 
 ## Documentation
