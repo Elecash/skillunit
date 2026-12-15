@@ -1,0 +1,9 @@
+# SkillUnit settings for the audit skill. From this folder:
+#   node ../skillunit/dist/cli.js proof          builds skills/audit from the tests and compares it
+#   node ../skillunit/dist/cli.js proof --write  writes it
+skill: ../../skills/audit         # built from the tests alone; what agents read
+context: "SkillUnit Audit is a local MCP server with three tools: an agent audits the skills of a checkout against its code, the server checks each finding's citations and quotes, and shows the findings once for the user to accept or skip."
+# `skillunit proof` type-checks the package and its tests, runs the tests named `*.skill.test.ts`,
+# and builds skills/audit from what they declare.
+proof:
+  run: "node ../../tools/tsc.mjs --noEmit && npx vitest run skill.test"

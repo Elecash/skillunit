@@ -1,0 +1,246 @@
+/**
+ * Validates findings against the checkout as it is now: the schema of an item, the citations,
+ * the quotes and the fixes. Nothing is stored; the same input gives the same answer in any process.
+ */
+import * as z from 'zod';
+import { discoverSkillsAndReferences } from './scan/discover.js';
+import { createFsRepoReader } from './scan/repo-reader.js';
+import { readSnapshotFile, resolveScopedRepoPath } from './security.js';
+import {
+  DIFF_CONTEXT,
+  FINDING_KINDS,
+  LIMITS,
+  type CitedLines,
+  type FindingInput,
+  type FixHunk,
+  type ReviewFinding,
+  formatRange,
+  unifiedDiff,
+} from './review.js';
+
+const range = 'a path relative to the root, a colon and the 1-based lines: `path:start-end`, or `path:line`';
+
+/** One finding. The tools list it as the schema of an item; each item is checked against it alone. */
+export const findingSchema = z.strictObject({
+  id: z
+    .string()
+    .max(LIMITS.idLength)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'a readable slug: lowercase words joined by hyphens')
+    .describe('A readable slug, unique in the call, such as `default-retries`.'),
+  kind: z
+    .enum(FINDING_KINDS)
+    .describe('`contradiction` when the code says otherwise; `needs_runtime` for a claim only running the code can settle.'),
+  title: z.string().trim().min(1).max(LIMITS.titleLength).describe('Short text.'),
+  explanation: z.string().trim().min(1).max(LIMITS.explanationLength).describe('Short text: what the skill says and what the code does.'),
+  doc: z.string().describe(`The skill lines: ${range}, in a skill file.`),
+  docQuote: z.string().trim().min(1).max(LIMITS.quoteLength).describe('Words that occur in the `doc` lines.'),
+  source: z.string().optional().describe(`The code lines: ${range}. Required for a \`contradiction\`.`),
+  sourceQuote: z.string().trim().min(1).max(LIMITS.quoteLength).optional().describe('Words that occur in the `source` lines. Required with `source`.'),
+  fix: z
+    .strictObject({
+      replacement: z.string().max(LIMITS.replacementLength).describe('The exact text that replaces the cited `doc` lines.'),
+    })
+    .optional()
+    .describe('Optional, for a `contradiction`.'),
+});
+
+/** The JSON Schema of an item, for the tools' input schemas. */
+export function findingJsonSchema(): Record<string, unknown> {
+  const { $schema: _, ...schema } = z.toJSONSchema(findingSchema) as Record<string, unknown>;
+  return schema;
+}
+
+export interface Rejection {
+  id: string | null;
+  index: number;
+  ok: false;
+  field: string;
+  error: string;
+  /** The text at the cited lines now, when the field is a citation or its quote. */
+  current?: { path: string; start: number; end: number; text: string; totalLines: number };
+}
+interface Acceptance {
+  id: string;
+  index: number;
+  ok: true;
+}
+export type ItemResult = Acceptance | Rejection;
+
+export interface CheckOutcome {
+  ok: boolean;
+  accepted: number;
+  rejected: number;
+  results: ItemResult[];
+  /** The checked findings, in order, when every item passed. */
+  findings: ReviewFinding[];
+}
+
+/** The skill files of a checkout: each `SKILL.md` and the Markdown files it links to. */
+interface SkillFiles {
+  skills: { path: string; references: string[] }[];
+  files: Set<string>;
+  limits: string[];
+}
+
+export function discoverSkillFiles(root: string): SkillFiles {
+  const discovery = discoverSkillsAndReferences(createFsRepoReader(root));
+  const parent = new Map(discovery.files.map((f) => [f.path, f.referencedFrom]));
+  const entryOf = (path: string): string => {
+    let at = path;
+    for (let hops = 0; hops < discovery.files.length; hops++) {
+      const from = parent.get(at);
+      if (!from) return at;
+      at = from;
+    }
+    return at;
+  };
+  const skills = discovery.skillsDiscovered.map((path) => ({ path, references: [] as string[] }));
+  for (const f of discovery.files) {
+    if (f.isEntrySkill) continue;
+    skills.find((s) => s.path === entryOf(f.path))?.references.push(f.path);
+  }
+  return { skills, files: new Set(discovery.files.map((f) => f.path)), limits: discovery.incompleteReasons };
+}
+
+const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+class FieldError extends Error {
+  constructor(
+    readonly field: string,
+    message: string,
+    readonly current?: Rejection['current'],
+  ) {
+    super(message);
+  }
+}
+
+function parseRange(field: string, raw: string): { path: string; start: number; end: number } {
+  const match = /^(.+):(\d+)(?:-(\d+))?$/.exec(raw.trim());
+  if (!match) throw new FieldError(field, `"${raw.slice(0, 80)}" is not ${range}.`);
+  const start = Number(match[2]);
+  const end = match[3] ? Number(match[3]) : start;
+  if (start < 1 || end < start) throw new FieldError(field, `the lines of "${raw.slice(0, 80)}" must start at 1 or later and end at or after their start.`);
+  if (end - start + 1 > LIMITS.citedLines) throw new FieldError(field, `"${raw.slice(0, 80)}" cites ${end - start + 1} lines; cite ${LIMITS.citedLines} at most.`);
+  return { path: match[1]!.trim(), start, end };
+}
+
+/** Reads the cited lines; throws a `FieldError` with what is there now when they are not all there. */
+function readCited(root: string, field: string, raw: string, skillFiles?: Set<string>): CitedLines & { all: string[] } {
+  const cited = parseRange(field, raw);
+  let path: string;
+  try {
+    path = resolveScopedRepoPath(root, cited.path).normalizedRel;
+  } catch (err) {
+    throw new FieldError(field, (err as Error).message);
+  }
+  if (skillFiles && !skillFiles.has(path)) {
+    throw new FieldError(field, `"${path}" is not a skill file. ${skillFiles.size ? `The skill files are: ${[...skillFiles].join(', ')}.` : 'This checkout has no skill files.'}`);
+  }
+  const content = readSnapshotFile(root, path, null);
+  if (content === null) throw new FieldError(field, `"${path}" is not a readable file in the checkout.`);
+  const all = content.split(/\r?\n/);
+  if (all.length > 1 && all[all.length - 1] === '') all.pop();
+  if (cited.end > all.length) {
+    const start = Math.min(cited.start, all.length);
+    throw new FieldError(field, `"${path}" has ${all.length} lines; the citation ends at line ${cited.end}.`, {
+      path,
+      start,
+      end: all.length,
+      text: all.slice(start - 1).join('\n'),
+      totalLines: all.length,
+    });
+  }
+  return { path, start: cited.start, end: cited.end, lines: all.slice(cited.start - 1, cited.end), all };
+}
+
+function checkQuote(field: string, quote: string, cited: CitedLines & { all: string[] }): void {
+  if (!collapse(cited.lines.join('\n')).includes(collapse(quote))) {
+    throw new FieldError(field, `the quote does not occur in ${cited.path}:${cited.start}-${cited.end} (whitespace collapsed). The lines hold the text in \`current\`.`, {
+      path: cited.path,
+      start: cited.start,
+      end: cited.end,
+      text: cited.lines.join('\n'),
+      totalLines: cited.all.length,
+    });
+  }
+}
+
+/** The replacement reduced to the lines it changes: equal lines at both ends are context. */
+function buildHunk(doc: CitedLines & { all: string[] }, replacement: string): FixHunk {
+  const added = replacement.replace(/\r?\n$/, '').split(/\r?\n/);
+  if (replacement === '') added.length = 0;
+  const removed = [...doc.lines];
+  let start = doc.start;
+  while (removed.length && added.length && removed[0] === added[0]) {
+    removed.shift();
+    added.shift();
+    start++;
+  }
+  while (removed.length && added.length && removed[removed.length - 1] === added[added.length - 1]) {
+    removed.pop();
+    added.pop();
+  }
+  if (!removed.length && !added.length) {
+    throw new FieldError('fix.replacement', 'the replacement is the text the cited lines already hold.');
+  }
+  const before = doc.all.slice(Math.max(0, start - 1 - DIFF_CONTEXT), start - 1);
+  const afterFrom = start - 1 + removed.length;
+  const after = doc.all.slice(afterFrom, afterFrom + DIFF_CONTEXT);
+  return { path: doc.path, start, removed, added, before, after };
+}
+
+function checkOne(root: string, raw: unknown, skillFiles: Set<string>): ReviewFinding {
+  const parsed = findingSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]!;
+    const unknownKey = issue.code === 'unrecognized_keys' ? issue.keys[0] : undefined;
+    const field = unknownKey ?? (issue.path.length ? issue.path.join('.') : 'finding');
+    throw new FieldError(field, unknownKey ? `"${unknownKey}" is not a field of a finding.` : issue.message);
+  }
+  const input = parsed.data as FindingInput;
+  const doc = readCited(root, 'doc', input.doc, skillFiles);
+  checkQuote('docQuote', input.docQuote, doc);
+  if (input.kind === 'contradiction' && (input.source === undefined || input.sourceQuote === undefined)) {
+    throw new FieldError(input.source === undefined ? 'source' : 'sourceQuote', 'a contradiction cites the code that contradicts the skill, with `source` and `sourceQuote`.');
+  }
+  if ((input.source === undefined) !== (input.sourceQuote === undefined)) {
+    throw new FieldError(input.source === undefined ? 'source' : 'sourceQuote', '`source` and `sourceQuote` go together.');
+  }
+  let source: ReturnType<typeof readCited> | null = null;
+  if (input.source !== undefined) {
+    source = readCited(root, 'source', input.source);
+    checkQuote('sourceQuote', input.sourceQuote!, source);
+  }
+  if (input.fix && input.kind !== 'contradiction') {
+    throw new FieldError('fix', 'only a contradiction has a fix: a claim that needs runtime cannot be accepted.');
+  }
+  const hunk = input.fix ? buildHunk(doc, input.fix.replacement) : null;
+  const cited = (c: typeof doc): CitedLines => ({ path: c.path, start: c.start, end: c.end, lines: c.lines });
+  return {
+    input: { ...input, doc: formatRange(doc), ...(source ? { source: formatRange(source) } : {}) },
+    doc: cited(doc),
+    source: source ? cited(source) : null,
+    fix: hunk ? { hunk, diff: unifiedDiff(hunk.path, [hunk]), added: hunk.added.length, removed: hunk.removed.length } : null,
+  };
+}
+
+/** Checks each item on its own against the checkout at `root`. */
+export function checkFindings(root: string, items: unknown[], skillFiles = discoverSkillFiles(root).files): CheckOutcome {
+  const results: ItemResult[] = [];
+  const findings: ReviewFinding[] = [];
+  const seen = new Set<string>();
+  items.forEach((raw, index) => {
+    const rawId = raw && typeof raw === 'object' && typeof (raw as { id?: unknown }).id === 'string' ? (raw as { id: string }).id : null;
+    try {
+      if (rawId !== null && seen.has(rawId)) throw new FieldError('id', `"${rawId}" is the id of an earlier finding in this call.`);
+      if (rawId !== null) seen.add(rawId);
+      findings.push(checkOne(root, raw, skillFiles));
+      results.push({ id: rawId!, index, ok: true });
+    } catch (err) {
+      if (!(err instanceof FieldError)) throw err;
+      results.push({ id: rawId, index, ok: false, field: err.field, error: err.message, ...(err.current ? { current: err.current } : {}) });
+    }
+  });
+  const rejected = results.filter((r) => !r.ok).length;
+  return { ok: rejected === 0, accepted: results.length - rejected, rejected, results, findings: rejected ? [] : findings };
+}

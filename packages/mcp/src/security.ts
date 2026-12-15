@@ -1,0 +1,327 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, isAbsolute, posix, relative, resolve, sep } from 'node:path';
+import type { SnapshotIdentity } from './types.js';
+
+export const MAX_EXCERPT_BYTES = 8 * 1024;
+export const MAX_EXCERPT_LINES = 60;
+export const MAX_FILE_READ_BYTES = 256 * 1024;
+
+const SECRET_FILE_PATTERNS: RegExp[] = [
+  /^\.env($|\.)/i,
+  /\.pem$/i,
+  /\.key$/i,
+  /\.p12$/i,
+  /\.pfx$/i,
+  /\.jks$/i,
+  /^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/i,
+  /^\.npmrc$/i,
+  /^\.netrc$/i,
+  /^\.pypirc$/i,
+  /^credentials(\..+)?$/i,
+  /(^|[._-])(secret|secrets|token|tokens|apikey|api_key|private[_-]?key)([._-]|$)/i,
+];
+
+export function isSensitivePath(relPath: string): boolean {
+  const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+  const segments = normalized.split('/').filter(Boolean);
+  for (const seg of segments) {
+    if (seg === '.git') return true;
+    for (const pattern of SECRET_FILE_PATTERNS) {
+      if (pattern.test(seg)) return true;
+    }
+  }
+  return false;
+}
+
+export function normalizeAllowedRoots(roots: string[]): string[] {
+  const resolved: string[] = [];
+  for (const r of roots) {
+    if (!r || !r.trim()) continue;
+    const abs = resolve(r);
+    if (!existsSync(abs)) continue;
+    const real = realpathSync(abs);
+    if (statSync(real).isDirectory() && !resolved.includes(real)) {
+      resolved.push(real);
+    }
+  }
+  return resolved;
+}
+
+/**
+ * Validates that `requestedPath` (or the default first allowed root) stays strictly inside
+ * at least one configured allowed workspace root, rejecting traversal and escaping symlinks.
+ */
+export function resolveAllowedWorkspaceRoot(
+  requestedPath: string | undefined,
+  allowedRoots: string[],
+): string {
+  const canonicalAllowed = normalizeAllowedRoots(allowedRoots);
+  if (canonicalAllowed.length === 0) {
+    throw new Error('No allowed workspace roots are configured for @skillunit/mcp.');
+  }
+  const candidate = requestedPath ? resolve(requestedPath) : canonicalAllowed[0]!;
+  if (!existsSync(candidate)) {
+    throw new Error(`Checkout path does not exist: ${requestedPath ?? candidate}`);
+  }
+  const realCandidate = realpathSync(candidate);
+  if (!statSync(realCandidate).isDirectory()) {
+    throw new Error(`Checkout path is not a directory: ${requestedPath ?? candidate}`);
+  }
+  const allowed = canonicalAllowed.some((root) => {
+    const rel = relative(root, realCandidate);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  });
+  if (!allowed) {
+    throw new Error(
+      `Access denied: "${requestedPath ?? candidate}" is outside the allowed workspace roots (${canonicalAllowed.join(', ')}).`,
+    );
+  }
+  return realCandidate;
+}
+
+/**
+ * Resolves a repository-relative path strictly inside `root`, rejecting `..`,
+ * absolute paths, escaping symlinks, and sensitive credential files.
+ */
+export function resolveScopedRepoPath(root: string, relPath: string): {
+  absPath: string;
+  normalizedRel: string;
+} {
+  if (!relPath || typeof relPath !== 'string') {
+    throw new Error('File path must be a non-empty relative path.');
+  }
+  if (relPath.includes('\0')) {
+    throw new Error('File path contains null bytes.');
+  }
+  const unixPath = relPath.replace(/\\/g, '/');
+  if (unixPath.startsWith('/') || isAbsolute(relPath)) {
+    throw new Error(`Absolute file paths are not permitted: "${relPath}".`);
+  }
+  const normalized = posix.normalize(unixPath);
+  if (normalized === '..' || normalized.startsWith('../') || normalized === '.') {
+    throw new Error(`Path traversal rejected: "${relPath}".`);
+  }
+  if (isSensitivePath(normalized)) {
+    throw new Error(`Access denied: "${normalized}" matches a sensitive credential exclusion rule.`);
+  }
+
+  const realRoot = realpathSync(root);
+  const parts = normalized.split('/');
+  let current = realRoot;
+  for (const part of parts) {
+    current = resolve(current, part);
+    if (existsSync(current)) {
+      const lstat = lstatSync(current);
+      if (lstat.isSymbolicLink()) {
+        const targetReal = realpathSync(current);
+        const relCheck = relative(realRoot, targetReal);
+        if (relCheck.startsWith('..') || isAbsolute(relCheck)) {
+          throw new Error(`Symlink escape rejected: "${normalized}" points outside the checkout root.`);
+        }
+      }
+    }
+  }
+  const finalRel = relative(realRoot, current);
+  if (finalRel.startsWith('..') || isAbsolute(finalRel)) {
+    throw new Error(`Path escapes checkout root: "${relPath}".`);
+  }
+  return { absPath: current, normalizedRel: normalized };
+}
+
+export function validateCommitRef(commit: string): string {
+  const trimmed = commit.trim();
+  if (!/^[0-9a-fA-F]{7,40}$/.test(trimmed)) {
+    throw new Error(`Invalid commit SHA "${commit}". Expected a 7-40 character hexadecimal Git commit hash.`);
+  }
+  return trimmed;
+}
+
+export function runGitSafe(root: string, args: string[], maxBuffer = 8 * 1024 * 1024): string | null {
+  try {
+    return execFileSync('git', ['-C', root, ...args], {
+      encoding: 'utf8',
+      maxBuffer,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function inspectSnapshot(root: string, pinnedCommit?: string): SnapshotIdentity {
+  const realRoot = realpathSync(root);
+  const displayName = basename(realRoot);
+  const insideGit = runGitSafe(realRoot, ['rev-parse', '--is-inside-work-tree'])?.trim() === 'true'
+    || runGitSafe(realRoot, ['rev-parse', '--is-bare-repository'])?.trim() === 'true';
+
+  if (pinnedCommit) {
+    const validated = validateCommitRef(pinnedCommit);
+    if (!insideGit) {
+      throw new Error(`Cannot audit pinned commit "${validated}": "${realRoot}" has no Git repository.`);
+    }
+    const fullSha = runGitSafe(realRoot, ['rev-parse', '--verify', `${validated}^{commit}`])?.trim();
+    if (!fullSha) {
+      throw new Error(`Pinned commit "${validated}" was not found in "${realRoot}".`);
+    }
+    return {
+      root: realRoot,
+      displayName,
+      mode: 'pinned_commit',
+      gitAvailable: true,
+      commit: fullSha,
+      branch: null,
+      dirty: false,
+      uncommittedFiles: [],
+      fingerprint: `commit:${fullSha}`,
+      stale: false,
+      staleReason: null,
+    };
+  }
+
+  if (!insideGit) {
+    return {
+      root: realRoot,
+      displayName,
+      mode: 'working_tree',
+      gitAvailable: false,
+      commit: null,
+      branch: null,
+      dirty: false,
+      uncommittedFiles: [],
+      fingerprint: computeNonGitFingerprint(realRoot),
+      stale: false,
+      staleReason: null,
+    };
+  }
+
+  const head = runGitSafe(realRoot, ['rev-parse', 'HEAD'])?.trim() ?? null;
+  const branchRaw = runGitSafe(realRoot, ['rev-parse', '--abbrev-ref', 'HEAD'])?.trim() ?? null;
+  const branch = branchRaw && branchRaw !== 'HEAD' ? branchRaw : null;
+  const porcelain = runGitSafe(realRoot, ['status', '--porcelain']) ?? '';
+  const uncommittedFiles = porcelain
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.slice(3).trim())
+    .filter((p) => p && !isSensitivePath(p))
+    .slice(0, 50);
+
+  const hash = createHash('sha256');
+  hash.update(head ?? 'no-head');
+  hash.update('\0');
+  hash.update(porcelain);
+  for (const file of uncommittedFiles.slice(0, 20)) {
+    const full = resolve(realRoot, file.split('/').join(sep));
+    try {
+      const st = statSync(full);
+      hash.update(`${file}:${st.mtimeMs}:${st.size}\n`);
+    } catch {
+      hash.update(`${file}:deleted\n`);
+    }
+  }
+
+  return {
+    root: realRoot,
+    displayName,
+    mode: 'working_tree',
+    gitAvailable: true,
+    commit: head,
+    branch,
+    dirty: uncommittedFiles.length > 0,
+    uncommittedFiles,
+    fingerprint: `wt:${hash.digest('hex').slice(0, 16)}`,
+    stale: false,
+    staleReason: null,
+  };
+}
+
+function computeNonGitFingerprint(root: string): string {
+  const hash = createHash('sha256');
+  for (const candidate of ['SKILL.md', 'package.json', 'skills/SKILL.md']) {
+    const full = resolve(root, candidate);
+    try {
+      const st = statSync(full);
+      hash.update(`${candidate}:${st.mtimeMs}:${st.size}\n`);
+    } catch {
+      // ignore missing
+    }
+  }
+  return `fs:${hash.digest('hex').slice(0, 16)}`;
+}
+
+export function readSnapshotFile(
+  root: string,
+  relPath: string,
+  pinnedCommit: string | null,
+): string | null {
+  const { absPath, normalizedRel } = resolveScopedRepoPath(root, relPath);
+  if (pinnedCommit) {
+    const out = runGitSafe(root, ['show', `${pinnedCommit}:${normalizedRel}`], MAX_FILE_READ_BYTES * 2);
+    if (out === null) return null;
+    if (Buffer.byteLength(out, 'utf8') > MAX_FILE_READ_BYTES) {
+      return out.slice(0, MAX_FILE_READ_BYTES);
+    }
+    return out;
+  }
+  if (!existsSync(absPath)) return null;
+  const st = statSync(absPath);
+  if (!st.isFile()) return null;
+  if (st.size > MAX_FILE_READ_BYTES) {
+    return readFileSync(absPath, 'utf8').slice(0, MAX_FILE_READ_BYTES);
+  }
+  return readFileSync(absPath, 'utf8');
+}
+
+export function readBoundedExcerpt(
+  root: string,
+  relPath: string,
+  startLine: number,
+  endLine: number,
+  pinnedCommit: string | null,
+  contextLines = 2,
+): {
+  text: string;
+  totalLines: number;
+  clampedStart: number;
+  clampedEnd: number;
+  truncated: boolean;
+  omittedLines: number;
+} | null {
+  const content = readSnapshotFile(root, relPath, pinnedCommit);
+  if (content === null) return null;
+  const lines = content.split(/\r?\n/);
+  const totalLines = lines.length;
+  const from = Math.max(1, startLine - contextLines);
+  const desiredEnd = Math.min(totalLines, Math.max(startLine, endLine) + contextLines);
+  const to = Math.min(desiredEnd, from + MAX_EXCERPT_LINES - 1);
+  const numbered: string[] = [];
+  let byteCount = 0;
+  let byteTruncated = false;
+  let lastIncluded = from - 1;
+  for (let i = from; i <= to; i++) {
+    const lineStr = `${i}: ${lines[i - 1] ?? ''}`;
+    byteCount += Buffer.byteLength(lineStr, 'utf8') + 1;
+    if (byteCount > MAX_EXCERPT_BYTES) {
+      byteTruncated = true;
+      break;
+    }
+    numbered.push(lineStr);
+    lastIncluded = i;
+  }
+  const omittedLines = Math.max(0, desiredEnd - lastIncluded);
+  const truncated = byteTruncated || omittedLines > 0;
+  if (truncated) {
+    numbered.push(
+      `... (${omittedLines > 0 ? `${omittedLines} more line(s)` : 'remaining lines'} omitted by display cap; total file lines: ${totalLines})`,
+    );
+  }
+  return {
+    text: numbered.join('\n'),
+    totalLines,
+    clampedStart: from,
+    clampedEnd: Math.max(from, lastIncluded),
+    truncated,
+    omittedLines,
+  };
+}

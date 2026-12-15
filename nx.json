@@ -47,14 +47,16 @@
   "analytics": true,
   "release": {
     "projects": [
-      "skillunit"
+      "skillunit",
+      "mcp"
     ],
     "projectsRelationship": "fixed",
     "releaseTag": {
       "pattern": "v{version}"
     },
     "version": {
-      "conventionalCommits": true,
+      "specifierSource": "conventional-commits",
+      "currentVersionResolver": "git-tag",
       "versionActionsOptions": {
         "skipLockFileUpdate": true
       }

@@ -1,0 +1,29 @@
+# SkillUnit Audit — the review
+
+What `audit_review` returns, and what the agent does after the user decides.
+
+## Rules
+
+### rule: review-once
+
+When: every finding passed `audit_check`.
+
+Do: call `audit_review` once, at the end, with every finding and what you could not check in `notChecked`.
+
+### fact: review-contents
+
+When: `audit_review` returns.
+
+Value: The review has each finding with the lines it cites in the skill and in the code, the diff of each fix, one entry per file with its diff and the lines it adds and removes, what was not checked, and a review ID: the same findings on the same lines give the same ID. The text of the result is the same review as Markdown.
+
+### rule: ask-in-chat
+
+When: `audit_review` returned and the host shows no App, or the user answers in the chat.
+
+Do: show the review, ask the user which findings to fix and whether to protect them with SkillUnit, and change no file before they answer.
+
+### fact: handoff
+
+When: the user chose Fix only or Fix & protect, in the App or in the chat.
+
+Value: The message carries the accepted findings whole, so it works pasted into another chat. It asks the agent to call `audit_check` with them first and to stop if one is rejected; to apply their replacements and nothing else, leaving the skipped ones; for Fix & protect, to protect each fixed passage with SkillUnit, installing the package and the skill with `npm install --save-dev skillunit` and `npx skills add https://github.com/Elecash/skillunit --skill skillunit` when the project lacks them, taking the value from the project's code, and to make `skillunit proof` pass; and to report what it changed.

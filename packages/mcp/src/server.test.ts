@@ -1,0 +1,264 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Rejection } from './findings.js';
+import { HINT_RULES, METHOD } from './method.js';
+import {
+  LIMITS,
+  QUICK_START_COMMANDS,
+  TOOL_NAMES,
+  buildHandoffMessage,
+  fileChanges,
+  unifiedDiff,
+  type AuditReview,
+} from './review.js';
+import type { StartResult } from './start.js';
+import { call, cleanUp, connect, fixture, outsideFolder, reconnect, retries, timeout, treeHash } from './testing/fixture.js';
+
+afterEach(cleanUp);
+
+type Checked = { ok: boolean; accepted: number; rejected: number; results: Array<{ ok: true; id: string } | Rejection> };
+
+async function checkOne(item: Record<string, unknown>, root = fixture()) {
+  const client = await connect(root);
+  const { data } = await call<Checked>(client, TOOL_NAMES.check, { findings: [item] });
+  return data.results[0]!;
+}
+
+describe('tools/list', () => {
+  it('lists three tools, and only the review carries the App', async () => {
+    const client = await connect(fixture());
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual(Object.values(TOOL_NAMES).sort());
+    const withUi = tools.filter((t) => t._meta && Object.keys(t._meta).some((k) => k.startsWith('ui') || k.includes('/ui')));
+    expect(withUi.map((t) => t.name)).toEqual([TOOL_NAMES.review]);
+    const review = tools.find((t) => t.name === TOOL_NAMES.review)!;
+    expect(review._meta).toMatchObject({ ui: { resourceUri: expect.any(String) }, 'com.google.antigravity/ui': { entrypoints: [expect.objectContaining({ type: 'aux_pane' })] } });
+    for (const t of tools) expect(JSON.stringify(t.inputSchema)).not.toContain('sessionId');
+  });
+});
+
+describe(TOOL_NAMES.start, () => {
+  it('returns the commit, the dirty flag, the skills with their references, the method and the hints of four rules', async () => {
+    const root = fixture();
+    const client = await connect(root);
+    const { data, isError } = await call<StartResult>(client, TOOL_NAMES.start, {});
+    expect(isError).toBe(false);
+    expect(data.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(data.dirty).toBe(false);
+    expect(data.skills).toEqual([{ path: 'skills/widget/SKILL.md', references: ['skills/widget/references/api.md'] }]);
+    expect(data.method).toEqual(METHOD);
+    expect(data.hints!.items.length).toBeGreaterThan(0);
+    for (const h of data.hints!.items) expect(HINT_RULES).toContain(h.rule);
+    expect(data.hints!.items.map((h) => h.rule)).toContain('import/missing-export');
+    expect(data.hints!.note).toMatch(/unverified/i);
+
+    writeFileSync(join(root, 'skills/widget/SKILL.md'), `${readFileSync(join(root, 'skills/widget/SKILL.md'), 'utf8')}More.\n`);
+    const dirty = await call<StartResult>(client, TOOL_NAMES.start, { hints: false });
+    expect(dirty.data.dirty).toBe(true);
+    expect(dirty.data.hints).toBeNull();
+  });
+
+  it('refuses a root outside the allowed roots', async () => {
+    const client = await connect(fixture());
+    const { isError, text } = await call(client, TOOL_NAMES.start, { root: outsideFolder() });
+    expect(isError).toBe(true);
+    expect(text).toContain('outside the allowed workspace roots');
+  });
+});
+
+describe(`${TOOL_NAMES.check}: one result per item`, () => {
+  it('accepts a finding whose citations and quotes match, a quote across a line break, and a claim that needs runtime', async () => {
+    const client = await connect(fixture());
+    const { data, text } = await call<Checked>(client, TOOL_NAMES.check, { findings: [retries(), timeout(), reconnect()] });
+    expect(data).toMatchObject({ ok: true, accepted: 3, rejected: 0 });
+    expect(text).toContain('3 accepted, 0 rejected');
+  });
+
+  it('rejects one item and still answers for the others', async () => {
+    const client = await connect(fixture());
+    const { data } = await call<Checked>(client, TOOL_NAMES.check, { findings: [retries(), timeout({ docQuote: 'after 90 seconds' }), reconnect()] });
+    expect(data).toMatchObject({ ok: false, accepted: 2, rejected: 1 });
+    expect(data.results.map((r) => r.ok)).toEqual([true, false, true]);
+    expect(data.results[1]).toMatchObject({ id: 'request-timeout', field: 'docQuote', current: { path: 'skills/widget/SKILL.md', start: 13, end: 14, text: 'Requests time out after\n60 seconds.' } });
+  });
+
+  const rules: Array<[string, Record<string, unknown>, string]> = [
+    ['an id that is not a slug', retries({ id: 'Default Retries' }), 'id'],
+    ['an id longer than the limit', retries({ id: 'a'.repeat(LIMITS.idLength + 1) }), 'id'],
+    ['a kind outside the list', retries({ kind: 'typo' }), 'kind'],
+    ['an empty title', retries({ title: ' ' }), 'title'],
+    ['a title longer than the limit', retries({ title: 'x'.repeat(LIMITS.titleLength + 1) }), 'title'],
+    ['an explanation longer than the limit', retries({ explanation: 'x'.repeat(LIMITS.explanationLength + 1) }), 'explanation'],
+    ['a doc that is not path:start-end', retries({ doc: 'skills/widget/SKILL.md' }), 'doc'],
+    ['a doc range that ends before it starts', retries({ doc: 'skills/widget/SKILL.md:12-11' }), 'doc'],
+    ['a doc range longer than the limit', retries({ doc: `skills/widget/SKILL.md:1-${LIMITS.citedLines + 1}` }), 'doc'],
+    ['a doc outside the skill files', retries({ doc: 'src/index.ts:5', docQuote: 'DEFAULT_RETRIES' }), 'doc'],
+    ['a doc quote that is not in the lines', retries({ docQuote: 'Default retries: 3.' }), 'docQuote'],
+    ['a contradiction with no source', retries({ source: undefined, sourceQuote: undefined }), 'source'],
+    ['a source with no quote', reconnect({ source: 'src/index.ts:5' }), 'sourceQuote'],
+    ['a source quote that is not in the lines', retries({ sourceQuote: 'DEFAULT_RETRIES = 5' }), 'sourceQuote'],
+    ['a fix on a claim that needs runtime', reconnect({ fix: { replacement: 'x' } }), 'fix'],
+    ['a replacement equal to the cited lines', retries({ fix: { replacement: 'Default retries: 5.' } }), 'fix.replacement'],
+    ['a replacement longer than the limit', retries({ fix: { replacement: 'x'.repeat(LIMITS.replacementLength + 1) } }), 'fix.replacement'],
+    ['a field no finding has', retries({ severity: 'high' }), 'severity'],
+  ];
+  for (const [name, item, field] of rules) {
+    it(`rejects ${name}, naming \`${field}\``, async () => {
+      const result = await checkOne(item);
+      expect(result).toMatchObject({ ok: false, field });
+      expect((result as Rejection).error.length).toBeGreaterThan(0);
+    });
+  }
+
+  it('rejects a second item with the same id', async () => {
+    const client = await connect(fixture());
+    const { data } = await call<Checked>(client, TOOL_NAMES.check, { findings: [retries(), timeout({ id: 'default-retries' })] });
+    expect(data.results[1]).toMatchObject({ ok: false, field: 'id' });
+  });
+
+  it('returns the lines that are there when a citation runs past the end of the file', async () => {
+    const result = await checkOne(retries({ doc: 'skills/widget/SKILL.md:17-19', docQuote: 'See' }));
+    expect(result).toMatchObject({ ok: false, field: 'doc', current: { start: 17, end: 17, text: 'See [the API](references/api.md).', totalLines: 17 } });
+  });
+
+  it('refuses paths outside the root and credential files', async () => {
+    expect(await checkOne(retries({ doc: '../outside/SKILL.md:1', docQuote: 'Outside' }))).toMatchObject({ ok: false, field: 'doc' });
+    expect(await checkOne(retries({ source: '/etc/hosts:1', sourceQuote: 'localhost' }))).toMatchObject({ ok: false, field: 'source' });
+    const secret = await checkOne(retries({ source: '.env:1', sourceQuote: 'API_SECRET' }));
+    expect(secret).toMatchObject({ ok: false, field: 'source' });
+    expect(JSON.stringify(secret)).not.toContain('do-not-read');
+  });
+
+  it('rejects a finding whose cited lines changed since, with the new text', async () => {
+    const root = fixture();
+    const client = await connect(root);
+    expect((await call<Checked>(client, TOOL_NAMES.check, { findings: [retries()] })).data.ok).toBe(true);
+    const skill = join(root, 'skills/widget/SKILL.md');
+    writeFileSync(skill, readFileSync(skill, 'utf8').replace('Default retries: 5.', 'Default retries: 4.'));
+    const { data } = await call<Checked>(client, TOOL_NAMES.check, { findings: [retries()] });
+    expect(data.results[0]).toMatchObject({ ok: false, field: 'docQuote', current: { text: 'Default retries: 4.' } });
+  });
+
+  it('takes 1 to the limit of findings in one call', async () => {
+    const client = await connect(fixture());
+    expect((await client.callTool({ name: TOOL_NAMES.check, arguments: { findings: [] } })).isError).toBe(true);
+    const many = Array.from({ length: LIMITS.maxFindings + 1 }, (_, i) => retries({ id: `f-${i}` }));
+    expect((await client.callTool({ name: TOOL_NAMES.check, arguments: { findings: many } })).isError).toBe(true);
+  });
+});
+
+describe(TOOL_NAMES.review, () => {
+  it('returns the review: excerpts, the diff of each fix, one entry per file, what was not checked and an ID', async () => {
+    const root = fixture();
+    const before = treeHash(root);
+    const client = await connect(root);
+    const { data, text, isError } = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      findings: [retries(), timeout(), reconnect()],
+      notChecked: ['The CLI flags: the skill names none.'],
+    });
+    expect(isError).toBe(false);
+    const { review } = data;
+    expect(review.reviewId).toMatch(/^rev-[0-9a-f]{16}$/);
+    expect(review.notChecked).toEqual(['The CLI flags: the skill names none.']);
+    expect(review.findings.map((f) => f.input.id)).toEqual(['default-retries', 'request-timeout', 'reconnect-delay']);
+    expect(review.findings[0]!.doc).toEqual({ path: 'skills/widget/SKILL.md', start: 12, end: 12, lines: ['Default retries: 5.'] });
+    expect(review.findings[0]!.source).toEqual({ path: 'src/index.ts', start: 5, end: 5, lines: ['export const DEFAULT_RETRIES = 3;'] });
+    expect(review.findings[0]!.fix!.diff).toContain('-Default retries: 5.\n+Default retries: 3.');
+    expect(review.findings[2]!.fix).toBeNull();
+    expect(review.files).toEqual([
+      expect.objectContaining({ path: 'skills/widget/SKILL.md', findingIds: ['default-retries', 'request-timeout'], added: 2, removed: 3 }),
+    ]);
+    expect(review.files[0]!.diff.match(/^@@/gm)).toHaveLength(1);
+    expect(text).toContain(`# SkillUnit Audit review ${review.reviewId}`);
+    expect(text).toContain('Ask the user in the chat which findings to fix');
+    expect(text).toContain(TOOL_NAMES.check);
+    expect(treeHash(root)).toBe(before);
+  });
+
+  it('renders nothing when an item fails', async () => {
+    const client = await connect(fixture());
+    const { isError, data, text } = await call<Checked>(client, TOOL_NAMES.review, { findings: [retries(), timeout({ sourceQuote: 'nope' })] });
+    expect(isError).toBe(true);
+    expect(data).not.toHaveProperty('review');
+    expect(data.results[1]).toMatchObject({ ok: false, field: 'sourceQuote' });
+    expect(text).toContain('No review');
+  });
+
+  it('renders nothing when two fixes overlap in a file', async () => {
+    const client = await connect(fixture());
+    const overlapping = timeout({ id: 'retries-and-timeout', doc: 'skills/widget/SKILL.md:12-13', docQuote: 'Default retries: 5. Requests time out after' });
+    const { isError, data, text } = await call<{ overlaps: unknown[] }>(client, TOOL_NAMES.review, { findings: [retries(), overlapping] });
+    expect(isError).toBe(true);
+    expect(data.overlaps).toEqual([{ path: 'skills/widget/SKILL.md', ids: ['default-retries', 'retries-and-timeout'] }]);
+    expect(text).toContain('overlap');
+    expect(data).not.toHaveProperty('review');
+  });
+
+  it('gives the same review ID in two servers, and another one when a cited line changes', async () => {
+    const root = fixture();
+    const findings = [retries(), reconnect()];
+    const a = await call<{ review: AuditReview }>(await connect(root), TOOL_NAMES.review, { findings });
+    const b = await call<{ review: AuditReview }>(await connect(root), TOOL_NAMES.review, { findings });
+    expect(a.data.review.reviewId).toBe(b.data.review.reviewId);
+    const code = join(root, 'src/index.ts');
+    writeFileSync(code, readFileSync(code, 'utf8').replace('DEFAULT_RETRIES = 3;', 'DEFAULT_RETRIES = 3; // three'));
+    const c = await call<{ review: AuditReview }>(await connect(root), TOOL_NAMES.review, { findings });
+    expect(c.data.review.reviewId).not.toBe(a.data.review.reviewId);
+  });
+
+  it('shows an empty review', async () => {
+    const { data } = await call<{ review: AuditReview }>(await connect(fixture()), TOOL_NAMES.review, { findings: [] });
+    expect(data.review).toMatchObject({ findings: [], files: [], notChecked: [] });
+  });
+
+  it('refuses a root outside the allowed roots', async () => {
+    const { isError } = await call(await connect(fixture()), TOOL_NAMES.review, { root: outsideFolder(), findings: [] });
+    expect(isError).toBe(true);
+  });
+});
+
+describe('the handoff message', () => {
+  it('carries the accepted findings whole, the skipped ids, and the protect step only for Fix & protect', async () => {
+    const { data } = await call<{ review: AuditReview }>(await connect(fixture()), TOOL_NAMES.review, { findings: [retries(), timeout(), reconnect()] });
+    const fixOnly = buildHandoffMessage(data.review, { acceptedIds: ['default-retries'], skippedIds: ['request-timeout'], protect: false });
+    expect(fixOnly).toContain(`Call \`${TOOL_NAMES.check}\``);
+    expect(fixOnly).toContain('Skipped: `request-timeout`.');
+    expect(fixOnly).not.toContain(QUICK_START_COMMANDS[0]);
+    const json = JSON.parse(/```json\n([\s\S]*)\n```/.exec(fixOnly)![1]!);
+    expect(json.findings).toEqual([data.review.findings[0]!.input]);
+    expect(json.root).toBe(data.review.root);
+    const protect = buildHandoffMessage(data.review, { acceptedIds: ['default-retries', 'request-timeout'], skippedIds: [], protect: true });
+    for (const command of QUICK_START_COMMANDS) expect(protect).toContain(command);
+    expect(protect).toContain('skillunit proof');
+    expect(protect).toContain('not from the Markdown');
+  });
+
+  it('uses the two commands of the Quick start of the README', () => {
+    const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8');
+    const quickStart = /## Quick start[\s\S]*?```sh\n([\s\S]*?)\n```/.exec(readme)![1]!;
+    expect(quickStart.split('\n')).toEqual([...QUICK_START_COMMANDS]);
+  });
+});
+
+describe('diffs', () => {
+  const hunk = (start: number, removed: string[], added: string[], before: string[], after: string[]) => ({ path: 'a.md', start, removed, added, before, after });
+
+  it('joins fixes whose context lines meet into one hunk, and keeps far ones apart', () => {
+    const near = unifiedDiff('a.md', [hunk(5, ['e'], ['E'], ['b', 'c', 'd'], ['f', 'g', 'h']), hunk(10, ['j'], ['J', 'J2'], ['g', 'h', 'i'], ['k'])]);
+    expect(near).toBe(['--- a/a.md', '+++ b/a.md', '@@ -2,10 +2,11 @@', ' b', ' c', ' d', '-e', '+E', ' f', ' g', ' h', ' i', '-j', '+J', '+J2', ' k'].join('\n'));
+    const far = unifiedDiff('a.md', [hunk(5, ['e'], ['E'], ['b', 'c', 'd'], ['f', 'g', 'h']), hunk(20, ['t'], [], ['q', 'r', 's'], [])]);
+    expect(far.match(/^@@.*$/gm)).toEqual(['@@ -2,7 +2,7 @@', '@@ -17,4 +17,3 @@']);
+  });
+
+  it('counts the lines each file adds and removes', () => {
+    const findings = [
+      { input: { id: 'a' }, fix: { hunk: hunk(5, ['e'], ['E', 'F'], [], []) } },
+      { input: { id: 'b' }, fix: { hunk: { ...hunk(1, ['x', 'y'], [], [], []), path: 'b.md' } } },
+    ] as unknown as Parameters<typeof fileChanges>[0];
+    expect(fileChanges(findings).map(({ path, added, removed, findingIds }) => ({ path, added, removed, findingIds }))).toEqual([
+      { path: 'a.md', added: 2, removed: 1, findingIds: ['a'] },
+      { path: 'b.md', added: 0, removed: 2, findingIds: ['b'] },
+    ]);
+  });
+});

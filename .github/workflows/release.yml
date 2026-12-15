@@ -1,9 +1,8 @@
-# Releases packages/skillunit, run by hand from the Actions tab (see RELEASING.md). Nx Release
-# works out the version from the conventional commits since the last `v<version>` tag, writes
-# CHANGELOG.md, commits it, tags and pushes to main, and creates the GitHub release; then npm
-# publishes the package through trusted publishing: no token, and npm attaches the provenance.
-# The version lives in the tag: package.json says 0.0.0 in git, and the release step writes the
-# version into it, uncommitted, for the build and the publish.
+# Releases `skillunit` and `@skillunit/mcp` at one version, run by hand from the Actions tab (see
+# RELEASING.md). After the same checks as CI, tools/release.mjs has Nx Release work out the version
+# from the conventional commits since the last `v<version>` tag, build both packages, write
+# CHANGELOG.md, commit it, tag, push to main, create the GitHub release and publish both packages
+# through trusted publishing: no token, and npm attaches the provenance.
 #
 # The name of this file is part of the trusted publisher on npmjs.com: renaming it breaks
 # publishing. `dry-run` is on by default, so a run started by mistake changes nothing.
@@ -17,13 +16,18 @@ on:
         options: [stable, rc, beta, alpha]
         default: stable
       dry-run:
-        description: Work out and print the release, and change nothing
+        description: Work out and print the release, pack both packages, and change nothing
         type: boolean
         default: true
 
 permissions:
   contents: write # the release commit, the tag and the GitHub release
   id-token: write # trusted publishing signs in to npm with the job's OIDC token
+
+# One release at a time: two runs must not race on the tag, the changelog or npm.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -43,40 +47,41 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Node 22.14.0 and npm 11.5.1 or later are needed for trusted publishing; 0.1.0 was
-      # published with npm 11, so the major stays pinned. No npm cache in a release build.
+      # Node 22.14.0 and npm 11.5.1 or later are needed for trusted publishing. No npm cache in a
+      # release build.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm install -g npm@11
-      # No scenario here runs Cypress, so its binary is not downloaded.
+      # No step here runs Cypress, so its binary is not downloaded.
       - run: npm ci
         env:
           CYPRESS_INSTALL_BINARY: 0
-      - run: npx nx run-many -t typecheck build test
-      - run: node packages/skillunit/dist/cli.js check --dry-run --reporter github
+
+      # The checks of CI's build job, then the offline end-to-end suites of the two packages.
+      - run: npx nx run-many -t typecheck build test --skip-nx-cache
+      - run: npm run test:release
+      - run: node packages/skillunit/dist/cli.js check --no-run --dry-run --reporter github
+      - working-directory: apps/tinyfetch
+        run: node ../../packages/skillunit/dist/cli.js check --no-run --dry-run --reporter github
+      - working-directory: packages/mcp
+        run: node ../skillunit/dist/cli.js check --no-run --dry-run --reporter github
       # No API key here, so the scenarios that ask the model are skipped.
       - run: npx nx e2e tinyfetch-e2e
+      # The App's tests drive Chromium through Playwright.
+      - run: npx playwright install --with-deps chromium
+      - run: npx nx e2e mcp-e2e
 
-      - name: Version, changelog, commit, tag, push and GitHub release
-        id: release
+      # A run that stops after the push leaves a tag with a package missing from npm; the next run
+      # publishes that version from its tag and makes no new one.
+      - name: Version, build, changelog, commit, tag, push, GitHub release and publish
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TYPE: ${{ inputs.release-type }}
           DRY_RUN: ${{ inputs.dry-run }}
+          NPM_CONFIG_PROVENANCE: ${{ !inputs.dry-run }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           node tools/release.mjs --type "$TYPE" $([ "$DRY_RUN" = true ] && echo --dry-run)
-
-      # After the push, so a failed publish leaves a tag with no package; the next run finds it
-      # and publishes that version from its tag without making a new one. In a dry run too, with
-      # the version written into package.json: it shows what the tarball would carry.
-      - name: Publish to npm
-        if: steps.release.outputs.publish == 'true'
-        working-directory: packages/skillunit
-        env:
-          TAG: ${{ steps.release.outputs.npm-tag }}
-          DRY_RUN: ${{ inputs.dry-run }}
-        run: npm publish --tag "$TAG" $([ "$DRY_RUN" = true ] && echo --dry-run)

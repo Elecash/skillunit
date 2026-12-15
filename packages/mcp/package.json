@@ -1,0 +1,67 @@
+{
+  "name": "@skillunit/mcp",
+  "version": "0.0.0",
+  "description": "Local MCP server and MCP App that check what an agent found when auditing skills against the code, and show it once for review.",
+  "license": "MIT",
+  "author": "Raúl Jiménez",
+  "homepage": "https://skillunit.dev",
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "bin": {
+    "skillunit-mcp": "bin/skillunit-mcp.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "nx": {
+    "name": "mcp",
+    "implicitDependencies": ["audit-ui", "skillunit"],
+    "targets": {
+      "build": {
+        "dependsOn": ["audit-ui:build"],
+        "outputs": ["{projectRoot}/dist"]
+      },
+      "test": {
+        "dependsOn": ["skillunit:build"]
+      },
+      "typecheck": {
+        "dependsOn": ["skillunit:build"]
+      }
+    }
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node ../../tools/tsc.mjs -p tsconfig.build.json && node scripts/copy-ui.mjs",
+    "typecheck": "node ../../tools/tsc.mjs --noEmit",
+    "test": "vitest run",
+    "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "typescript": "^6.0.3",
+    "zod": "4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Elecash/skillunit.git",
+    "directory": "packages/mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/Elecash/skillunit/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

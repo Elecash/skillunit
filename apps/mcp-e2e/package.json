@@ -1,0 +1,25 @@
+{
+  "name": "mcp-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "End-to-end tests of @skillunit/mcp: the built stdio server, and the App in Chromium inside a simulated host.",
+  "type": "module",
+  "nx": {
+    "name": "mcp-e2e",
+    "implicitDependencies": ["mcp", "audit-ui", "skillunit"],
+    "targets": {
+      "e2e": {
+        "dependsOn": ["mcp:build", "skillunit:build"],
+        "cache": false
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "node ../../tools/tsc.mjs --noEmit",
+    "e2e": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@skillunit/mcp": "*"
+  }
+}
