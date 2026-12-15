@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   RESOURCE_MIME_TYPE,
@@ -10,12 +11,17 @@ import { checkFindings, findingJsonSchema, type CheckOutcome, type Rejection } f
 import { methodText } from './method.js';
 import { loadAuditAppHtml, renderReviewMarkdown } from './render.js';
 import { IGNORED_REASON, LIMITS, PROMPT_NAME, TOOL_NAMES, fence } from './review.js';
-import { normalizeAllowedRoots, resolveAllowedWorkspaceRoot } from './security.js';
+import { HOST_ROOTS_METHOD, HOST_ROOTS_TIMEOUT_MS, ROOT_SOURCES, resolveCheckout, type RootsContext } from './roots.js';
 import { HINTS_NOTE, startAudit } from './start.js';
 import { AUDIT_APP_RESOURCE_URI, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './types.js';
 
 export interface CreateAuditMcpServerOptions {
-  allowedRoots: string[];
+  /** Folders the user named, with `--root` or `SKILLUNIT_MCP_ROOTS`. Empty: ask the host, then the working directory. */
+  allowedRoots?: string[];
+  /** The folder the server started in. Default: `process.cwd()`. */
+  cwd?: string;
+  /** The user's home folder, never read on its own. Default: `os.homedir()`. */
+  home?: string;
 }
 
 const INSTRUCTIONS = [
@@ -30,6 +36,14 @@ const errorResult = (message: string) => ({
 
 const rootSchema = z.string().optional().describe('The checkout, inside the allowed roots. Default: the first allowed root.');
 
+type Extra = { signal: AbortSignal };
+
+/**
+ * The answer to `roots/list`, read leniently: the SDK's `listRoots()` rejects the whole list when
+ * one URI is not `file://`, and the rule ignores such a URI and keeps the others.
+ */
+const HOST_ROOTS_RESULT = z.object({ roots: z.array(z.looseObject({ uri: z.string() })) }).loose();
+
 function rejectionsText(outcome: CheckOutcome): string[] {
   return outcome.results
     .filter((r): r is Rejection => !r.ok)
@@ -40,8 +54,20 @@ function rejectionsText(outcome: CheckOutcome): string[] {
 }
 
 export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { server: McpServer } {
-  const allowedRoots = normalizeAllowedRoots(options.allowedRoots);
   const server = new McpServer({ name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION }, { instructions: INSTRUCTIONS });
+  /** Every tool goes through here: the rule of `roots.ts`, asked again on each call. */
+  const checkout = (root: string | undefined, extra: Extra) => {
+    const context: RootsContext = {
+      userRoots: options.allowedRoots ?? [],
+      hostRoots: server.server.getClientCapabilities()?.roots
+        ? async () =>
+            (await server.server.request({ method: HOST_ROOTS_METHOD }, HOST_ROOTS_RESULT, { timeout: HOST_ROOTS_TIMEOUT_MS, signal: extra.signal })).roots.map((r) => r.uri)
+        : null,
+      cwd: options.cwd ?? process.cwd(),
+      home: options.home ?? homedir(),
+    };
+    return resolveCheckout(root, context);
+  };
   const item = z.unknown().meta(findingJsonSchema());
 
   registerAppResource(
@@ -76,11 +102,13 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ root, hints }) => {
+    async ({ root, hints }, extra) => {
       try {
-        const result = startAudit(resolveAllowedWorkspaceRoot(root, allowedRoots), hints ?? true);
+        const { root: at, source } = await checkout(root, extra);
+        const result = startAudit(at, hints ?? true, source);
         const text = [
           `Checkout: ${result.root}, ${result.commit ? `commit ${result.commit.slice(0, 12)}` : 'not a Git repository'}${result.dirty ? ', with uncommitted changes' : ''}.`,
+          `Allowed folders: ${ROOT_SOURCES[source]}.`,
           `Skills (${result.skills.length}):`,
           ...result.skills.map((s) => `- ${s.path}${s.references.length ? ` (references: ${s.references.join(', ')})` : ''}`),
           ...(result.ignored.length ? [`Left out (${result.ignored.length}), because git ignores ${result.ignored.length === 1 ? 'it' : 'them'}: ${IGNORED_REASON}.`, ...result.ignored.map((p) => `- ${p}`)] : []),
@@ -112,9 +140,9 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ root, findings }) => {
+    async ({ root, findings }, extra) => {
       try {
-        const outcome = checkFindings(resolveAllowedWorkspaceRoot(root, allowedRoots), findings);
+        const outcome = checkFindings((await checkout(root, extra)).root, findings);
         const text = [`${outcome.accepted} accepted, ${outcome.rejected} rejected.`, ...rejectionsText(outcome)];
         const { findings: _, ...structured } = outcome;
         return { content: [{ type: 'text' as const, text: text.join('\n') }], structuredContent: { ...structured } };
@@ -147,10 +175,10 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
         },
       },
     },
-    async ({ root, findings, notChecked }) => {
+    async ({ root, findings, notChecked }, extra) => {
       try {
-        const checkout = resolveAllowedWorkspaceRoot(root, allowedRoots);
-        const outcome = checkFindings(checkout, findings);
+        const at = (await checkout(root, extra)).root;
+        const outcome = checkFindings(at, findings);
         const overlaps = outcome.ok ? overlappingFixes(outcome.findings) : [];
         if (!outcome.ok || overlaps.length) {
           const text = [
@@ -165,7 +193,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
             structuredContent: { ...structured, overlaps },
           };
         }
-        const review = buildReview(checkout, outcome.findings, notChecked ?? []);
+        const review = buildReview(at, outcome.findings, notChecked ?? []);
         return {
           content: [{ type: 'text' as const, text: renderReviewMarkdown(review) }],
           structuredContent: { review },

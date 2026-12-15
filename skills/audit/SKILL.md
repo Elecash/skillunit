@@ -20,7 +20,19 @@ Check that the agent skills of a checkout say what its code does, with the tools
 
 When: the SkillUnit Audit server is not connected.
 
-Value: `skillunit-mcp --root <dir>` starts the server over stdio. Pass `--root` once for each checkout it may read; the first is the `root` a tool uses when it gets none, and with no `--root` the server reads the folder it starts in.
+Value: `skillunit-mcp --root <dir>` starts the server over stdio. Pass `--root` once for each checkout it may read; the first is the `root` a tool uses when it gets none.
+
+### fact: which-checkout
+
+When: a tool gets no `root`, or the user asks which folders the server reads.
+
+Value: On every call the server may read the folders named with `--root` or `SKILLUNIT_MCP_ROOTS`; else the host's workspace roots, asked with `roots/list`, `file:` URIs only; else the folder the server started in, inside a Git work tree, when it is neither the home folder nor the root of the file system. The first folder allowed is the `root` a tool uses when it gets none, a `root` outside them is refused, and `audit_start` says which line allowed the checkout in `rootSource`: `user`, `host` or `cwd`.
+
+### fact: no-checkout
+
+When: a tool answers `No checkout to read`.
+
+Value: None of the three lines gave a folder: every tool answers with this error and reads no file of the folder the server started in, and the server still lists its tools. Pass on what the error says: Start the server inside the repository to audit, or pass `--root <dir>` in its configuration.
 
 ### fact: tools
 

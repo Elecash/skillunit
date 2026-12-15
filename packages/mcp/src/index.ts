@@ -20,5 +20,13 @@ export {
   type FindingKind,
   type ReviewFinding,
 } from './review.js';
+export {
+  CWD_REFUSALS,
+  NAME_A_CHECKOUT,
+  NO_CHECKOUT,
+  ROOT_SOURCES,
+  noCheckoutMessage,
+  type RootSource,
+} from './roots.js';
 export type { StartResult } from './start.js';
 export { AUDIT_APP_RESOURCE_URI, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './types.js';

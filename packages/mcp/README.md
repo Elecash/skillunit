@@ -6,29 +6,63 @@ lines, and shows the findings once, in an MCP App where the user accepts or skip
 
 ## Run it
 
-Build it from this repository:
+Add it to your coding agent, from the root of the repository to audit:
 
 ```bash
-npm --prefix apps/audit-ui run build
-npm --prefix packages/mcp run build
+npx add-mcp @skillunit/mcp --name skillunit-audit
 ```
 
-Then add it to your MCP client, with the checkouts it may read:
+Or add it to your MCP client by hand:
 
 ```json
 {
   "mcpServers": {
     "skillunit-audit": {
-      "command": "node",
-      "args": ["/abs/path/to/skillunit/packages/mcp/bin/skillunit-mcp.js", "--root", "/abs/path/to/repo"]
+      "command": "npx",
+      "args": ["-y", "@skillunit/mcp"]
     }
   }
 }
 ```
 
-`--root` can be given more than once; the first root is the default of every tool. Without
-`--root`, the server reads the folder it starts in. `SKILLUNIT_MCP_ROOTS` takes a comma-separated
-list as well.
+From a clone of this repository, build it with `npx nx run mcp:build` and use
+`node packages/mcp/bin/skillunit-mcp.js` as the command.
+
+## Which checkout it reads
+
+On every tool call, the server allows the folders of the first of these that names any:
+
+1. The folders you name with `--root <dir>`, repeatable, or `SKILLUNIT_MCP_ROOTS`, a
+   comma-separated list. Only those, a Git repository or not.
+2. The host's workspace roots, which the server asks for with `roots/list` when the client
+   supports roots. Only `file:` URIs count.
+3. The folder the server starts in, when it is inside a Git repository and is neither your home
+   folder nor `/`.
+4. None. Every tool then answers with an error that says how to name a checkout, and the server
+   reads no folder.
+
+The first allowed folder is the default `root` of every tool, and a `root` outside the allowed
+folders is refused. `audit_start` says which line allowed the checkout, in `rootSource`.
+
+Hosts that keep their MCP configuration per user, such as Claude Desktop, Antigravity and
+Windsurf, may start the server outside your repository. Name the checkout for them:
+
+```bash
+npx add-mcp @skillunit/mcp --name skillunit-audit -g --args=--root --args=/abs/path/to/repo
+```
+
+which writes:
+
+```json
+{
+  "mcpServers": {
+    "skillunit-audit": {
+      "command": "npx",
+      "args": ["-y", "@skillunit/mcp", "--root", "/abs/path/to/repo"]
+    }
+  }
+}
+```
 
 ## Ask the agent
 
@@ -68,7 +102,7 @@ When the host cannot take a message, the App shows it to copy.
 - It keeps nothing between calls: no sessions. The same findings give the same review in any
   server process.
 - It reads no credential files (`.env`, keys, `.npmrc` and the like) and no path outside the
-  allowed roots.
+  allowed folders, which it decides on each call, as above.
 - It makes no network or model calls. Your agent's host may send tool results to its own model.
 - It does not edit files, write tests or decide what to fix. The agent does, after the user
   chooses.

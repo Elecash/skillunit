@@ -49,9 +49,23 @@ export function normalizeAllowedRoots(roots: string[]): string[] {
   return resolved;
 }
 
+const isInside = (root: string, path: string): boolean => {
+  const rel = relative(root, path);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+};
+
+function realpathOrNull(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Validates that `requestedPath` (or the default first allowed root) stays strictly inside
- * at least one configured allowed workspace root, rejecting traversal and escaping symlinks.
+ * Validates that `requestedPath` (or the default first allowed root) stays inside at least one
+ * allowed root, rejecting traversal and escaping symlinks. A path outside them is refused before
+ * anything else is asked of it, so the answer does not say whether it exists.
  */
 export function resolveAllowedWorkspaceRoot(
   requestedPath: string | undefined,
@@ -62,21 +76,17 @@ export function resolveAllowedWorkspaceRoot(
     throw new Error('No allowed workspace roots are configured for @skillunit/mcp.');
   }
   const candidate = requestedPath ? resolve(requestedPath) : canonicalAllowed[0]!;
-  if (!existsSync(candidate)) {
-    throw new Error(`Checkout path does not exist: ${requestedPath ?? candidate}`);
-  }
-  const realCandidate = realpathSync(candidate);
-  if (!statSync(realCandidate).isDirectory()) {
-    throw new Error(`Checkout path is not a directory: ${requestedPath ?? candidate}`);
-  }
-  const allowed = canonicalAllowed.some((root) => {
-    const rel = relative(root, realCandidate);
-    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-  });
-  if (!allowed) {
+  const realCandidate = realpathOrNull(candidate);
+  if (!canonicalAllowed.some((root) => isInside(root, realCandidate ?? candidate))) {
     throw new Error(
       `Access denied: "${requestedPath ?? candidate}" is outside the allowed workspace roots (${canonicalAllowed.join(', ')}).`,
     );
+  }
+  if (realCandidate === null) {
+    throw new Error(`Checkout path does not exist: ${requestedPath ?? candidate}`);
+  }
+  if (!statSync(realCandidate).isDirectory()) {
+    throw new Error(`Checkout path is not a directory: ${requestedPath ?? candidate}`);
   }
   return realCandidate;
 }
@@ -158,10 +168,40 @@ export function validateCommitRef(commit: string): string {
  */
 const GIT_SAFE_OPTIONS = ['-c', 'core.fsmonitor=false', '--no-optional-locks'] as const;
 
+/**
+ * The variables that tie git to one repository, as `git rev-parse --local-env-vars` lists them.
+ * Git is asked about the folder given with `-C`, never about a repository the environment names:
+ * with `GIT_DIR` set, every folder would answer as a work tree.
+ */
+const GIT_REPOSITORY_ENV = [
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_CONFIG',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_COUNT',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_IMPLICIT_WORK_TREE',
+  'GIT_GRAFT_FILE',
+  'GIT_INDEX_FILE',
+  'GIT_NO_REPLACE_OBJECTS',
+  'GIT_REPLACE_REF_BASE',
+  'GIT_PREFIX',
+  'GIT_SHALLOW_FILE',
+  'GIT_COMMON_DIR',
+] as const;
+
+function gitEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of GIT_REPOSITORY_ENV) delete env[name];
+  return env;
+}
+
 export function runGitSafe(root: string, args: string[], maxBuffer = 8 * 1024 * 1024): string | null {
   try {
     return execFileSync('git', [...GIT_SAFE_OPTIONS, '-C', root, ...args], {
       encoding: 'utf8',
+      env: gitEnv(),
       maxBuffer,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
