@@ -7,7 +7,7 @@ import { parseCliArgs } from '../cli.js';
 import { HINT_RULES, METHOD } from '../method.js';
 import type { Rejection } from '../findings.js';
 import { IGNORED_REASON, PROMPT_NAME, TOOL_NAMES, type AuditReview, type FindingInput } from '../review.js';
-import { HOST_ROOTS_METHOD, HOST_ROOT_SCHEME, WORK_TREE_PROBE, NAME_A_CHECKOUT, NO_CHECKOUT, ROOT_OPTION, ROOT_SOURCES } from '../roots.js';
+import { CALL_WITH_ROOT, HOST_ROOTS_METHOD, HOST_ROOT_SCHEME, NO_CHECKOUT, ROOT_OPTION, ROOT_SOURCES, SEVERAL_FOLDERS, USER_CAN_FIX, WORK_TREE_PROBE } from '../roots.js';
 import type { StartResult } from '../start.js';
 import { IGNORED_SKILL, call, cleanUp, connect, connectWith, fixture, fixtureWithIgnoredSkill, host, onDraft, onIgnored, outsideFolder, reconnect, retries, treeHash } from '../testing/fixture.js';
 import { readsOf, traceAccess } from '../testing/trace.js';
@@ -38,40 +38,46 @@ describe('SKILL.md', () => {
     const b = fixture();
     expect(parseCliArgs([ROOT_OPTION, a, ROOT_OPTION, b]).allowedRoots).toEqual([a, b]);
     const client = await connect(a, b);
-    const { data } = await call<StartResult>(client, start, { hints: false });
-    expect(data.root).toBe(a);
+    expect((await call<StartResult>(client, start, { root: b, hints: false })).data.root).toBe(b);
+    expect((await call(client, start, { root: outsideFolder(), hints: false })).isError).toBe(true);
+    expect((await call(await connectWith(), start, { root: a, hints: false })).data).toMatchObject({ root: a, rootSource: 'agent' });
     for (const t of (await client.listTools()).tools) expect(Object.keys(t.inputSchema.properties ?? {}), t.name).toContain('root');
     u.value(
-      `\`${BIN} ${ROOT_OPTION} <dir>\` starts the server over stdio. Pass \`${ROOT_OPTION}\` once for each checkout it may read; the first is the \`root\` a tool uses when it gets none.`,
+      `\`${BIN}\` starts the server over stdio. \`${ROOT_OPTION} <dir>\`, repeatable, is optional: it confines every call to checkouts inside those folders.`,
     );
   });
 
-  unit('which-checkout', { when: 'a tool gets no `root`, or the user asks which folders the server reads.' }, async (u) => {
-    const [named, a, b, cwd] = [fixture(), fixture(), fixture(), fixture()];
-    const fromHost = host(pathToFileURL(a).href, pathToFileURL(b).href);
-    const sourceOf = async (client: Awaited<ReturnType<typeof connectWith>>) => (await call<StartResult>(client, start, { hints: false })).data;
-    // Line 1 wins, and the host is not asked.
-    expect(await sourceOf(await connectWith({ roots: [named], host: fromHost, cwd }))).toMatchObject({ root: named, [started('rootSource')]: 'user' });
+  unit('which-checkout', { when: 'the agent calls a tool, or the user asks which folder the server reads.' }, async (u) => {
+    const [named, repo, a, b, cwd] = [fixture(), fixture(), fixture(), fixture(), fixture()];
+    const fromHost = host(pathToFileURL(a).href);
+    const startIn = async (client: Awaited<ReturnType<typeof connectWith>>, root?: string) =>
+      call<StartResult>(client, start, root ? { root, hints: false } : { hints: false });
+    // Line 1: the user's folders bound every call, and with one repository it is the default.
+    const bounded = await connectWith({ roots: [named], host: fromHost, cwd });
+    expect((await startIn(bounded)).data).toMatchObject({ root: named, [started('rootSource')]: 'user' });
+    expect((await startIn(bounded, repo)).isError).toBe(true);
+    expect((await startIn(await connectWith({ roots: [named, a] }))).text).toContain(SEVERAL_FOLDERS);
     expect(fromHost.asked).toBe(0);
-    // Line 2: the first of the host's roots, asked again on the next call.
-    const viaHost = await connectWith({ host: fromHost, cwd });
-    expect(await sourceOf(viaHost)).toMatchObject({ root: a, rootSource: 'host' });
-    fromHost.roots = ['https://example.com/repo', pathToFileURL(b).href];
-    expect(await sourceOf(viaHost)).toMatchObject({ root: b, rootSource: 'host' });
-    // Line 3: the working directory inside a repository, but not the home folder.
-    expect(await sourceOf(await connectWith({ cwd }))).toMatchObject({ root: cwd, rootSource: 'cwd' });
-    expect((await call(await connectWith({ cwd, home: cwd }), start, { hints: false })).isError).toBe(true);
-    expect((await call(await connectWith({ cwd: '/' }), start, { hints: false })).isError).toBe(true);
-    // No line widens: a \`root\` outside is refused.
-    expect((await call(viaHost, start, { root: cwd, hints: false })).isError).toBe(true);
-    const lines = [
-      `the folders ${ROOT_SOURCES.user}`,
-      `else ${ROOT_SOURCES.host}, asked with \`${HOST_ROOTS_METHOD}\`, \`${HOST_ROOT_SCHEME}\` URIs only`,
-      `else ${ROOT_SOURCES.cwd}, when it is neither the home folder nor the root of the file system`,
+    // Line 2: with no folder named by the user, the agent's `root` is read when it is a repository.
+    const open = await connectWith({ host: fromHost, cwd });
+    expect((await startIn(open, repo)).data).toMatchObject({ root: repo, rootSource: 'agent' });
+    expect((await startIn(open, outsideFolder())).isError).toBe(true);
+    expect((await startIn(await connectWith({ home: repo }), repo)).isError).toBe(true);
+    // Line 3: no `root`: the host's one root, else the working directory.
+    expect((await startIn(open)).data).toMatchObject({ root: a, rootSource: 'host' });
+    fromHost.roots = [pathToFileURL(a).href, pathToFileURL(b).href];
+    expect((await startIn(open)).text).toContain(SEVERAL_FOLDERS);
+    expect((await startIn(await connectWith({ cwd }))).data).toMatchObject({ root: cwd, rootSource: 'cwd' });
+    expect((await startIn(await connectWith({ cwd: '/' }))).isError).toBe(true);
+    const said = [
+      'Pass `root`, the absolute path of the repository you are working in, to every tool.',
+      `Folders ${ROOT_SOURCES.user} bound every call: a \`root\` inside them is read, one outside is refused, and with no \`root\` the one folder is read when it is a repository.`,
+      'With no such folder, a `root` is read when it is inside a Git work tree and is neither the home folder nor the root of the file system.',
+      `With no \`root\`, the server reads the one folder of ${ROOT_SOURCES.host} (asked with \`${HOST_ROOTS_METHOD}\`, \`${HOST_ROOT_SCHEME}\` URIs only), else ${ROOT_SOURCES.cwd}, with the same checks.`,
+      'When it cannot pick one folder, the error lists the folders allowed: call again with `root`.',
+      `\`${start}\` says who named the checkout in \`${started('rootSource')}\`: ${or(code(Object.keys(ROOT_SOURCES)))}.`,
     ];
-    u.value(
-      `On every call the server may read ${lines.join('; ')}. The first folder allowed is the \`root\` a tool uses when it gets none, a \`root\` outside them is refused, and \`${start}\` says which line allowed the checkout in \`${started('rootSource')}\`: ${or(code(Object.keys(ROOT_SOURCES)))}.`,
-    );
+    u.value(said.join(' '));
   });
 
   unit('no-checkout', { when: `a tool answers \`${NO_CHECKOUT}\`.` }, async (u) => {
@@ -84,12 +90,17 @@ describe('SKILL.md', () => {
       const reads = readsOf(trace.stop(), cwd, (a) => a.args?.slice(-WORK_TREE_PROBE.length).join(' ') === WORK_TREE_PROBE.join(' '));
       expect(isError, tool).toBe(true);
       expect(text, tool).toContain(NO_CHECKOUT);
-      expect(text.endsWith(NAME_A_CHECKOUT), tool).toBe(true);
+      expect(text, tool).toContain(CALL_WITH_ROOT);
+      expect(text.endsWith(USER_CAN_FIX), tool).toBe(true);
       expect(data, tool).toBeUndefined();
       expect(reads, tool).toEqual([]);
     }
+    const repo = fixture();
+    expect((await call<StartResult>(client, start, { root: repo, hints: false })).data).toMatchObject({ root: repo, rootSource: 'agent' });
     expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(Object.values(TOOL_NAMES).sort());
-    u.value(`None of the three lines gave a folder: every tool answers with this error and reads no file of the folder the server started in, and the server still lists its tools. Pass on what the error says: ${NAME_A_CHECKOUT}`);
+    u.value(
+      `No \`root\` was given and the server knows no repository: every tool answers with this error and reads no file of the folder the server started in. ${CALL_WITH_ROOT} ${USER_CAN_FIX}`,
+    );
   });
 
   unit('tools', { when: 'the agent audits a skill with the server.' }, async (u) => {
@@ -136,7 +147,8 @@ describe('SKILL.md', () => {
       expect((checked.results[0] as Rejection).error, tool).toContain(IGNORED_REASON);
       expect(checked.results[1], tool).toMatchObject({ ok: true });
     }
-    const plain = await call<StartResult>(await connect(fixtureWithIgnoredSkill({ git: false })), start, { hints: false });
+    const plainRoot = fixtureWithIgnoredSkill({ git: false });
+    const plain = await call<StartResult>(await connect(plainRoot), start, { root: plainRoot, hints: false });
     expect(plain.data.ignored).toEqual([]);
     expect(plain.data.skills.map((s) => s.path)).toContain(IGNORED_SKILL.skill);
     u.value(

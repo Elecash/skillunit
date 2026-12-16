@@ -6,13 +6,15 @@ lines, and shows the findings once, in an MCP App where the user accepts or skip
 
 ## Run it
 
-Add it to your coding agent, from the root of the repository to audit:
+Add it to your coding agent:
 
 ```bash
 npx add-mcp @skillunit/mcp --name skillunit-audit
 ```
 
-Or add it to your MCP client by hand:
+The same command works for every agent, Claude Desktop, Antigravity and Windsurf included. To
+name the agent, add `-a <agent> -y`, as in `-a claude-desktop -y`. Or add it to your MCP client
+by hand:
 
 ```json
 {
@@ -30,28 +32,23 @@ From a clone of this repository, build it with `npx nx run mcp:build` and use
 
 ## Which checkout it reads
 
-On every tool call, the server allows the folders of the first of these that names any:
+The agent passes `root`, the absolute path of the repository it works in, to every tool. The
+server decides on every call:
 
-1. The folders you name with `--root <dir>`, repeatable, or `SKILLUNIT_MCP_ROOTS`, a
-   comma-separated list. Only those, a Git repository or not.
-2. The host's workspace roots, which the server asks for with `roots/list` when the client
-   supports roots. Only `file:` URIs count.
-3. The folder the server starts in, when it is inside a Git repository and is neither your home
-   folder nor `/`.
-4. None. Every tool then answers with an error that says how to name a checkout, and the server
-   reads no folder.
+1. With folders you named with `--root <dir>`, repeatable, or `SKILLUNIT_MCP_ROOTS`, a
+   comma-separated list: a `root` inside them is read, a Git repository or not, and a `root`
+   outside them is refused. With no `root`, the one folder is read when it is a Git repository;
+   otherwise the call asks the agent for `root`.
+2. With no folder named, a `root` is read when it is inside a Git repository and is neither your
+   home folder nor `/`.
+3. With no `root`: the host's workspace root, when the host gives exactly one (`roots/list`,
+   `file:` URIs only); else the folder the server starts in, with the checks of line 2. Else the
+   call fails, says why, and asks the agent for `root`. The server reads no folder.
 
-The first allowed folder is the default `root` of every tool, and a `root` outside the allowed
-folders is refused. `audit_start` says which line allowed the checkout, in `rootSource`.
+`audit_start` says who named the checkout, in `rootSource`: `user`, `agent`, `host` or `cwd`.
 
-Hosts that keep their MCP configuration per user, such as Claude Desktop, Antigravity and
-Windsurf, may start the server outside your repository. Name the checkout for them:
-
-```bash
-npx add-mcp @skillunit/mcp --name skillunit-audit -g --args=--root --args=/abs/path/to/repo
-```
-
-which writes:
+`--root` is optional. Use it to confine the server to some folders, or to fix one repository for
+every call:
 
 ```json
 {
@@ -101,8 +98,8 @@ When the host cannot take a message, the App shows it to copy.
   there would not reach a clean clone.
 - It keeps nothing between calls: no sessions. The same findings give the same review in any
   server process.
-- It reads no credential files (`.env`, keys, `.npmrc` and the like) and no path outside the
-  allowed folders, which it decides on each call, as above.
+- It reads no credential files (`.env`, keys, `.npmrc` and the like), and no folder but the
+  checkout it decides on each call, as above.
 - It makes no network or model calls. Your agent's host may send tool results to its own model.
 - It does not edit files, write tests or decide what to fix. The agent does, after the user
   chooses.

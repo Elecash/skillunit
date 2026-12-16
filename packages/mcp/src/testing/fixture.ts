@@ -59,8 +59,8 @@ export const FIXTURE_FILES: Record<string, string> = {
  * A new temporary folder, by its real path. The server answers with real paths, and on macOS
  * the temporary directory is a link (`/var` to `/private/var`).
  */
-function tempFolder(prefix: string): string {
-  return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+function tempFolder(prefix: string, parent = tmpdir()): string {
+  return realpathSync(mkdtempSync(join(parent, prefix)));
 }
 
 /** How a fixture differs from a plain Git checkout of its files. */
@@ -71,11 +71,13 @@ interface FixtureOptions {
   git?: boolean;
   /** The start of the folder's name. */
   prefix?: string;
+  /** The folder to make it in. Default: the temporary directory. */
+  parent?: string;
 }
 
 /** A Git checkout of `FIXTURE_FILES` (`.env` stays untracked), plus `extra` files. */
 export function fixture(extra: Record<string, string> = {}, options: FixtureOptions = {}): string {
-  const root = tempFolder(options.prefix ?? 'skillunit-mcp-fixture-');
+  const root = tempFolder(options.prefix ?? 'skillunit-mcp-fixture-', options.parent);
   folders.push(root);
   for (const [file, text] of Object.entries({ ...FIXTURE_FILES, ...extra })) {
     mkdirSync(dirname(join(root, file)), { recursive: true });

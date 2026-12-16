@@ -1,4 +1,4 @@
-export { createAuditMcpServer, type CreateAuditMcpServerOptions } from './server.js';
+export { ROOT_DESCRIPTION, createAuditMcpServer, type CreateAuditMcpServerOptions } from './server.js';
 export { parseCliArgs, runStdioCli } from './cli.js';
 export type { CheckOutcome, ItemResult, Rejection } from './findings.js';
 export { HINT_RULES, METHOD } from './method.js';
@@ -21,11 +21,16 @@ export {
   type ReviewFinding,
 } from './review.js';
 export {
-  CWD_REFUSALS,
-  NAME_A_CHECKOUT,
+  CALL_WITH_A_REPOSITORY,
+  CALL_WITH_ROOT,
   NO_CHECKOUT,
+  PASS_THE_REPOSITORY,
+  REPOSITORY_REFUSALS,
   ROOT_SOURCES,
+  USER_CAN_FIX,
+  nameTheRepositoryMessage,
   noCheckoutMessage,
+  rootRefusedMessage,
   type RootSource,
 } from './roots.js';
 export type { StartResult } from './start.js';

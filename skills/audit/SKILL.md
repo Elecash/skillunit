@@ -20,19 +20,19 @@ Check that the agent skills of a checkout say what its code does, with the tools
 
 When: the SkillUnit Audit server is not connected.
 
-Value: `skillunit-mcp --root <dir>` starts the server over stdio. Pass `--root` once for each checkout it may read; the first is the `root` a tool uses when it gets none.
+Value: `skillunit-mcp` starts the server over stdio. `--root <dir>`, repeatable, is optional: it confines every call to checkouts inside those folders.
 
 ### fact: which-checkout
 
-When: a tool gets no `root`, or the user asks which folders the server reads.
+When: the agent calls a tool, or the user asks which folder the server reads.
 
-Value: On every call the server may read the folders named with `--root` or `SKILLUNIT_MCP_ROOTS`; else the host's workspace roots, asked with `roots/list`, `file:` URIs only; else the folder the server started in, inside a Git work tree, when it is neither the home folder nor the root of the file system. The first folder allowed is the `root` a tool uses when it gets none, a `root` outside them is refused, and `audit_start` says which line allowed the checkout in `rootSource`: `user`, `host` or `cwd`.
+Value: Pass `root`, the absolute path of the repository you are working in, to every tool. Folders named with `--root` or `SKILLUNIT_MCP_ROOTS` bound every call: a `root` inside them is read, one outside is refused, and with no `root` the one folder is read when it is a repository. With no such folder, a `root` is read when it is inside a Git work tree and is neither the home folder nor the root of the file system. With no `root`, the server reads the one folder of the host's workspace roots (asked with `roots/list`, `file:` URIs only), else the folder the server started in, inside a Git work tree, with the same checks. When it cannot pick one folder, the error lists the folders allowed: call again with `root`. `audit_start` says who named the checkout in `rootSource`: `user`, `agent`, `host` or `cwd`.
 
 ### fact: no-checkout
 
 When: a tool answers `No checkout to read`.
 
-Value: None of the three lines gave a folder: every tool answers with this error and reads no file of the folder the server started in, and the server still lists its tools. Pass on what the error says: Start the server inside the repository to audit, or pass `--root <dir>` in its configuration.
+Value: No `root` was given and the server knows no repository: every tool answers with this error and reads no file of the folder the server started in. Call this tool again with `root` set to the absolute path of the repository you are working in. To fix one repository for every call, the user can pass `--root <dir>` in the server's configuration.
 
 ### fact: tools
 
