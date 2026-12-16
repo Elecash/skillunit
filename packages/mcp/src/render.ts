@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  FIX_UNCHECKED,
+  PROTECT_CHECKS,
   buildHandoffMessage,
   canAccept,
   fence,
@@ -68,7 +70,7 @@ export function renderReviewMarkdown(review: AuditReview): string {
     out.push('Nothing to fix. Tell the user what was not checked, and change no file.');
   } else {
     out.push(
-      'Ask the user in the chat which findings to fix (accept or skip each one) and whether to protect them with SkillUnit. Change no file before they answer.',
+      `Ask the user in the chat which findings to fix (accept or skip each one) and whether to protect them with SkillUnit. Tell them what each does: ${FIX_UNCHECKED} ${PROTECT_CHECKS} Change no file before they answer.`,
       'Then follow this message, keeping only the findings they accepted, listing the others as skipped, and leaving out the step that protects when they do not want it:',
       '',
       fence(buildHandoffMessage(review, { acceptedIds: fixable.map((f) => f.input.id), skippedIds: [], protect: true }), 'text'),

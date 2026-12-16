@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { chromium, type Browser, type FrameLocator, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { OWN_CHECKS, PROOF_IN_CI, QUICK_START_COMMANDS, TESTS_WHERE_CHECKED, TOOL_NAMES, createAuditMcpServer, type AuditReview } from '../../../packages/mcp/dist/index.js';
+import { FIX_UNCHECKED_SHORT, OWN_CHECKS, PROOF_IN_CI, QUICK_START_COMMANDS, TESTS_WHERE_CHECKED, TOOL_NAMES, createAuditMcpServer, type AuditReview } from '../../../packages/mcp/dist/index.js';
 
 const WORKSPACE_ROOT = resolve(process.cwd(), '../..');
 const APP_HTML = readFileSync(resolve(WORKSPACE_ROOT, 'apps/audit-ui/dist/audit-app.html'), 'utf8');
@@ -241,21 +241,27 @@ describe('the App renders the review alone', () => {
       expect(await app.locator('.file-row').nth(0).locator('.file-counts').innerText()).toMatch(/\+4\s*−4/);
       expect(await app.locator('.file-row').nth(1).locator('.file-counts').innerText()).toMatch(/\+4\s*−4/);
       expect(await app.locator('.choice-card').count()).toBe(3);
-      expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toContain('Nothing is sent');
+      expect(await app.locator('.choice-card').nth(0).getAttribute('data-choice')).toBe('fix_and_protect');
+      expect(await app.locator('.choice-card.selected').getAttribute('data-choice')).toBe('fix_and_protect');
+      expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toContain('add SkillUnit tests');
+      expect(await app.locator('[data-choice="fix_only"] .choice-desc').innerText()).toBe(FIX_UNCHECKED_SHORT);
       await app.locator('.file-row').nth(0).locator('summary').click();
       await noOverflow(page);
       await shot(page, 'next-step-390');
 
       // Leave unchanged sends nothing.
+      await app.locator('[data-choice="leave_unchanged"]').click();
+      expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toContain('Nothing is sent');
       await app.locator('#proceed').click();
       expect(await app.locator('h1').innerText()).toBe('Review complete');
       expect(await messages(page)).toHaveLength(0);
       await app.locator('#back-to-review').click();
       await app.locator('#complete-review').click();
 
-      // Fix only: its consequence, then one message, also on a double click.
+      // The choice made is kept after going back. Fix only sends one message, also on a double click.
+      expect(await app.locator('.choice-card.selected').getAttribute('data-choice')).toBe('leave_unchanged');
       await app.locator('[data-choice="fix_only"]').click();
-      expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toContain(TOOL_NAMES.check);
+      expect(await app.locator('.choice-card.selected').getAttribute('data-choice')).toBe('fix_only');
       expect(await messages(page)).toHaveLength(0);
       await app.locator('#proceed').dblclick();
       await app.locator('h1', { hasText: 'Sent to your agent' }).waitFor();
@@ -290,7 +296,7 @@ describe('the App renders the review alone', () => {
       await decideAll(app, []);
       await app.locator('#complete-review').click();
       await app.locator('[data-choice="fix_and_protect"]').click();
-      expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toContain('skillunit proof');
+      expect(await app.locator('.choice-card.selected').getAttribute('data-choice')).toBe('fix_and_protect');
       await noOverflow(page);
       await shot(page, 'next-step-desktop');
       await app.locator('#proceed').dblclick();
