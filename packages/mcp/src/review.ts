@@ -114,6 +114,15 @@ export const PROOF_COMMAND = 'skillunit proof' as const;
 export const OWN_CHECKS =
   "Before you report, run the project's own checks on what you changed (its formatter, linter, type-check and tests, whichever it has) and fix what fails." as const;
 
+/** What Fix only leaves unchecked: the server checks the citations of a finding, not the text of its fix. */
+export const FIX_UNCHECKED = "Fix only applies the agent's text as written: nothing checks it against the code." as const;
+
+/** The same, as the App's Fix only says it. */
+export const FIX_UNCHECKED_SHORT = "Apply the agent's text as written. Nothing checks it against the code." as const;
+
+/** What Fix & protect adds: the new text is built from the code by a test. */
+export const PROTECT_CHECKS = 'Fix & protect checks each fixed passage against the code with a SkillUnit test.' as const;
+
 /** Fix & protect: where the tests go. */
 export const TESTS_WHERE_CHECKED = "Put the tests where the project's own lint and type-check commands reach them." as const;
 

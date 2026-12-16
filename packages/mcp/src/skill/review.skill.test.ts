@@ -2,7 +2,9 @@
 import { code, key, and, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
 import {
+  FIX_UNCHECKED,
   OWN_CHECKS,
+  PROTECT_CHECKS,
   PROOF_COMMAND,
   PROOF_IN_CI,
   QUICK_START_COMMANDS,
@@ -72,12 +74,14 @@ describe('review.md', () => {
     'ask-in-chat',
     {
       when: `\`${review}\` returned and the host shows no App, or the user answers in the chat.`,
-      do: 'show the review, ask the user which findings to fix and whether to protect them with SkillUnit, and change no file before they answer.',
+      do: 'show the review, ask the user which findings to fix and whether to protect them with SkillUnit, say that only protecting checks the new text against the code, and change no file before they answer.',
     },
     async () => {
       const { text } = await built();
       expect(text).toContain('Ask the user in the chat which findings to fix');
       expect(text).toContain('whether to protect them with SkillUnit');
+      expect(text).toContain(FIX_UNCHECKED);
+      expect(text).toContain(PROTECT_CHECKS);
       expect(text).toContain('Change no file before they answer.');
     },
   );

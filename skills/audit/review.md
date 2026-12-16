@@ -20,7 +20,7 @@ Value: The review has each finding with the lines it cites in the skill and in t
 
 When: `audit_review` returned and the host shows no App, or the user answers in the chat.
 
-Do: show the review, ask the user which findings to fix and whether to protect them with SkillUnit, and change no file before they answer.
+Do: show the review, ask the user which findings to fix and whether to protect them with SkillUnit, say that only protecting checks the new text against the code, and change no file before they answer.
 
 ### fact: handoff
 

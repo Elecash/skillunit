@@ -85,9 +85,11 @@ from the tests in `src/skill`.
   checked, and a review ID. It opens the App when the host supports MCP Apps; the text result is
   the same review as Markdown.
 
-In the App, the user accepts or skips each finding, then chooses Leave unchanged, Fix only, or
-Fix & protect. Proceed sends one message to the agent: it checks the findings again with
-`audit_check`, applies the accepted replacements, and for Fix & protect adds SkillUnit tests.
+In the App, the user accepts or skips each finding, then chooses Fix & protect, the default, Fix
+only, or Leave unchanged. Proceed sends one message to the agent: it checks the findings again
+with `audit_check`, applies the accepted replacements, and for Fix & protect adds SkillUnit tests.
+The server checks the citations of each finding, not the text of its fix: Fix only applies that
+text as written, and Fix & protect checks it against the code.
 When the host cannot take a message, the App shows it to copy.
 
 ## What it does not do

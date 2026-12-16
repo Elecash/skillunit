@@ -3,6 +3,7 @@
 // message to the host agent.
 import { App } from '@modelcontextprotocol/ext-apps';
 import {
+  FIX_UNCHECKED_SHORT,
   TOOL_NAMES,
   buildHandoffMessage,
   canAccept,
@@ -34,6 +35,8 @@ interface State {
   decisions: Map<string, Decision>;
   open: string | null;
   choice: Choice;
+  /** The maintainer picked an outcome, so going back and forth keeps it. */
+  choiceMade: boolean;
   sending: boolean;
   outcome: Outcome | null;
   canSendMessage: boolean;
@@ -47,7 +50,8 @@ const state: State = {
   screen: 'review',
   decisions: new Map(),
   open: null,
-  choice: 'leave_unchanged',
+  choice: 'fix_and_protect',
+  choiceMade: false,
   sending: false,
   outcome: null,
   canSendMessage: false,
@@ -292,7 +296,9 @@ function renderReview(r: AuditReview): HTMLElement {
   const complete = el('button', { id: 'complete-review', type: 'button', class: 'btn solid', disabled: !c.allDecided }, 'Complete review →');
   complete.addEventListener('click', () => {
     if (!counts(r).allDecided) return;
+    // Fix & protect is the default; with nothing accepted, only Leave unchanged is offered.
     if (!counts(r).acceptedIds.length) state.choice = 'leave_unchanged';
+    else if (state.choice === 'leave_unchanged' && !state.choiceMade) state.choice = 'fix_and_protect';
     go('next');
   });
   wrap.appendChild(
@@ -315,18 +321,6 @@ function fileRow(fc: FileChange): HTMLElement {
   );
 }
 
-/** What the selected outcome does, written inside its card. */
-function consequence(choice: Choice, r: AuditReview): string {
-  const accepted = counts(r).acceptedIds.length;
-  const paths = new Set(acceptedFindings(r).map((f) => f.doc.path)).size;
-  const scope = `${plural(accepted, 'finding', 'findings')} in ${plural(paths, 'file', 'files')}`;
-  if (choice === 'leave_unchanged') return 'Nothing is sent to your agent and no file changes.';
-  const send = state.canSendMessage ? 'Proceed sends one message to your agent' : 'Proceed shows one message to copy into your agent';
-  const fix = `${send}: it checks the ${plural(accepted, 'finding', 'findings')} with \`${TOOL_NAMES.check}\`, stops if the repository changed, then applies the fixes of ${scope} and nothing else.`;
-  if (choice === 'fix_only') return fix;
-  return `${fix} Then it protects each fixed passage with a SkillUnit test that takes the value from the code, installs SkillUnit if the project lacks it, and runs \`skillunit proof\`.`;
-}
-
 function renderNext(r: AuditReview): HTMLElement {
   const wrap = el('div');
   const c = counts(r);
@@ -344,20 +338,21 @@ function renderNext(r: AuditReview): HTMLElement {
   }
 
   const options: Array<{ value: Choice; title: string; short: string }> = [
-    { value: 'leave_unchanged', title: 'Leave unchanged', short: 'Finish without changing any file.' },
-    { value: 'fix_only', title: 'Fix only', short: 'Apply the accepted fixes.' },
-    { value: 'fix_and_protect', title: 'Fix & protect', short: 'Apply the fixes and protect them with SkillUnit tests.' },
+    { value: 'fix_and_protect', title: 'Fix & protect', short: 'Apply the fixes and add SkillUnit tests, so the skill stays true to the code. Installs SkillUnit if the project lacks it.' },
+    { value: 'fix_only', title: 'Fix only', short: FIX_UNCHECKED_SHORT },
+    { value: 'leave_unchanged', title: 'Leave unchanged', short: 'Finish without changing any file. Nothing is sent to your agent.' },
   ];
   const fieldset = el('fieldset', { class: 'choice-group' }, el('legend', { class: 'visually-hidden' }, 'Choose the next step'));
-  for (const opt of c.acceptedIds.length ? options : options.slice(0, 1)) {
+  for (const opt of c.acceptedIds.length ? options : options.filter((o) => o.value === 'leave_unchanged')) {
     const selected = state.choice === opt.value;
     const inputId = `outcome-${opt.value}`;
     const radio = el('input', { id: inputId, type: 'radio', name: 'outcome', value: opt.value, checked: selected, 'aria-describedby': `${inputId}-desc` });
     const select = () => {
       if (state.choice === opt.value) return;
       state.choice = opt.value;
+      state.choiceMade = true;
       render();
-      announce(consequence(opt.value, r).replace(/`/g, ''));
+      announce(`${opt.title}: ${opt.short}`);
       document.getElementById(inputId)?.focus({ preventScroll: true });
     };
     radio.addEventListener('change', select);
@@ -369,7 +364,7 @@ function renderNext(r: AuditReview): HTMLElement {
         'div',
         { class: 'choice-card-body' },
         el('label', { class: 'choice-card-title', for: inputId }, opt.title),
-        el('small', { id: `${inputId}-desc`, class: 'choice-desc' }, selected ? inline(consequence(opt.value, r)) : opt.short),
+        el('small', { id: `${inputId}-desc`, class: 'choice-desc' }, opt.short),
       ),
     );
     card.addEventListener('click', (ev) => {
