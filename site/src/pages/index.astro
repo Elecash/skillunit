@@ -114,27 +114,25 @@ const runners = [
   { name: 'Cypress', href: '/docs/runners/cypress/', logo: '/logos/cypress.svg', width: 22, height: 22 },
 ];
 
-// The agents of the audit card in the hero. Each button copies the `add-mcp` command for its agent. An agent
-// that keeps one MCP configuration per user gets the checkout named with `--root`, since it may
-// start the server outside the repository. A logo shows when its file is in `public/logos`.
+// The agents of the audit card in the hero. Each button copies the `add-mcp` command for its agent: the
+// same for all, since the agent names the repository on every call. A logo shows when its file is in
+// `public/logos`.
 const auditAgents = [
-  { ids: ['claude-code'], name: 'Claude Code', logo: 'claude-code.svg', perUser: false },
-  { ids: ['codex'], name: 'Codex', logo: 'openai.svg', perUser: false },
+  { ids: ['claude-code'], name: 'Claude Code', logo: 'claude-code.svg' },
+  { ids: ['codex'], name: 'Codex', logo: 'openai.svg' },
   // The desktop app that was Cursor, and the terminal app: add-mcp has an entry for each.
-  { ids: ['cursor', 'grok-build'], name: 'Grok Build', logo: 'grok.svg', perUser: false },
-  { ids: ['vscode'], name: 'VS Code', logo: 'vscode.svg', perUser: false },
-  { ids: ['gemini-cli'], name: 'Gemini CLI', logo: 'gemini.svg', perUser: false },
-  { ids: ['antigravity'], name: 'Antigravity', logo: 'antigravity.svg', perUser: true },
-  { ids: ['claude-desktop'], name: 'Claude Desktop', logo: 'claude.svg', perUser: true },
-  { ids: ['windsurf'], name: 'Windsurf', logo: 'windsurf.svg', perUser: true },
-  { ids: [], name: 'Other', logo: '', perUser: false },
+  { ids: ['cursor', 'grok-build'], name: 'Grok Build', logo: 'grok.svg' },
+  { ids: ['vscode'], name: 'VS Code', logo: 'vscode.svg' },
+  { ids: ['gemini-cli'], name: 'Gemini CLI', logo: 'gemini.svg' },
+  { ids: ['antigravity'], name: 'Antigravity', logo: 'antigravity.svg' },
+  { ids: ['claude-desktop'], name: 'Claude Desktop', logo: 'claude.svg' },
+  { ids: ['windsurf'], name: 'Windsurf', logo: 'windsurf.svg' },
+  { ids: [], name: 'Other', logo: '' },
 ].map((agent) => {
   const to = agent.ids.map((id) => `-a ${id}`).join(' ');
-  const lines = !agent.ids.length
-    ? ['npx add-mcp @skillunit/mcp', '--name skillunit-audit']
-    : agent.perUser
-      ? ['npx add-mcp @skillunit/mcp', '--name skillunit-audit', `${to} -g -y`, '--args=--root --args="$PWD"']
-      : ['npx add-mcp @skillunit/mcp', '--name skillunit-audit', `${to} -y`];
+  const lines = agent.ids.length
+    ? ['npx add-mcp @skillunit/mcp', '--name skillunit-audit', `${to} -y`]
+    : ['npx add-mcp @skillunit/mcp', '--name skillunit-audit'];
   return {
     ...agent,
     logo: agent.logo && existsSync(join(process.cwd(), 'public', 'logos', agent.logo)) ? `/logos/${agent.logo}` : '',
