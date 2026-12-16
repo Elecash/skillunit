@@ -1,3 +1,13 @@
+## 0.6.4 (2026-12-16)
+
+### 🩹 Fixes
+
+- **mcp:** let the agent name the repository to audit ([#25](https://github.com/Elecash/skillunit/pull/25))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.6.3 (2026-12-15)
 
 ### 🩹 Fixes
