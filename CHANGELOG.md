@@ -1,3 +1,13 @@
+## 0.6.5 (2026-12-16)
+
+### 🩹 Fixes
+
+- **mcp:** make Fix & protect the default, and say that Fix only leaves the new text unchecked ([#26](https://github.com/Elecash/skillunit/pull/26))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.6.4 (2026-12-16)
 
 ### 🩹 Fixes
