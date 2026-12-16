@@ -16,7 +16,7 @@ interface Hint {
 
 export interface StartResult {
   root: string;
-  /** Which line of the rule allowed the checkout: `--root`, the host's roots, or the working directory. */
+  /** Who named the checkout: the user with `--root`, the agent with `root`, the host's roots, or the working directory. */
   rootSource: RootSource;
   commit: string | null;
   dirty: boolean;

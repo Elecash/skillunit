@@ -8,12 +8,14 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { afterEach, describe, expect, it } from 'vitest';
 import { inspectMcp } from '../../../packages/skillunit/dist/inspect-mcp.js';
 import {
-  CWD_REFUSALS,
   IGNORED_REASON,
   PROMPT_NAME,
+  REPOSITORY_REFUSALS,
   ROOT_SOURCES,
   TOOL_NAMES,
+  nameTheRepositoryMessage,
   noCheckoutMessage,
+  rootRefusedMessage,
   type AuditReview,
   type StartResult,
 } from '../../../packages/mcp/dist/index.js';
@@ -50,8 +52,8 @@ function hashTree(dir: string): string {
 }
 
 /** A synthetic Git checkout: a skill that says 5 retries and 60 seconds, code that says 3 and 30000 ms. */
-function fixtureRepo(extra: Record<string, string> = {}): string {
-  const dir = mkdtempSync(join(tmpdir(), 'skillunit-mcp-e2e-'));
+function fixtureRepo(extra: Record<string, string> = {}, parent = tmpdir()): string {
+  const dir = mkdtempSync(join(parent, 'skillunit-mcp-e2e-'));
   tempDirs.push(dir);
   const files: Record<string, string> = {
     'package.json': JSON.stringify({ name: 'acme-widget', version: '2.0.0', type: 'module', exports: { '.': './src/index.ts' } }, null, 2),
@@ -252,12 +254,12 @@ describe('Fix & protect, as the handoff asks it', () => {
  * no SKILLUNIT_MCP_ROOTS, in `cwd`, with `home` as HOME. Every file system call and process of the
  * server is recorded; `accesses()` reads them once the server has exited.
  */
-async function startedIn(cwd: string, home: string) {
+async function startedIn(cwd: string, home: string, args: string[] = []) {
   const log = join(mkdtempSync(join(tmpdir(), 'skillunit-mcp-trace-')), 'trace.json');
   tempDirs.push(dirname(log));
   const env: Record<string, string> = { ...(process.env as Record<string, string>), HOME: home, SKILLUNIT_TRACE_LOG: log };
   delete env.SKILLUNIT_MCP_ROOTS;
-  const transport = new StdioClientTransport({ command: process.execPath, args: ['--import', TRACE_READS, MCP_BIN], cwd, env, stderr: 'pipe' });
+  const transport = new StdioClientTransport({ command: process.execPath, args: ['--import', TRACE_READS, MCP_BIN, ...args], cwd, env, stderr: 'pipe' });
   const client = new Client({ name: 'mcp-e2e', version: '1.0.0' });
   await client.connect(transport);
   return {
@@ -277,7 +279,7 @@ function emptyDir(prefix: string): string {
 }
 
 describe('the built server with no --root', () => {
-  it('reads the Git repository it starts in, and refuses a root outside it', async () => {
+  it('reads the Git repository it starts in, and refuses a root that is no repository', async () => {
     const repo = realpathSync(fixtureRepo());
     const { client } = await startedIn(repo, emptyDir('skillunit-mcp-home-'));
     clients.push(client);
@@ -285,9 +287,10 @@ describe('the built server with no --root', () => {
     expect(data).toMatchObject({ root: repo, rootSource: 'cwd' });
     expect(data.skills.map((s) => s.path)).toEqual(['skills/widget/SKILL.md']);
     expect(text).toContain(ROOT_SOURCES.cwd);
-    const outside = await call(client, TOOL_NAMES.check, { root: emptyDir('skillunit-mcp-outside-'), findings });
+    const plain = emptyDir('skillunit-mcp-outside-');
+    const outside = await call(client, TOOL_NAMES.check, { root: plain, findings });
     expect(outside.isError).toBe(true);
-    expect(outside.text).toContain('outside the allowed workspace roots');
+    expect(outside.text).toBe(`Error: ${rootRefusedMessage(plain, REPOSITORY_REFUSALS.notRepo)}`);
   });
 
   const probe = (a: Access) => a.args?.slice(-2).join(' ') === '--is-inside-work-tree --show-toplevel';
@@ -298,17 +301,17 @@ describe('the built server with no --root', () => {
         const cwd = emptyDir('skillunit-mcp-private-');
         mkdirSync(join(cwd, 'skills/notes'), { recursive: true });
         writeFileSync(join(cwd, 'skills/notes/SKILL.md'), '---\nname: notes\ndescription: Private.\n---\n\nPrivate.\n');
-        return { cwd, home: emptyDir('skillunit-mcp-home-'), why: CWD_REFUSALS.notRepo };
+        return { cwd, home: emptyDir('skillunit-mcp-home-'), why: REPOSITORY_REFUSALS.notRepo };
       },
     ],
     [
       'the home folder, a repository here',
       () => {
         const home = realpathSync(fixtureRepo());
-        return { cwd: home, home, why: CWD_REFUSALS.home };
+        return { cwd: home, home, why: REPOSITORY_REFUSALS.home };
       },
     ],
-    ['the root of the file system', () => ({ cwd: '/', home: emptyDir('skillunit-mcp-home-'), why: CWD_REFUSALS.fsRoot })],
+    ['the root of the file system', () => ({ cwd: '/', home: emptyDir('skillunit-mcp-home-'), why: REPOSITORY_REFUSALS.fsRoot })],
   ];
   for (const [name, make] of cases) {
     it(`started in ${name}, lists its tools, answers every call with the error, and reads no file there`, async () => {
@@ -320,19 +323,64 @@ describe('the built server with no --root', () => {
         [TOOL_NAMES.start, {}],
         [TOOL_NAMES.check, { findings }],
         [TOOL_NAMES.review, { findings }],
-        [TOOL_NAMES.start, { root: cwd }],
       ] as const) {
         const result = await call(client, tool, args);
         expect(result.isError, tool).toBe(true);
         expect(result.text, tool).toBe(`Error: ${noCheckoutMessage(cwd, why)}`);
       }
+      // The same folder named by the agent is refused for the same reason.
+      const named = await call(client, TOOL_NAMES.start, { root: cwd });
+      expect(named.isError).toBe(true);
+      expect(named.text).toBe(`Error: ${rootRefusedMessage(cwd, why)}`);
       const seen = await accesses();
-      expect(seen.some(probe) || why !== CWD_REFUSALS.notRepo).toBe(true);
-      // The server loads its own code from the workspace and Node's folder, which for `/` are inside the folder.
-      const ownCode = [WORKSPACE_ROOT, dirname(process.execPath)].map((d) => d.toLowerCase());
-      const theirs = seen.filter((a) => a.args || !ownCode.some((d) => !relative(d, a.path.toLowerCase()).startsWith('..')));
+      expect(seen.some(probe) || why !== REPOSITORY_REFUSALS.notRepo).toBe(true);
+      const theirs = notOwnCode(seen);
       expect(readsOf(theirs, cwd, probe)).toEqual([]);
       expect(readsOf(theirs, home, probe)).toEqual([]);
     });
   }
+});
+
+/** The server's own code, which it loads from the workspace and Node's folder: inside `/`, and not a read of the user's folders. */
+const notOwnCode = (seen: Access[]) => {
+  const ownCode = [WORKSPACE_ROOT, dirname(process.execPath)].map((d) => d.toLowerCase());
+  return seen.filter((a) => a.args || !ownCode.some((d) => !relative(d, a.path.toLowerCase()).startsWith('..')));
+};
+
+describe('the built server started in /, as a host with no workspace starts it', () => {
+  const probe = (a: Access) => a.args?.slice(-2).join(' ') === '--is-inside-work-tree --show-toplevel';
+
+  it('with no --root, reads the repository the agent names, and refuses the home folder with nothing read', async () => {
+    const repo = realpathSync(fixtureRepo());
+    const home = realpathSync(fixtureRepo());
+    const { client, accesses } = await startedIn('/', home);
+    const { data, text, isError } = await call<StartResult>(client, TOOL_NAMES.start, { root: repo, hints: false });
+    expect(isError, text).toBe(false);
+    expect(data).toMatchObject({ root: repo, rootSource: 'agent' });
+    expect(text).toContain(ROOT_SOURCES.agent);
+    expect((await call<Checked>(client, TOOL_NAMES.check, { root: repo, findings })).data.ok).toBe(true);
+    const refused = await call(client, TOOL_NAMES.start, { root: home, hints: false });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toBe(`Error: ${rootRefusedMessage(home, REPOSITORY_REFUSALS.home)}`);
+    expect(readsOf(notOwnCode(await accesses()), home, probe)).toEqual([]);
+  });
+
+  it('with --root naming a folder that holds two repositories and no root, asks, and reads nothing there', async () => {
+    const parent = emptyDir('skillunit-mcp-projects-');
+    fixtureRepo({}, parent);
+    fixtureRepo({}, parent);
+    const { client, accesses } = await startedIn('/', emptyDir('skillunit-mcp-home-'), ['--root', parent]);
+    for (const [tool, args] of [
+      [TOOL_NAMES.start, {}],
+      [TOOL_NAMES.check, { findings }],
+      [TOOL_NAMES.review, { findings }],
+    ] as const) {
+      const result = await call(client, tool, args);
+      expect(result.isError, tool).toBe(true);
+      expect(result.text, tool).toBe(`Error: ${nameTheRepositoryMessage([parent], REPOSITORY_REFUSALS.notRepo)}`);
+    }
+    const seen = await accesses();
+    expect(seen.filter(probe)).toHaveLength(3);
+    expect(readsOf(notOwnCode(seen), parent, probe)).toEqual([]);
+  });
 });

@@ -119,12 +119,13 @@ describe('skill files git ignores', () => {
     const root = fixtureWithIgnoredSkill({ git: false });
     expect(existsSync(join(root, '.git'))).toBe(false);
     const client = await connect(root);
-    const { data, text } = await call<StartResult>(client, TOOL_NAMES.start, { hints: false });
+    // A folder named with `--root` that is no repository is read when the agent names it.
+    const { data, text } = await call<StartResult>(client, TOOL_NAMES.start, { root, hints: false });
     expect(data.commit).toBeNull();
     expect(data.ignored).toEqual([]);
     expect(data.skills.map((s) => s.path)).toEqual([IGNORED.skill, DRAFT, 'skills/widget/SKILL.md']);
     expect(text).not.toContain('Left out');
-    expect((await call<Checked>(client, TOOL_NAMES.check, { findings: [onIgnored()] })).data.ok).toBe(true);
+    expect((await call<Checked>(client, TOOL_NAMES.check, { root, findings: [onIgnored()] })).data.ok).toBe(true);
   });
 
   it("runs nothing the checkout's Git configuration names, and writes nothing in it", async () => {

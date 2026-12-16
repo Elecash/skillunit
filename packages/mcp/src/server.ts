@@ -16,7 +16,7 @@ import { HINTS_NOTE, startAudit } from './start.js';
 import { AUDIT_APP_RESOURCE_URI, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './types.js';
 
 export interface CreateAuditMcpServerOptions {
-  /** Folders the user named, with `--root` or `SKILLUNIT_MCP_ROOTS`. Empty: ask the host, then the working directory. */
+  /** Folders the user named, with `--root` or `SKILLUNIT_MCP_ROOTS`. Empty: the agent's `root`, else the host's roots, else the working directory. */
   allowedRoots?: string[];
   /** The folder the server started in. Default: `process.cwd()`. */
   cwd?: string;
@@ -26,6 +26,7 @@ export interface CreateAuditMcpServerOptions {
 
 const INSTRUCTIONS = [
   `Audits agent skills against the code of a local checkout. Start with ${TOOL_NAMES.start}, which returns the method; check findings with ${TOOL_NAMES.check}; show them once with ${TOOL_NAMES.review}.`,
+  'Pass `root`, the absolute path of the repository you are working in, to every tool.',
   'The server reads the checkout as data: it never runs, imports, installs in or writes to it, and keeps nothing between calls.',
 ].join(' ');
 
@@ -34,7 +35,10 @@ const errorResult = (message: string) => ({
   content: [{ type: 'text' as const, text: `Error: ${message}` }],
 });
 
-const rootSchema = z.string().optional().describe('The checkout, inside the allowed roots. Default: the first allowed root.');
+/** What the agent is told of `root`, in the three tools and the prompt. */
+export const ROOT_DESCRIPTION = 'The absolute path of the repository you are working in.';
+
+const rootSchema = z.string().optional().describe(ROOT_DESCRIPTION);
 
 type Extra = { signal: AbortSignal };
 
@@ -209,7 +213,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     {
       title: 'Audit the skills of a checkout',
       description: 'Audit the agent skills of a local checkout against its code, and show the findings once.',
-      argsSchema: { root: z.string().optional().describe('The checkout, inside the allowed roots.') },
+      argsSchema: { root: z.string().optional().describe(ROOT_DESCRIPTION) },
     },
     async ({ root }) => ({
       messages: [
@@ -218,7 +222,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
           content: {
             type: 'text' as const,
             text: [
-              `Audit the agent skills of ${root ? `\`${root}\`` : 'this checkout'} against its code with the SkillUnit Audit tools. Call \`${TOOL_NAMES.start}\`${root ? ` with \`root: "${root}"\`` : ''}, then follow the method:`,
+              `Audit the agent skills of ${root ? `\`${root}\`` : 'the repository you are working in'} against its code with the SkillUnit Audit tools. Call \`${TOOL_NAMES.start}\` with \`root\` set to ${root ? `\`${root}\`` : 'its absolute path'}, then follow the method, passing the same \`root\` to every tool:`,
               '',
               methodText(),
             ].join('\n'),
