@@ -1,33 +1,37 @@
 ---
-title: "How well did SkillUnit work on six projects?"
-description: "Compare task success with and without a skill, see which API changes failed CI and inspect the results for each repository."
+title: "How well did SkillUnit work on seven projects?"
+description: "Compare task success with and without a skill across seven projects, see which API changes failed CI and inspect the results for each repository."
 ---
 
 In `figma-use`, the skill showed how to create a frame without coordinates. The CLI
-required both `--x` and `--y`. We found gaps like this in all six projects we reviewed.
+required both `--x` and `--y`. We found gaps like this in all seven projects we reviewed.
+Three upstream fix PRs have been merged:
+[`vercel-labs/ui#2176`](https://github.com/vercel-labs/ui/pull/2176),
+[`GoogleChromeLabs/webmcp-tools#721`](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721),
+and [`LTplus-AG/ifc-lite#13204`](https://github.com/LTplus-AG/ifc-lite/pull/13204).
 
 ## Did more tasks pass?
 
-**GPT-4.1 passed 104 of 144 runs** when SkillUnit generated the full skill from tests and
-**102 of 144** when it only updated marked `target` blocks inside each project's existing
-skill (keeping 80% of the original lines untouched), compared to **71 of 144** with the
-existing skills alone. We gave the model one turn per run. Each project contributed eight
+**GPT-4.1 passed 118 of 168 runs** when SkillUnit only updated marked `target` blocks inside
+each project's existing skill (keeping 80.6% of the original lines untouched) and
+**116 of 168** when it generated the full skill from tests, compared to **76 of 168** with
+the existing skills alone. We gave the model one turn per run. Each project contributed eight
 tasks, each repeated three times.
 
 <figure class="bench-results" aria-label="GPT-4.1 runs passing all checks">
   <figcaption>Runs passing every check · GPT-4.1</figcaption>
-  <div><span>SkillUnit (full build)</span><strong>104 / 144 · 72.2%</strong><i aria-hidden="true" style="--score:72.2%"></i></div>
-  <div class="su-bar-target"><span>SkillUnit (target blocks)</span><strong>102 / 144 · 70.8%</strong><i aria-hidden="true" style="--score:70.8%"></i></div>
-  <div><span>Existing skill</span><strong>71 / 144 · 49.3%</strong><i aria-hidden="true" style="--score:49.3%"></i></div>
-  <div><span>No skill</span><strong>5 / 144 · 3.5%</strong><i aria-hidden="true" style="--score:3.5%"></i></div>
+  <div class="su-bar-target"><span>SkillUnit (target blocks)</span><strong>118 / 168 · 70.2%</strong><i aria-hidden="true" style="--score:70.2%"></i></div>
+  <div><span>SkillUnit (full build)</span><strong>116 / 168 · 69.0%</strong><i aria-hidden="true" style="--score:69.0%"></i></div>
+  <div><span>Existing skill</span><strong>76 / 168 · 45.2%</strong><i aria-hidden="true" style="--score:45.2%"></i></div>
+  <div><span>No skill</span><strong>5 / 168 · 3.0%</strong><i aria-hidden="true" style="--score:3.0%"></i></div>
 </figure>
 
 *SkillUnit’s author ran this study in December 2026. [How we chose the projects](#method-and-limits) · [See how the benchmark evolved on GitHub](https://github.com/Elecash/skillunit/commits/main/site/src/content/docs/benchmarks/index.md)*
 
-Both SkillUnit modes scored higher than the existing skill on four projects and tied on Gea
+Both SkillUnit modes scored higher than the existing skill on five projects and tied on Gea
 and [IFC Lite](#ltplus-agifc-lite). Updating `target` blocks inside the existing prose beat
-full generation on `figma-use` (`23/24` vs. `21/24`) and Spektral (`15/24` vs. `14/24`),
-and tied it on Gea (`24/24`) and IFC Lite (`15/24`). Full
+full generation on `figma-use` (`23/24` vs. `21/24`), WebMCP Tools (`16/24` vs. `12/24`),
+and Spektral (`15/24` vs. `14/24`), and tied it on Gea (`24/24`) and IFC Lite (`15/24`). Full
 generation led on `agent-fetch` (`24/24` vs. `22/24`) and Vercel UI (`6/24` vs. `3/24`),
 where trimming a 9-file, 20k-token skill to 4,547 tokens kept the single-turn prompt focused.
 
@@ -35,6 +39,7 @@ where trimming a 9-file, 20k-token skill to 4,547 tokens kept the single-turn pr
 | --- | ---: | ---: | ---: |
 | [figma-use](#dannotefigma-use) | 9/24 | 23/24 | 21/24 |
 | [agent-fetch](#teng-linagent-fetch) | 12/24 | 22/24 | 24/24 |
+| [WebMCP Tools](#googlechromelabswebmcp-tools) | 5/24 | 16/24 | 12/24 |
 | [Spektral](#kaltwrkspektral) | 9/24 | 15/24 | 14/24 |
 | [Vercel UI](#vercel-labsui) | 2/24 | 3/24 | 6/24 |
 | [Gea](#dasherswgea) | 24/24 | 24/24 | 24/24 |
@@ -50,32 +55,33 @@ where trimming a 9-file, 20k-token skill to 4,547 tokens kept the single-turn pr
 | [`dannote/figma-use`](#dannotefigma-use) | Author-independent blind | 0/24 (0.0%) | 9/24 (37.5%) | 23/24 (95.8%) | 21/24 (87.5%) | 7 live | [PR #20](https://github.com/dannote/figma-use/pull/20) |
 | [`kaltwrk/spektral`](#kaltwrkspektral) | Author-independent blind | 2/24 (8.3%) | 9/24 (37.5%) | 15/24 (62.5%) | 14/24 (58.3%) | 5 live | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
 | [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | Author-independent blind | 0/24 (0.0%) | 15/24 (62.5%) | 15/24 (62.5%) | 15/24 (62.5%) | 6 live + PR `#11825` | [PR #13204](https://github.com/LTplus-AG/ifc-lite/pull/13204) (merged) |
-| [`vercel-labs/ui`](#vercel-labsui) | Author-independent blind | 0/24 (0.0%) | 2/24 (8.3%) | 3/24 (12.5%) | 6/24 (25.0%) | 7 live + PR `#463` | [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → [PR #2176](https://github.com/vercel-labs/ui/pull/2176) |
-| **6-Repo Total** | **2 pilot + 4 blind** | **5/144 (3.5%)** | **71/144 (49.3%)** | **102/144 (70.8%)** | **104/144 (72.2%)** | **6 / 6 repos** | **6 / 6 PRs** |
+| [`vercel-labs/ui`](#vercel-labsui) | Author-independent blind | 0/24 (0.0%) | 2/24 (8.3%) | 3/24 (12.5%) | 6/24 (25.0%) | 7 live + PR `#463` | [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
+| [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | Author-independent blind | 0/24 (0.0%) | 5/24 (20.8%) | 16/24 (66.7%) | 12/24 (50.0%) | 18 live (17 fixed) | [PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged) |
+| **7-Repo Total** | **2 pilot + 5 blind** | **5/168 (3.0%)** | **76/168 (45.2%)** | **118/168 (70.2%)** | **116/168 (69.0%)** | **7 / 7 repos** | **7 / 7 PRs (3 merged)** |
 
 </details>
 
-## Blind evaluation on four projects
+## Blind evaluation on five projects
 
-For four projects, a separate agent wrote the tasks and the code that graded them.
+For five projects, a separate agent wrote the tasks and the code that graded them.
 It could read the repository but had no access to the generated skill, its tests or
 the pilot tasks. We ran those tasks with GPT-4.1 and GPT-4.1 mini across all four
 conditions. These figures overlap with the comparison above.
 
 | Runs that passed | Existing skill | SkillUnit (`target`) | SkillUnit (full) |
 | --- | ---: | ---: | ---: |
-| Everyday tasks | 60/120 | 70/120 | 78/120 |
-| Tasks involving outdated instructions | 8/72 | 32/72 | 23/72 |
-| **All runs** | **68/192 (35.4%)** | **102/192 (53.1%)** | **101/192 (52.6%)** |
+| Everyday tasks | 71/150 | 85/150 | 96/150 |
+| Tasks involving outdated instructions | 8/90 | 44/90 | 35/90 |
+| **All runs** | **79/240 (32.9%)** | **129/240 (53.8%)** | **131/240 (54.6%)** |
 
-On the blind suite, `target` blocks passed one more run overall than full generation
-(`102/192` vs. `101/192`) and led on drift-check tasks (`32/72` vs. `23/72`, compared
-to `8/72` for existing prose). Keeping the hand-written workflow context avoided missing
-examples on the first pass (such as IFC Lite's `georef` and `--spatial` flags or
-Spektral's color pipeline), while full generation led on everyday tasks (`78/120` vs.
-`70/120`) by cutting long skills down to shorter prompts. Even with SkillUnit, 40 of the
-72 drift runs failed in `target` mode (49 in full mode); Vercel UI tasks often needed type
-definitions the model could not look up during a single turn.
+On the five-project blind suite, full generation edged out `target` blocks overall
+(`131/240` vs. `129/240`) by lifting everyday tasks (`96/150` vs. `85/150`, especially on
+`gpt-4.1-mini` where trimming long multi-file skills kept single-turn prompts focused).
+`target` blocks led on drift-check tasks (`44/90` vs. `35/90`, compared to `8/90` for
+existing prose) and on GPT-4.1 overall (`72/120` vs. `68/120`), including `9/9` drift runs
+on WebMCP Tools. Even with SkillUnit, 46 of the 90 drift runs failed in `target` mode (55 in
+full mode); Vercel UI tasks often needed type definitions the model could not look up during
+a single turn.
 
 <details>
 <summary>Scores by model, repository and task type</summary>
@@ -114,6 +120,14 @@ definitions the model could not look up during a single turn.
 | `vercel-labs/ui` | `gpt-4.1` | Prose (9 files) | 19,696 | 2/15 (13.3%) | 0/9 (0.0%) | 2/24 (8.3%) | 60/110 (54.5%) |
 | `vercel-labs/ui` | `gpt-4.1` | SkillUnit (`target`) | 20,575 | 0/15 (0.0%) | 3/9 (33.3%) | 3/24 (12.5%) | 72/114 (63.2%) |
 | `vercel-labs/ui` | `gpt-4.1` | SkillUnit (full) | 4,547 | 3/15 (20.0%) | 3/9 (33.3%) | 6/24 (25.0%) | 86/141 (61.0%) |
+| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1-mini` | No skill | 364 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 34/129 (26.4%) |
+| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1-mini` | Prose (5 files) | 13,414 | 6/15 (40.0%) | 0/9 (0.0%) | 6/24 (25.0%) | 74/129 (57.4%) |
+| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1-mini` | SkillUnit (`target`) | 13,200 | 8/15 (53.3%) | 3/9 (33.3%) | 11/24 (45.8%) | 104/129 (80.6%) |
+| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1-mini` | SkillUnit (full) | 3,806 | 12/15 (80.0%) | 6/9 (66.7%) | 18/24 (75.0%) | 119/129 (92.2%) |
+| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1` | No skill | 364 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 30/129 (23.3%) |
+| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1` | Prose (5 files) | 13,414 | 5/15 (33.3%) | 0/9 (0.0%) | 5/24 (20.8%) | 77/129 (59.7%) |
+| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1` | SkillUnit (`target`) | 13,200 | 7/15 (46.7%) | 9/9 (100.0%) | 16/24 (66.7%) | 115/129 (89.1%) |
+| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1` | SkillUnit (full) | 3,806 | 6/15 (40.0%) | 6/9 (66.7%) | 12/24 (50.0%) | 111/129 (86.0%) |
 
 - *`vercel-labs/ui`: Single-turn pass rates were low across every skill because `@ui-sdk/core`'s strict `definePrimitive` types normally rely on reading `node_modules/@ui-sdk/*/docs/core.md` (`300 KB+`) and `.d.ts` files. `target` blocks fixed the closed-snapshot drift (`3/3` on both models, `63.2%` / `60.7%` individual checks vs. `54.5%` / `50.8%` for prose), while full generation also tripled `gpt-4.1` task accuracy (`6/24` vs. `2/24`) by cutting input size by `76.9%` (`4,547` vs. `19,696` tokens).*
 
@@ -122,12 +136,12 @@ definitions the model could not look up during a single turn.
 <details>
 <summary>Results by task type, including runs without a skill</summary>
 
-| Condition | Core Tasks (120) | Drift Tasks (72) | Overall Tasks (192) | `gpt-4.1-mini` (96) | `gpt-4.1` (96) |
+| Condition | Core Tasks (150) | Drift Tasks (90) | Overall Tasks (240) | `gpt-4.1-mini` (120) | `gpt-4.1` (120) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| No skill | 1/120 (0.8%) | 3/72 (4.2%) | **4/192 (2.1%)** | 2/96 (2.1%) | 2/96 (2.1%) |
-| Prose `SKILL.md` | 60/120 (50.0%) | 8/72 (11.1%) | **68/192 (35.4%)** | 33/96 (34.4%) | 35/96 (36.5%) |
-| SkillUnit (`target`) | 70/120 (58.3%) | 32/72 (44.4%) | **102/192 (53.1%)** | 46/96 (47.9%) | 56/96 (58.3%) |
-| SkillUnit (full) | 78/120 (65.0%) | 23/72 (31.9%) | **101/192 (52.6%)** | 45/96 (46.9%) | 56/96 (58.3%) |
+| No skill | 1/150 (0.7%) | 3/90 (3.3%) | **4/240 (1.7%)** | 2/120 (1.7%) | 2/120 (1.7%) |
+| Prose `SKILL.md` | 71/150 (47.3%) | 8/90 (8.9%) | **79/240 (32.9%)** | 39/120 (32.5%) | 40/120 (33.3%) |
+| SkillUnit (`target`) | 85/150 (56.7%) | 44/90 (48.9%) | **129/240 (53.8%)** | 57/120 (47.5%) | 72/120 (60.0%) |
+| SkillUnit (full) | 96/150 (64.0%) | 35/90 (38.9%) | **131/240 (54.6%)** | 63/120 (52.5%) | 68/120 (56.7%) |
 
 </details>
 
@@ -158,23 +172,23 @@ remain undocumented. For example, the Gea suite missed a new restriction on reas
 
 ## What does a check cost?
 
-A local `skillunit proof` took **0.4 to 5.9 seconds** in full-generation mode (97 units:
-91 proved, 6 declared) and **0.4 to 7.7 seconds** in `target`-blocks mode (93 units, all
-proved). Neither needs a model key. A separate model check answered all 40 questions as
+A local `skillunit proof` took **0.3 to 5.9 seconds** in full-generation mode (111 units:
+104 proved, 7 declared) and **0.3 to 7.7 seconds** in `target`-blocks mode (107 units, all
+proved). Neither needs a model key. A separate model check answered all 49 questions as
 expected on TypeSafe `jev-1.14.0`. Those questions measure how the model reads the
 instructions. The task scores above measure whether the generated code or command worked.
 
-With full generation, average **input per run** fell from 7,681 to 4,246 tokens across the
-six projects (`-44.7%`). With `target` blocks, average input rose slightly to 9,195 tokens
-because the files kept 80% of the existing prose untouched while replacing drifted sections
+With full generation, average **input per run** fell from 8,500 to 4,183 tokens across the
+seven projects (`-50.8%`). With `target` blocks, average input rose slightly to 9,767 tokens
+because the files kept 80.6% of the existing prose untouched while replacing drifted sections
 with complete flag tables, catalogs and runnable examples. We did not measure the time a
 maintainer spends writing or updating the tests.
 
 <details>
-<summary>Timings, token counts and 12 checks against older commits</summary>
+<summary>Timings, token counts and 14 checks against older commits</summary>
 
 We also ran the current tests against two selected older commits per repository.
-All 12 comparisons detected a difference. Here the tests already reflected the
+All 14 comparisons detected a difference. Here the tests already reflected the
 later code, so these checks answer a different question from the two forward runs above.
 P means a unit with a passing test, D means a declaration.
 
@@ -182,11 +196,12 @@ P means a unit with a passing test, D means a declaration.
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | [`vercel-labs/ui`](#vercel-labsui) | `12379238` · 8,887 ⭐ · `vitest` | 12 (11/1) | `0` (1.6s) · 7/7 | 19,696 → 4,547 (-76.9%) | 2/2 (`f14f42c7`, `63621ef6`) |
 | [`dashersw/gea`](#dasherswgea) | `46609c8` · 1,265 ⭐ · `node:test` | 19 (17/2) | `0` (1.0s) · 5/5 | 4,786 → 3,484 (-27.2%) | 2/2 (`26a605b`, `45b1eb0`) |
+| [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | `bde826b` · 836 ⭐ · `vitest` | 14 (13/1) | `0` (0.3s) · 9/9 | 13,414 → 3,806 (-71.6%) | 2/2 (`97d75bab`, `8d4de17`) |
 | [`dannote/figma-use`](#dannotefigma-use) | `7bfa9ba` · 617 ⭐ · `node:test` | 13 (12/1) | `0` (1.7s) · 7/7 | 5,449 → 4,011 (-26.4%) | 2/2 (`6ffadcc`, `6835ab9`) |
 | [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | `630a20978` · 516 ⭐ · `vitest` | 19 (18/1) | `0` (5.9s) · 7/7 | 8,722 → 5,095 (-41.6%) | 2/2 (`2630abef3`, `049e59f01`) |
 | [`teng-lin/agent-fetch`](#teng-linagent-fetch) | `7632d13` · 316 ⭐ · `vitest` | 16 (16/0) | `0` (0.9s) · 6/6 | 1,357 → 3,355 (+147.2%) | 2/2 (`64ce8b7`, `cc21ef1`) |
 | [`kaltwrk/spektral`](#kaltwrkspektral) | `4acb4c5` · 227 ⭐ · `vitest` | 18 (17/1) | `0` (0.4s) · 8/8 | 6,076 → 4,986 (-17.9%) | 2/2 (`d5de04d`, `7191aef`) |
-| **6-Repo Aggregate** | **6 repos · 97 units** | **97 (91/6)** | **6/6 · 40/40** | **7,681 → 4,246 (avg)** | **12/12 commits** |
+| **7-Repo Aggregate** | **7 repos · 111 units** | **111 (104/7)** | **7/7 · 49/49** | **8,500 → 4,183 (avg)** | **14/14 commits** |
 
 </details>
 
@@ -214,11 +229,11 @@ package lists, API signatures or tool catalogs from drifting. With
 files and wrapped only the code-backed sections in `<!-- skillunit:start <id> -->` and
 `<!-- skillunit:end <id> -->`.
 
-Across all six repositories, **93 proved `target` units** left **2,927 of 3,658 original
-lines untouched (80.0%)**, ran `skillunit proof` locally in 0.4–7.7 seconds with no model
-key, and lifted GPT-4.1 accuracy from `71/144 (49.3%)` to **`102/144 (70.8%)`** — matching
-or beating full generation on four of six projects and edging it out on the four-project
-blind suite (`102/192` vs. `101/192`).
+Across all seven repositories, **107 proved `target` units** left **4,109 of 5,095 original
+lines untouched (80.6%)**, ran `skillunit proof` locally in 0.3–7.7 seconds with no model
+key, and lifted GPT-4.1 accuracy from `76/168 (45.2%)` to **`118/168 (70.2%)`** — matching
+or beating full generation on five of seven projects and leading on GPT-4.1 overall
+(`118/168` vs. `116/168`).
 
 | Repository | Files | `target` units | Original lines kept | `proof` time | GPT-4.1 (`Prose` → `target`) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -228,7 +243,8 @@ blind suite (`102/192` vs. `101/192`).
 | [`kaltwrk/spektral`](#kaltwrkspektral) | 1 | 13 | 394 / 510 (77.3%) | 0.4 s | 9/24 → 15/24 |
 | [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | 3 | 17 | 448 / 611 (73.3%) | 7.7 s | 15/24 → 15/24 |
 | [`vercel-labs/ui`](#vercel-labsui) | 9 | 21 | 950 / 1,142 (83.2%) | 2.4 s | 2/24 → 3/24 |
-| **Total** | **16** | **93** | **2,927 / 3,658 (80.0%)** | **14.3 s** | **71/144 → 102/144** |
+| [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | 5 | 14 | 1,182 / 1,437 (82.3%) | 0.3 s | 5/24 → 16/24 |
+| **Total** | **21** | **107** | **4,109 / 5,095 (80.6%)** | **14.6 s** | **76/168 → 118/168** |
 
 For example, in IFC Lite (`630a20978`), wrapping the Models line of `mcp-tools.md` in
 `<!-- skillunit:start model-tools -->` caught the four missing `model_*` tools directly from
@@ -259,12 +275,12 @@ with [`ask()` and `inspectMcp`](/docs/questions/#inspect-a-local-mcp-server).
 
 ## Method and limits
 
-We selected six open-source JavaScript or TypeScript projects created in 2026 with
+We selected seven open-source JavaScript or TypeScript projects created in 2026 with
 at least 200 stars, a published skill, a permissive license and tests we could run
 locally. We excluded projects where the model already passed 60% or more of runs
 without a skill. That selection favors projects where instructions can help.
 
-For the six-project comparison we set the temperature to 0.2. The model received
+For the seven-project comparison we set the temperature to 0.2. The model received
 the assigned skill, if any, in context and had no access to a
 terminal or installed dependencies. We graded answers with the project's compiler,
 runtime or CLI and reviewed failed runs with either skill against the raw responses.
@@ -283,7 +299,7 @@ When a callback cancelled a change, `act` reported failure and stopped. The skil
 <details>
 <summary>What the skill said and what the code did</summary>
 
-[`vercel-labs/ui`](https://github.com/vercel-labs/ui) (`Apache-2.0`) · commit `12379238` (`@ui-sdk/core@0.1.0-beta.25`) · created `2026-10-26` · 8,887 ⭐ · `vitest` (`jsdom`) · `packages/core/skills/ui-sdk/` (9 files, 1,133 lines, 1,039 `packages/` commits vs. 33 skill commits) · upstream report: [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → fix [PR #2176](https://github.com/vercel-labs/ui/pull/2176).
+[`vercel-labs/ui`](https://github.com/vercel-labs/ui) (`Apache-2.0`) · commit `12379238` (`@ui-sdk/core@0.1.0-beta.25`) · created `2026-10-26` · 8,887 ⭐ · `vitest` (`jsdom`) · `packages/core/skills/ui-sdk/` (9 files, 1,133 lines, 1,039 `packages/` commits vs. 33 skill commits) · upstream report: [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → fix [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged).
 
 | Ref | Claim in prose `packages/core/skills/ui-sdk/` | Observed behavior at `12379238` |
 | :--- | :--- | :--- |
@@ -306,6 +322,38 @@ When a callback cancelled a change, `act` reported failure and stopped. The skil
 - **Author-independent blind eval (8 tasks, 52 checks/run, authored before `skill-out/` existed):**
   - `gpt-4.1`: No skill `0/24` (`35/92` checks) · Prose `2/24` (`60/110` checks, `19,696` avg tokens) · SkillUnit `target` `3/24` (`72/114` checks, `20,575` avg tokens; `3/3` on `drift-agent-snapshot-closed`) · SkillUnit full `6/24` (`86/141` checks, `4,547` avg tokens; `3/3` on `drift-agent-snapshot-closed`)
   - `gpt-4.1-mini`: No skill `0/24` (`42/102` checks) · Prose `3/24` (`67/132` checks) · SkillUnit `target` `3/24` (`71/117` checks; `3/3` on `drift-agent-snapshot-closed`) · SkillUnit full `3/24` (`71/135` checks; `69.1%` vs `43.9%` on drift-check checks)
+
+</details>
+
+### `GoogleChromeLabs/webmcp-tools`
+
+In `skill-creator`, `schemas.md` and `grader-rubric.md` required `expectations` in `grading.json`, a `runs[]` array with string deltas in `benchmark.json`, and a `reviews` array in `feedback.json`, while the Vite eval viewer and aggregator read `assertion_results`, `eval_results`, numeric deltas, `diagnostics`, and a flat `Record<string, string>` map.
+
+<details>
+<summary>What the skill said and what the code did</summary>
+
+[`GoogleChromeLabs/webmcp-tools`](https://github.com/GoogleChromeLabs/webmcp-tools) (`Apache-2.0`) · commit `bde826b` (`webmcp-evals@0.2.1`) · created `2026-01-29` · 836 ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme) across 3 skills (19 reference files), benchmarked on `webmcp-skills/.agents/skills/skill-creator/` (5 files, 1,432 lines) · upstream fix PR: [#721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged, 17 fixes across 5 files).
+
+| Ref | Claim in prose `webmcp-skills/` | Observed behavior at `bde826b` |
+| :--- | :--- | :--- |
+| Live drift | `schemas.md` L107, L173 & `grader-rubric.md` L133: `grading.json` uses `expectations[]` (*"The viewer strictly requires these exact keys"*) | `types.ts` (`GradingOutput`) and `eval-viewer/app.ts` read `grading.assertion_results`; writing `expectations` renders zero assertions in the viewer |
+| Live drift | `schemas.md` L240–291 & `analyzer-guide.md` L172, L198: `benchmark.json` uses `runs[]` (`configuration`/`result`), string `delta` (`"+0.56"`), and `notes[]` | `aggregate-benchmark.ts` writes and `app.ts` reads `eval_results[]` (keyed by `id`), numeric `run_summary.delta`, and `diagnostics[]` |
+| Live drift | `SKILL.md` L274–288 & `schemas.md` L377–393: `feedback.json` stores `{ "reviews": [...], "status": "complete" }` | `eval-viewer/server.ts` writes a flat `FeedbackMap` (`Record<string, string>`, `{ "<eval_id>": "<feedback>" }`) |
+| Live drift | `SKILL.md` L199: baseline outputs for existing-skill improvements go in `old_skill/outputs/` | `eval-viewer/server.ts` only loads `with_skill` and `without_skill`, ignoring `old_skill/outputs/` |
+| Live drift | `SKILL.md` L245–249, L262–270: `npm run eval:full` aggregates prior runs into `benchmark.json` + `benchmark.md`; viewer has two tabs ("Outputs" / "Benchmark"), auto-save, and "Submit All Reviews" | `eval:full` runs a new 3-run comparison benchmark and writes `benchmark.json` only (no `benchmark.md`); viewer is a single page (`#benchmarkStats` + `#evalsContainer`) with per-eval "Save Feedback" buttons |
+| Live drift | `schemas.md` L45 (`evals[].id` string or integer), `SKILL.md` L351 (`60/40` holdout), `SKILL.md` L374 (`npm run skill:package`) | `loader.ts` rejects integer IDs; `trigger-loop.ts` defaults to `holdout: 0.3` (70/30 split); `npm run skill:package` only packages two hardcoded repo skills (`npm run eval -- --package skills/<name>` packages any skill) |
+| Live drift | `build-webmcp-tools/references/evals-format.md` L309–313: recommends `-b gemini` for chained multi-step `mockOutput` eval suites | `webmcp-evals/src/backends/gemini.ts` is single-step (`llmSteps: 1`) and never invokes `MockResolver` / `mockOutput`; multi-step suites require the default `vercel` backend |
+
+</details>
+
+<details>
+<summary>Build, historical checks and model scores</summary>
+
+- **SkillUnit build:** 4 files (`SKILL.md` 30 lines + 3 topic files; 263 lines / 12.7 KB vs. prose 5 files / 1,432 lines), 14 units (13 proved, 1 declared), `proof` `exit 0` (`0.3 s`), `test` `9/9` (`0.94`–`1.00`, `6,798 in / 354 out tokens`).
+- **Historical commits caught by `HEAD` proof:** `97d75bab` (parent of `#693`, before `MAX_SKILL_BYTES`, `checkSkillBundle`, `validateTriggerQueries`, `diagnostics`) → `exit 1` (`0.4 s`); `8d4de17` (`#535`) → `exit 1` (`0.4 s`).
+- **Author-independent blind eval (8 tasks, 43 checks/run, authored before `skill-out/` existed):**
+  - `gpt-4.1`: No skill `0/24` (`30/129` checks) · Prose `5/24` (`77/129` checks, `0/9` drift, `13,414` avg tokens) · SkillUnit `target` `16/24` (`115/129` checks, `9/9` drift, `13,200` avg tokens) · SkillUnit full `12/24` (`111/129` checks, `6/9` drift, `3,806` avg tokens)
+  - `gpt-4.1-mini`: No skill `0/24` (`34/129` checks) · Prose `6/24` (`74/129` checks, `0/9` drift) · SkillUnit `target` `11/24` (`104/129` checks, `3/9` drift) · SkillUnit full `18/24` (`119/129` checks, `6/9` drift)
 
 </details>
 

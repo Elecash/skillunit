@@ -263,6 +263,8 @@ const models = [
                     data-name={agent.ids.length ? agent.name : undefined}
                     data-copy={agent.command}
                     data-shown={agent.shown}
+                    data-umami-event="audit-mcp-install"
+                    data-umami-event-agent={agent.name}
                   >
                     {agent.logo ? (
                       <img src={agent.logo} alt="" width="20" height="20" aria-hidden="true" />
@@ -284,7 +286,8 @@ const models = [
                   class="agent-chip"
                   type="button"
                   data-copy="Audit the skills in this repository against the code with the SkillUnit Audit tools. Follow the method that audit_start returns, and show me the review at the end."
-                  data-idle="Copy">Copy</button
+                  data-idle="Copy"
+                  data-umami-event="audit-prompt-copy">Copy</button
                 >
               </div>
               <div class="copied-box">

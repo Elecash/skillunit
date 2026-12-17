@@ -226,7 +226,7 @@ License: MIT
 
 - [Quick Start](https://skillunit.dev/docs/index.md): 3-step agent setup, installation, \`skillunit init\`, and manual setup
 - [Example: tinyfetch](https://skillunit.dev/docs/example.md): complete test-to-SKILL.md walkthrough
-- [Benchmarks](https://skillunit.dev/benchmarks/): six-project study comparing generated skills, existing skills, CI drift checks, and \`target\` blocks
+- [Benchmarks](https://skillunit.dev/benchmarks/): seven-project study comparing generated skills, existing skills, CI drift checks, and \`target\` blocks (with merged fixes in Vercel UI, Google Chrome WebMCP Tools, and IFC Lite)
 - [Writing the tests of a skill](https://skillunit.dev/docs/style-guide.md): which units to write, what their bodies check, and when a unit gets a question
 - [The kinds of unit](https://skillunit.dev/docs/units.md): fact, rule, and decision units with test and Markdown examples
 - [Proof](https://skillunit.dev/docs/proof.md): \`target\` blocks, \`setup()\` (including nested \`index\`), \`unit()\`, \`key()\`, \`exportNames()\`, runners, and the JSON contract
