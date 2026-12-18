@@ -7,14 +7,14 @@ In `figma-use`, the skill showed how to create a frame without coordinates. The 
 required both `--x` and `--y`. In `heygen-com/hyperframes`, `cloud.md` cited a 200 MB
 upload limit and `POST /v3/assets`, while the CLI uploaded up to 2 GiB to
 `POST /v3/assets/direct-uploads`. We found live drift like this in every active 2026
-repository we audited. Three upstream fix PRs have been merged —
+repository we audited. Five upstream fix PRs have been merged —
 [`vercel-labs/ui#2176`](https://github.com/vercel-labs/ui/pull/2176),
 [`GoogleChromeLabs/webmcp-tools#721`](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721),
-and [`LTplus-AG/ifc-lite#13204`](https://github.com/LTplus-AG/ifc-lite/pull/13204) — and four
-more are open on [`heygen-com/hyperframes#10427`](https://github.com/heygen-com/hyperframes/pull/10427),
+[`LTplus-AG/ifc-lite#13204`](https://github.com/LTplus-AG/ifc-lite/pull/13204),
 [`langchain-ai/openwiki#1263`](https://github.com/langchain-ai/openwiki/pull/1263),
-[`Tencent/BrowserSkill#930`](https://github.com/Tencent/BrowserSkill/pull/930), and
-[`glincker/thesvg#1789`](https://github.com/glincker/thesvg/pull/1789).
+and [`glincker/thesvg#1789`](https://github.com/glincker/thesvg/pull/1789) — and two
+more from the latest batch are open on [`heygen-com/hyperframes#10427`](https://github.com/heygen-com/hyperframes/pull/10427)
+and [`Tencent/BrowserSkill#930`](https://github.com/Tencent/BrowserSkill/pull/930).
 
 ## Did more tasks pass?
 
@@ -63,14 +63,14 @@ skill actually dropped Claude Opus 5.5 from `11/24 (45.8%)` with no skill down t
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | [`heygen-com/hyperframes`](#heygen-comhyperframes) | 1/24 (4.2%) | 9/24 (37.5%) | 20/24 (83.3%) | 18/24 (75.0%) | 22 live | [PR #10427](https://github.com/heygen-com/hyperframes/pull/10427) |
 | [`vercel-labs/ui`](#vercel-labsui) | 0/24 (0.0%) | 8/24 (33.3%) | 9/24 (37.5%) | 8/24 (33.3%) | 7 live + PR `#463` | [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
-| [`langchain-ai/openwiki`](#langchain-aiopenwiki) | 0/24 (0.0%) | 6/24 (25.0%) | 12/24 (50.0%) | 18/24 (75.0%) | 4 live | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) |
+| [`langchain-ai/openwiki`](#langchain-aiopenwiki) | 0/24 (0.0%) | 6/24 (25.0%) | 12/24 (50.0%) | 18/24 (75.0%) | 4 live | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) (merged) |
 | [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | 3/24 (12.5%) | 14/24 (58.3%) | 24/24 (100.0%) | 23/24 (95.8%) | 18 live (17 fixed) | [PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged) |
 | [`Tencent/BrowserSkill`](#tencentbrowserskill) | 0/24 (0.0%) | 15/24 (62.5%) | 21/24 (87.5%) | 21/24 (87.5%) | 12 live | [PR #930](https://github.com/Tencent/BrowserSkill/pull/930) |
 | [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | 12/24 (50.0%) | 15/24 (62.5%) | 18/24 (75.0%) | 15/24 (62.5%) | 6 live + PR `#11825` | [PR #13204](https://github.com/LTplus-AG/ifc-lite/pull/13204) (merged) |
-| [`glincker/thesvg`](#glinckerthesvg) | 9/24 (37.5%) | 18/24 (75.0%) | 21/24 (87.5%) | 18/24 (75.0%) | 3 live | [PR #1789](https://github.com/glincker/thesvg/pull/1789) |
+| [`glincker/thesvg`](#glinckerthesvg) | 9/24 (37.5%) | 18/24 (75.0%) | 21/24 (87.5%) | 18/24 (75.0%) | 3 live | [PR #1789](https://github.com/glincker/thesvg/pull/1789) (merged) |
 | [`dannote/figma-use`](#dannotefigma-use) | 11/24 (45.8%) | 9/24 (37.5%) | 24/24 (100.0%) | 21/24 (87.5%) | 7 live | [PR #20](https://github.com/dannote/figma-use/pull/20) |
 | [`kaltwrk/spektral`](#kaltwrkspektral) | 11/24 (45.8%) | 14/24 (58.3%) | 20/24 (83.3%) | 17/24 (70.8%) | 5 live | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
-| **9-Repo Blind Total (Opus 5.5)** | **47/216 (21.8%)** | **108/216 (50.0%)** | **169/216 (78.2%)** | **159/216 (73.6%)** | **9 / 9 repos** | **9 PRs (3 merged)** |
+| **9-Repo Blind Total (Opus 5.5)** | **47/216 (21.8%)** | **108/216 (50.0%)** | **169/216 (78.2%)** | **159/216 (73.6%)** | **9 / 9 repos** | **9 PRs (5 merged)** |
 
 </details>
 
@@ -262,14 +262,14 @@ P means a unit with a passing test, D means a declaration.
 | :--- | :--- | :---: | :---: | :---: |
 | [`heygen-com/hyperframes`](#heygen-comhyperframes) | `c2c2879` · 109.9k ⭐ · `vitest` | 21 (21/0) | 47,916 → 7,186 (-85.0%) | [PR #10427](https://github.com/heygen-com/hyperframes/pull/10427) |
 | [`vercel-labs/ui`](#vercel-labsui) | `12379238` · 20.1k ⭐ · `vitest` | 12 (11/1) | 30,597 → 8,007 (-73.8%) | [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
-| [`langchain-ai/openwiki`](#langchain-aiopenwiki) | `28fb4bc` · 18.4k ⭐ · `vitest` | 20 (20/0) | 6,551 → 8,565 (+30.7%) | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) |
+| [`langchain-ai/openwiki`](#langchain-aiopenwiki) | `28fb4bc` · 18.4k ⭐ · `vitest` | 20 (20/0) | 6,551 → 8,565 (+30.7%) | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) (merged) |
 | [`Tencent/BrowserSkill`](#tencentbrowserskill) | `e311bc6` · 11.1k ⭐ · `vitest` | 20 (20/0) | 36,563 → 8,775 (-76.0%) | [PR #930](https://github.com/Tencent/BrowserSkill/pull/930) |
-| [`glincker/thesvg`](#glinckerthesvg) | `1294f835` · 3.4k ⭐ · `vitest` | 13 (13/0) | 5,679 → 8,678 (+52.8%) | [PR #1789](https://github.com/glincker/thesvg/pull/1789) |
+| [`glincker/thesvg`](#glinckerthesvg) | `1294f835` · 3.4k ⭐ · `vitest` | 13 (13/0) | 5,679 → 8,678 (+52.8%) | [PR #1789](https://github.com/glincker/thesvg/pull/1789) (merged) |
 | [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | `bde826b` · 836 ⭐ · `vitest` | 14 (13/1) | 22,217 → 6,594 (-70.3%) | [PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged) |
 | [`dannote/figma-use`](#dannotefigma-use) | `7bfa9ba` · 617 ⭐ · `node:test` | 13 (12/1) | 8,838 → 6,597 (-25.4%) | [PR #20](https://github.com/dannote/figma-use/pull/20) |
 | [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | `630a20978` · 516 ⭐ · `vitest` | 19 (18/1) | 14,166 → 8,259 (-41.7%) | [PR #13204](https://github.com/LTplus-AG/ifc-lite/pull/13204) (merged) |
 | [`kaltwrk/spektral`](#kaltwrkspektral) | `4acb4c5` · 227 ⭐ · `vitest` | 18 (17/1) | 10,755 → 8,550 (-20.5%) | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
-| **9-Repo Blind Aggregate** | **9 repos · 150 units** | **150 (145/5)** | **20,365 → 7,912 (-61.1%)** | **9 PRs (3 merged)** |
+| **9-Repo Blind Aggregate** | **9 repos · 150 units** | **150 (145/5)** | **20,365 → 7,912 (-61.1%)** | **9 PRs (5 merged)** |
 
 </details>
 
@@ -375,7 +375,7 @@ described a plan-invalidation error on source drift instead of `openwiki_finish`
 <details>
 <summary>What the skill said and what the code did</summary>
 
-[`langchain-ai/openwiki`](https://github.com/langchain-ai/openwiki) (`MIT`) · commit `28fb4bc` · 18.4k ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `integrations/openwiki/SKILL.md` + `skills/write-connector/SKILL.md` (2 files, 14.8 KB) · upstream fix PR: [#1263](https://github.com/langchain-ai/openwiki/pull/1263).
+[`langchain-ai/openwiki`](https://github.com/langchain-ai/openwiki) (`MIT`) · commit `28fb4bc` · 18.4k ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `integrations/openwiki/SKILL.md` + `skills/write-connector/SKILL.md` (2 files, 14.8 KB) · upstream fix PR: [#1263](https://github.com/langchain-ai/openwiki/pull/1263) (merged).
 
 | Ref | Claim in prose skills | Observed behavior at `28fb4bc` |
 | :--- | :--- | :--- |
@@ -436,7 +436,7 @@ entire codebase is MIT despite separate licenses for the site and UI icons.
 <details>
 <summary>What the skill said and what the code did</summary>
 
-[`glincker/thesvg`](https://github.com/glincker/thesvg) (`MIT` packages/registry; site & UI exceptions in `LICENSING.md`) · commit `1294f835` · 3.4k ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `skills/thesvg/` (2 files, 10.5 KB) · upstream fix PR: [#1789](https://github.com/glincker/thesvg/pull/1789).
+[`glincker/thesvg`](https://github.com/glincker/thesvg) (`MIT` packages/registry; site & UI exceptions in `LICENSING.md`) · commit `1294f835` · 3.4k ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `skills/thesvg/` (2 files, 10.5 KB) · upstream fix PR: [#1789](https://github.com/glincker/thesvg/pull/1789) (merged).
 
 | Ref | Claim in prose `skills/thesvg/SKILL.md` | Observed behavior at `1294f835` |
 | :--- | :--- | :--- |
