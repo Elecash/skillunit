@@ -10,32 +10,10 @@
  */
 import { isUtf8 } from 'node:buffer';
 import { readFileSync, statSync } from 'node:fs';
+import type { FilePassages, Passage, PassageKind } from './review.js';
 import { MAX_FILE_READ_BYTES, resolveScopedRepoPath } from './security.js';
 
-export type PassageKind = 'prose' | 'list-item' | 'table' | 'code';
-
-export interface Passage {
-  /** First and last line, from 1. */
-  start: number;
-  end: number;
-  kind: PassageKind;
-  tied: boolean;
-  /** The first 80 characters of the first line. */
-  preview: string;
-}
-
-/** The passages of one skill file: how many, how many are tied, and the rest. */
-export interface FilePassages {
-  /** From the root, with `/`. */
-  path: string;
-  total: number;
-  tied: number;
-  untied: Passage[];
-  /** SkillUnit built the file from the tests: every passage of it is tied. */
-  built?: true;
-  /** Why the file was not read, or why no passage of it counts as tied. */
-  error?: string;
-}
+export type { FilePassages, Passage, PassageKind } from './review.js';
 
 /** A block between the markers, by its zero-based marker lines. */
 interface Block {
@@ -281,3 +259,7 @@ function filePassages(root: string, path: string): FilePassages {
 export function passageSummary(root: string, files: readonly string[]): FilePassages[] {
   return files.map((path) => filePassages(root, path));
 }
+
+/** The passages of every file of `skills`: each skill file, then its references. */
+export const skillPassages = (root: string, skills: readonly { path: string; references: string[] }[]): FilePassages[] =>
+  passageSummary(root, skills.flatMap((s) => [s.path, ...s.references]));

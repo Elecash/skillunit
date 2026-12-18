@@ -41,14 +41,18 @@ describe('review.md', () => {
   unit(
     'review-once',
     {
-      when: `every finding passed \`${check}\`.`,
-      do: `call \`${review}\` once, at the end, with every finding and what you could not check in \`${part('notChecked')}\`.`,
+      when: `every finding passed \`${check}\`, or the audit found none.`,
+      do: `call \`${review}\` once, at the end, with every finding and what you could not check in \`${part('notChecked')}\`; with no finding, call it with an empty list.`,
     },
     async () => {
       const { data, isError } = await built();
       expect(isError).toBe(false);
       expect(data.review.findings).toHaveLength(3);
       expect(data.review.notChecked).toEqual(['The CLI flags: the skill names none.']);
+      const none = await call<{ review: AuditReview }>(await connect(fixture()), review, { findings: [] });
+      expect(none.isError).toBe(false);
+      expect(none.data.review.findings).toEqual([]);
+      expect(none.data.review.passages!.length).toBeGreaterThan(0);
     },
   );
 
@@ -88,8 +92,8 @@ describe('review.md', () => {
 
   unit('handoff', { when: 'the user chose Fix only or Fix & protect, in the App or in the chat.' }, async (u) => {
     const { data } = await built();
-    const fixOnly = buildHandoffMessage(data.review, { acceptedIds: [retries().id], skippedIds: [timeout().id], protect: false });
-    const protect = buildHandoffMessage(data.review, { acceptedIds: [retries().id], skippedIds: [], protect: true });
+    const fixOnly = buildHandoffMessage(data.review, { acceptedIds: [retries().id], skippedIds: [timeout().id], protect: 'none' });
+    const protect = buildHandoffMessage(data.review, { acceptedIds: [retries().id], skippedIds: [], protect: 'fixed' });
     for (const message of [fixOnly, protect]) {
       expect(message).toContain(`Call \`${check}\` with these findings first`);
       expect(message).toContain('stop, say so, and audit again');

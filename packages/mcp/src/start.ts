@@ -3,7 +3,8 @@ import { auditRepository } from './scan/auditor.js';
 import type { SourceLocation } from './scan/types.js';
 import { discoverSkillFiles } from './findings.js';
 import { HINT_RULES, METHOD } from './method.js';
-import { formatRange } from './review.js';
+import { skillPassages } from './passages.js';
+import { formatRange, type FilePassages } from './review.js';
 import type { RootSource } from './roots.js';
 import { inspectSnapshot } from './security.js';
 
@@ -21,6 +22,8 @@ export interface StartResult {
   commit: string | null;
   dirty: boolean;
   skills: { path: string; references: string[] }[];
+  /** Each skill file, in the order of `skills`, with its passages tied to a test and the rest. */
+  passages: FilePassages[];
   /** Skill files left out because git ignores them; the hints do not read them either. */
   ignored: string[];
   /** What kept skill discovery from reading every file. */
@@ -67,6 +70,7 @@ export function startAudit(root: string, hints: boolean, rootSource: RootSource)
     commit: snapshot.commit,
     dirty: snapshot.dirty,
     skills,
+    passages: skillPassages(root, skills),
     ignored,
     skillLimits: limits,
     method: METHOD,

@@ -300,14 +300,14 @@ describe(TOOL_NAMES.review, () => {
 describe('the handoff message', () => {
   it('carries the accepted findings whole, the skipped ids, and the protect step only for Fix & protect', async () => {
     const { data } = await call<{ review: AuditReview }>(await connect(fixture()), TOOL_NAMES.review, { findings: [retries(), timeout(), reconnect()] });
-    const fixOnly = buildHandoffMessage(data.review, { acceptedIds: ['default-retries'], skippedIds: ['request-timeout'], protect: false });
+    const fixOnly = buildHandoffMessage(data.review, { acceptedIds: ['default-retries'], skippedIds: ['request-timeout'], protect: 'none' });
     expect(fixOnly).toContain(`Call \`${TOOL_NAMES.check}\``);
     expect(fixOnly).toContain('Skipped: `request-timeout`.');
     expect(fixOnly).not.toContain(QUICK_START_COMMANDS[0]);
     const json = JSON.parse(/```json\n([\s\S]*)\n```/.exec(fixOnly)![1]!);
     expect(json.findings).toEqual([data.review.findings[0]!.input]);
     expect(json.root).toBe(data.review.root);
-    const protect = buildHandoffMessage(data.review, { acceptedIds: ['default-retries', 'request-timeout'], skippedIds: [], protect: true });
+    const protect = buildHandoffMessage(data.review, { acceptedIds: ['default-retries', 'request-timeout'], skippedIds: [], protect: 'fixed' });
     for (const command of QUICK_START_COMMANDS) expect(protect).toContain(command);
     expect(protect).toContain('skillunit proof');
     expect(protect).toContain('not from the Markdown');
@@ -316,8 +316,8 @@ describe('the handoff message', () => {
   it("asks for the project's own checks in the last step of both choices, and for Fix & protect where the tests go and the proof in CI", async () => {
     const { data } = await call<{ review: AuditReview }>(await connect(fixture()), TOOL_NAMES.review, { findings: [retries(), timeout()] });
     const steps = (message: string) => message.split('\n').filter((line) => /^\d+\. /.test(line));
-    const fixOnly = buildHandoffMessage(data.review, { acceptedIds: ['default-retries'], skippedIds: [], protect: false });
-    const protect = buildHandoffMessage(data.review, { acceptedIds: ['default-retries'], skippedIds: [], protect: true });
+    const fixOnly = buildHandoffMessage(data.review, { acceptedIds: ['default-retries'], skippedIds: [], protect: 'none' });
+    const protect = buildHandoffMessage(data.review, { acceptedIds: ['default-retries'], skippedIds: [], protect: 'fixed' });
     for (const message of [fixOnly, protect]) {
       const last = steps(message).at(-1)!;
       expect(last).toContain(OWN_CHECKS);

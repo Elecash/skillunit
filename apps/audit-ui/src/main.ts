@@ -397,7 +397,7 @@ async function handleProceed(r: AuditReview): Promise<void> {
   // Locked before the first await: a second click finds `sending` set and sends nothing.
   state.sending = true;
   render();
-  const message = buildHandoffMessage(r, { acceptedIds: c.acceptedIds, skippedIds: c.skippedIds, protect: choice === 'fix_and_protect' });
+  const message = buildHandoffMessage(r, { acceptedIds: c.acceptedIds, skippedIds: c.skippedIds, protect: choice === 'fix_and_protect' ? 'fixed' : 'none' });
   const files = fileChanges(acceptedFindings(r));
   if (!host || !state.canSendMessage) {
     state.outcome = { mode: 'copy', choice, message, files, note: 'This host cannot take a message from the App. Copy it into your agent; no file has changed.' };

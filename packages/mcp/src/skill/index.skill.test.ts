@@ -114,6 +114,7 @@ describe('SKILL.md', () => {
     expect(started.data.dirty).toBe(false);
     expect(started.data.skills[0]!.references.length).toBeGreaterThan(0);
     expect(started.data.method).toEqual(METHOD);
+    expect(started.data.passages.map((f) => f.path)).toEqual(started.data.skills.flatMap((s) => [s.path, ...s.references]));
     expect(started.data.hints!.items.length).toBeGreaterThan(0);
 
     const findings = [retries(), reconnect()];
@@ -127,7 +128,7 @@ describe('SKILL.md', () => {
     expect(withApp).toEqual([review]);
 
     const does: Record<keyof typeof TOOL_NAMES, string> = {
-      start: 'returns the head commit and whether the tree is dirty, the skills with their reference files, the method, and hints',
+      start: 'returns the head commit and whether the tree is dirty, the skills with their reference files, how many passages of each file a SkillUnit block or build ties to a test, the method, and hints',
       check: 'checks findings against the checkout as it is now, gives each its own result, and keeps nothing',
       review: 'checks the findings the same way and returns the review, with the App that shows it',
     };

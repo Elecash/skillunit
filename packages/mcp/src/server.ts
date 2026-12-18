@@ -7,7 +7,7 @@ import {
 } from '@modelcontextprotocol/ext-apps/server';
 import * as z from 'zod';
 import { buildReview, overlappingFixes } from './build-review.js';
-import { checkFindings, findingJsonSchema, type CheckOutcome, type Rejection } from './findings.js';
+import { checkFindings, discoverSkillFiles, findingJsonSchema, type CheckOutcome, type Rejection } from './findings.js';
 import { methodText } from './method.js';
 import { loadAuditAppHtml, renderReviewMarkdown } from './render.js';
 import { IGNORED_REASON, LIMITS, PROMPT_NAME, TOOL_NAMES, fence } from './review.js';
@@ -99,7 +99,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     TOOL_NAMES.start,
     {
       title: 'Start an audit',
-      description: `Returns the head commit and whether the tree is dirty, the skills with their reference files, the skill files left out because git ignores them, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
+      description: `Returns the head commit and whether the tree is dirty, the skills with their reference files, how many passages of each skill file a SkillUnit block or build ties to a test, the skill files left out because git ignores them, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
       inputSchema: {
         root: rootSchema,
         hints: z.boolean().optional().describe('Run the static scan for hints. Default: true.'),
@@ -161,7 +161,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     TOOL_NAMES.review,
     {
       title: 'Show the review',
-      description: `Call once, at the end. Validates the findings as ${TOOL_NAMES.check} does and renders nothing if one fails or if two fixes overlap in a file. Returns the review: each finding with its cited lines, the diff of each fix, one entry per file, what was not checked, and a review ID. Then ask the user in the chat which findings to fix and whether to protect them.`,
+      description: `Call once, at the end, also when there are no findings. Validates the findings as ${TOOL_NAMES.check} does and renders nothing if one fails or if two fixes overlap in a file. Returns the review: each finding with its cited lines, the diff of each fix, one entry per file, what was not checked, the passages of each skill file not tied to a test, and a review ID. Then ask the user in the chat which findings to fix and whether to protect them.`,
       inputSchema: {
         root: rootSchema,
         findings: z.array(item).max(LIMITS.maxFindings).describe('Every finding of the audit.'),
@@ -182,7 +182,8 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     async ({ root, findings, notChecked }, extra) => {
       try {
         const at = (await checkout(root, extra)).root;
-        const outcome = checkFindings(at, findings);
+        const skillFiles = discoverSkillFiles(at);
+        const outcome = checkFindings(at, findings, skillFiles);
         const overlaps = outcome.ok ? overlappingFixes(outcome.findings) : [];
         if (!outcome.ok || overlaps.length) {
           const text = [
@@ -197,7 +198,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
             structuredContent: { ...structured, overlaps },
           };
         }
-        const review = buildReview(at, outcome.findings, notChecked ?? []);
+        const review = buildReview(at, outcome.findings, notChecked ?? [], skillFiles);
         return {
           content: [{ type: 'text' as const, text: renderReviewMarkdown(review) }],
           structuredContent: { review },

@@ -8,9 +8,9 @@ What `audit_review` returns, and what the agent does after the user decides.
 
 ### rule: review-once
 
-When: every finding passed `audit_check`.
+When: every finding passed `audit_check`, or the audit found none.
 
-Do: call `audit_review` once, at the end, with every finding and what you could not check in `notChecked`.
+Do: call `audit_review` once, at the end, with every finding and what you could not check in `notChecked`; with no finding, call it with an empty list.
 
 ### fact: review-contents
 
