@@ -303,6 +303,47 @@ const models = [
           </div>
         </section>
 
+        <section class="bench-strip" aria-label="Benchmark highlights">
+          <div class="bench-strip-inner">
+            <div class="bench-metrics">
+              <div class="bench-metric">
+                <div class="bench-metric-num">
+                  <span class="bench-metric-val">78%</span>
+                  <span class="bench-metric-vs">vs. 48% prose</span>
+                </div>
+                <p class="bench-metric-label">Higher task accuracy</p>
+                <p class="bench-metric-desc">
+                  SkillUnit target blocks vs. existing skills across 9 blind repos.
+                </p>
+              </div>
+              <div class="bench-metric">
+                <div class="bench-metric-num">
+                  <span class="bench-metric-val">-61%</span>
+                  <span class="bench-metric-vs">7.9k vs. 20.4k</span>
+                </div>
+                <p class="bench-metric-label">Fewer prompt tokens</p>
+                <p class="bench-metric-desc">
+                  Average input tokens with full builds (up to -85% on large skills).
+                </p>
+              </div>
+              <div class="bench-metric">
+                <div class="bench-metric-num">
+                  <span class="bench-metric-val">77%</span>
+                  <span class="bench-metric-vs">vs. 15% prose</span>
+                </div>
+                <p class="bench-metric-label">On drifted APIs</p>
+                <p class="bench-metric-desc">
+                  Stale prose scored worse than no skill (18%) on Claude 5.5; CI blocks drift.
+                </p>
+              </div>
+            </div>
+            <div class="bench-strip-foot">
+              <span>Measured on 9 active 2026 repos with Claude Opus 5.5 &amp; Sonnet 5.5 (1,728 runs).</span>
+              <a href="/benchmarks/" class="bench-link">Read the benchmark →</a>
+            </div>
+          </div>
+        </section>
+
         <section class="works-with" aria-label="Supported test runners and decision models">
           <div class="works-with-inner">
             <span class="works-label">WORKS WITH</span>
@@ -1641,6 +1682,99 @@ Decide: where `unit()` comes from.
 
   .bench-link:hover {
     color: #86EFAC;
+  }
+
+  /* Benchmark highlights strip between hero and logos */
+  .bench-strip {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px 40px;
+  }
+
+  .bench-strip-inner {
+    background: #0E1210;
+    border: 1px solid #222A24;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .bench-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .bench-metric {
+    padding: 22px 24px;
+    border-right: 1px solid #1E2620;
+  }
+
+  .bench-metric:last-child {
+    border-right: 0;
+  }
+
+  .bench-metric-num {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    margin-bottom: 6px;
+  }
+
+  .bench-metric-val {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: clamp(26px, 3vw, 32px);
+    font-weight: 700;
+    line-height: 1.1;
+    color: #4ADE80;
+    letter-spacing: -0.02em;
+  }
+
+  .bench-metric-vs {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    color: #9BA79F;
+  }
+
+  .bench-metric-label {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #E7ECE8;
+  }
+
+  .bench-metric-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #9BA79F;
+  }
+
+  .bench-strip-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 13px 24px;
+    border-top: 1px solid #1E2620;
+    background: #0D110E;
+    font-size: 13px;
+    color: #9BA79F;
+  }
+
+  @media (max-width: 760px) {
+    .bench-metrics {
+      grid-template-columns: 1fr;
+    }
+
+    .bench-metric {
+      border-right: 0;
+      border-bottom: 1px solid #1E2620;
+    }
+
+    .bench-metric:last-child {
+      border-bottom: 0;
+    }
   }
 
   /* Works with strip */

@@ -1,147 +1,218 @@
 ---
-title: "How well did SkillUnit work on seven projects?"
-description: "Compare task success with and without a skill across seven projects, see which API changes failed CI and inspect the results for each repository."
+title: "How well did SkillUnit work on nine projects?"
+description: "Author-independent blind benchmark on Claude Opus 5.5 and Sonnet 5.5 (1,728 runs) across nine active 2026 repositories, plus CI drift checks and upstream fixes."
 ---
 
 In `figma-use`, the skill showed how to create a frame without coordinates. The CLI
-required both `--x` and `--y`. We found gaps like this in all seven projects we reviewed.
-Three upstream fix PRs have been merged:
+required both `--x` and `--y`. In `heygen-com/hyperframes`, `cloud.md` cited a 200 MB
+upload limit and `POST /v3/assets`, while the CLI uploaded up to 2 GiB to
+`POST /v3/assets/direct-uploads`. We found live drift like this in every active 2026
+repository we audited. Three upstream fix PRs have been merged —
 [`vercel-labs/ui#2176`](https://github.com/vercel-labs/ui/pull/2176),
 [`GoogleChromeLabs/webmcp-tools#721`](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721),
-and [`LTplus-AG/ifc-lite#13204`](https://github.com/LTplus-AG/ifc-lite/pull/13204).
+and [`LTplus-AG/ifc-lite#13204`](https://github.com/LTplus-AG/ifc-lite/pull/13204) — and four
+more are open on [`heygen-com/hyperframes#10427`](https://github.com/heygen-com/hyperframes/pull/10427),
+[`langchain-ai/openwiki#1263`](https://github.com/langchain-ai/openwiki/pull/1263),
+[`Tencent/BrowserSkill#930`](https://github.com/Tencent/BrowserSkill/pull/930), and
+[`glincker/thesvg#1789`](https://github.com/glincker/thesvg/pull/1789).
 
 ## Did more tasks pass?
 
-**GPT-4.1 passed 118 of 168 runs** when SkillUnit only updated marked `target` blocks inside
-each project's existing skill (keeping 80.6% of the original lines untouched) and
-**116 of 168** when it generated the full skill from tests, compared to **76 of 168** with
-the existing skills alone. We gave the model one turn per run. Each project contributed eight
-tasks, each repeated three times.
+Across **9 author-independent blind projects** (1,728 single-turn runs on **Claude Opus 5.5**
+and **Claude Sonnet 5.5**, `--effort low`, 8 tasks per repo × 3 runs × 4 conditions),
+updating marked `target` blocks inside each project's existing skill lifted accuracy from
+**47.9% (207/432)** to **77.8% (336/432)** — **+29.9 percentage points** — while full
+SkillUnit generation reached **73.8% (319/432)** at **61.1% fewer input tokens**
+(`7,914` vs. `20,367` avg tokens).
 
-<figure class="bench-results" aria-label="GPT-4.1 runs passing all checks">
-  <figcaption>Runs passing every check · GPT-4.1</figcaption>
-  <div class="su-bar-target"><span>SkillUnit (target blocks)</span><strong>118 / 168 · 70.2%</strong><i aria-hidden="true" style="--score:70.2%"></i></div>
-  <div><span>SkillUnit (full build)</span><strong>116 / 168 · 69.0%</strong><i aria-hidden="true" style="--score:69.0%"></i></div>
-  <div><span>Existing skill</span><strong>76 / 168 · 45.2%</strong><i aria-hidden="true" style="--score:45.2%"></i></div>
-  <div><span>No skill</span><strong>5 / 168 · 3.0%</strong><i aria-hidden="true" style="--score:3.0%"></i></div>
+<figure class="bench-results" aria-label="Claude Opus 5.5 and Sonnet 5.5 runs passing all checks">
+  <figcaption>Runs passing every check · Claude Opus 5.5 + Sonnet 5.5 (9 blind repos)</figcaption>
+  <div class="su-bar-target"><span>SkillUnit (target blocks)</span><strong>336 / 432 · 77.8%</strong><i aria-hidden="true" style="--score:77.8%"></i></div>
+  <div><span>SkillUnit (full build)</span><strong>319 / 432 · 73.8%</strong><i aria-hidden="true" style="--score:73.8%"></i></div>
+  <div><span>Existing skill (prose)</span><strong>207 / 432 · 47.9%</strong><i aria-hidden="true" style="--score:47.9%"></i></div>
+  <div><span>No skill</span><strong>77 / 432 · 17.8%</strong><i aria-hidden="true" style="--score:17.8%"></i></div>
 </figure>
 
-*SkillUnit’s author ran this study in December 2026. [How we chose the projects](#method-and-limits) · [See how the benchmark evolved on GitHub](https://github.com/Elecash/skillunit/commits/main/site/src/content/docs/benchmarks/index.md)*
+*SkillUnit's author ran this study in December 2026. [How we chose the projects](#method-and-limits) · [See how the benchmark evolved on GitHub](https://github.com/Elecash/skillunit/commits/main/site/src/content/docs/benchmarks/index.md)*
 
-Both SkillUnit modes scored higher than the existing skill on five projects and tied on Gea
-and [IFC Lite](#ltplus-agifc-lite). Updating `target` blocks inside the existing prose beat
-full generation on `figma-use` (`23/24` vs. `21/24`), WebMCP Tools (`16/24` vs. `12/24`),
-and Spektral (`15/24` vs. `14/24`), and tied it on Gea (`24/24`) and IFC Lite (`15/24`). Full
-generation led on `agent-fetch` (`24/24` vs. `22/24`) and Vercel UI (`6/24` vs. `3/24`),
-where trimming a 9-file, 20k-token skill to 4,547 tokens kept the single-turn prompt focused.
+On **tasks touching outdated instructions**, stale prose scored **15.1% (28/186)** —
+**worse than providing no skill at all (17.7%, 33/186)** — because frontier models trust
+the instructions in context even when those instructions contradict the current API.
+SkillUnit `target` blocks raised those drifted tasks to **76.9% (143/186)** (**+61.8 pp**),
+and full builds reached **70.4% (131/186)**. On `figma-use`, injecting the outdated prose
+skill actually dropped Claude Opus 5.5 from `11/24 (45.8%)` with no skill down to
+`9/24 (37.5%)`, while `target` blocks hit **`24/24 (100.0%)`**.
 
-| Project | Existing skill | SkillUnit (`target`) | SkillUnit (full) |
-| --- | ---: | ---: | ---: |
-| [figma-use](#dannotefigma-use) | 9/24 | 23/24 | 21/24 |
-| [agent-fetch](#teng-linagent-fetch) | 12/24 | 22/24 | 24/24 |
-| [WebMCP Tools](#googlechromelabswebmcp-tools) | 5/24 | 16/24 | 12/24 |
-| [Spektral](#kaltwrkspektral) | 9/24 | 15/24 | 14/24 |
-| [Vercel UI](#vercel-labsui) | 2/24 | 3/24 | 6/24 |
-| [Gea](#dasherswgea) | 24/24 | 24/24 | 24/24 |
-| [IFC Lite](#ltplus-agifc-lite) | 15/24 | 15/24 | 15/24 |
+| Project | Claude Opus 5.5: Existing | `target` | Full build | Avg tokens (Prose → Full) |
+| --- | ---: | ---: | ---: | ---: |
+| [HyperFrames](#heygen-comhyperframes) | 9/24 | **20/24** | 18/24 | 47.9k → 7.2k (-85%) |
+| [WebMCP Tools](#googlechromelabswebmcp-tools) | 14/24 | **24/24** | 23/24 | 22.2k → 6.6k (-70%) |
+| [figma-use](#dannotefigma-use) | 9/24 | **24/24** | 21/24 | 8.8k → 6.6k (-25%) |
+| [BrowserSkill](#tencentbrowserskill) | 15/24 | **21/24** | **21/24** | 36.6k → 8.8k (-76%) |
+| [theSVG](#glinckerthesvg) | 18/24 | **21/24** | 18/24 | 5.7k → 8.7k (+53%) |
+| [Spektral](#kaltwrkspektral) | 14/24 | **20/24** | 17/24 | 10.8k → 8.6k (-21%) |
+| [OpenWiki](#langchain-aiopenwiki) | 6/24 | 12/24 | **18/24** | 6.6k → 8.6k (+31%) |
+| [IFC Lite](#ltplus-agifc-lite) | 15/24 | **18/24** | 15/24 | 14.2k → 8.3k (-42%) |
+| [Vercel UI](#vercel-labsui) | 8/24 | **9/24** | 8/24 | 30.6k → 8.0k (-74%) |
+| **9-Repo Total (Opus 5.5)** | **108/216 (50.0%)** | **169/216 (78.2%)** | **159/216 (73.6%)** | **20.4k → 7.9k (-61.1%)** |
 
 <details>
-<summary>All four conditions, evaluation type and links to the fixes</summary>
+<summary>All four conditions (Claude Opus 5.5), live drift found, and upstream PR links</summary>
 
-| Repository | Eval Suite | No skill (24) | Prose `SKILL.md` (24) | SkillUnit `target` (24) | SkillUnit full (24) | Live Drift Found on `main` | Upstream Fix |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| [`dashersw/gea`](#dasherswgea) | Pilot | 0/24 (0.0%) | 24/24 (100.0%) | 24/24 (100.0%) | 24/24 (100.0%) | 4 live + 1 historical | [PR #249](https://github.com/dashersw/gea/pull/249) |
-| [`teng-lin/agent-fetch`](#teng-linagent-fetch) | Pilot | 3/24 (12.5%) | 12/24 (50.0%) | 22/24 (91.7%) | 24/24 (100.0%) | 5 live + 37-day freeze | [PR #8](https://github.com/teng-lin/agent-fetch/pull/8) |
-| [`dannote/figma-use`](#dannotefigma-use) | Author-independent blind | 0/24 (0.0%) | 9/24 (37.5%) | 23/24 (95.8%) | 21/24 (87.5%) | 7 live | [PR #20](https://github.com/dannote/figma-use/pull/20) |
-| [`kaltwrk/spektral`](#kaltwrkspektral) | Author-independent blind | 2/24 (8.3%) | 9/24 (37.5%) | 15/24 (62.5%) | 14/24 (58.3%) | 5 live | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
-| [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | Author-independent blind | 0/24 (0.0%) | 15/24 (62.5%) | 15/24 (62.5%) | 15/24 (62.5%) | 6 live + PR `#11825` | [PR #13204](https://github.com/LTplus-AG/ifc-lite/pull/13204) (merged) |
-| [`vercel-labs/ui`](#vercel-labsui) | Author-independent blind | 0/24 (0.0%) | 2/24 (8.3%) | 3/24 (12.5%) | 6/24 (25.0%) | 7 live + PR `#463` | [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
-| [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | Author-independent blind | 0/24 (0.0%) | 5/24 (20.8%) | 16/24 (66.7%) | 12/24 (50.0%) | 18 live (17 fixed) | [PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged) |
-| **7-Repo Total** | **2 pilot + 5 blind** | **5/168 (3.0%)** | **76/168 (45.2%)** | **118/168 (70.2%)** | **116/168 (69.0%)** | **7 / 7 repos** | **7 / 7 PRs (3 merged)** |
+| Repository | No skill (24) | Prose `SKILL.md` (24) | SkillUnit `target` (24) | SkillUnit full (24) | Live Drift Found on `main` | Upstream Fix |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| [`heygen-com/hyperframes`](#heygen-comhyperframes) | 1/24 (4.2%) | 9/24 (37.5%) | 20/24 (83.3%) | 18/24 (75.0%) | 22 live | [PR #10427](https://github.com/heygen-com/hyperframes/pull/10427) |
+| [`vercel-labs/ui`](#vercel-labsui) | 0/24 (0.0%) | 8/24 (33.3%) | 9/24 (37.5%) | 8/24 (33.3%) | 7 live + PR `#463` | [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
+| [`langchain-ai/openwiki`](#langchain-aiopenwiki) | 0/24 (0.0%) | 6/24 (25.0%) | 12/24 (50.0%) | 18/24 (75.0%) | 4 live | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) |
+| [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | 3/24 (12.5%) | 14/24 (58.3%) | 24/24 (100.0%) | 23/24 (95.8%) | 18 live (17 fixed) | [PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged) |
+| [`Tencent/BrowserSkill`](#tencentbrowserskill) | 0/24 (0.0%) | 15/24 (62.5%) | 21/24 (87.5%) | 21/24 (87.5%) | 12 live | [PR #930](https://github.com/Tencent/BrowserSkill/pull/930) |
+| [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | 12/24 (50.0%) | 15/24 (62.5%) | 18/24 (75.0%) | 15/24 (62.5%) | 6 live + PR `#11825` | [PR #13204](https://github.com/LTplus-AG/ifc-lite/pull/13204) (merged) |
+| [`glincker/thesvg`](#glinckerthesvg) | 9/24 (37.5%) | 18/24 (75.0%) | 21/24 (87.5%) | 18/24 (75.0%) | 3 live | [PR #1789](https://github.com/glincker/thesvg/pull/1789) |
+| [`dannote/figma-use`](#dannotefigma-use) | 11/24 (45.8%) | 9/24 (37.5%) | 24/24 (100.0%) | 21/24 (87.5%) | 7 live | [PR #20](https://github.com/dannote/figma-use/pull/20) |
+| [`kaltwrk/spektral`](#kaltwrkspektral) | 11/24 (45.8%) | 14/24 (58.3%) | 20/24 (83.3%) | 17/24 (70.8%) | 5 live | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
+| **9-Repo Blind Total (Opus 5.5)** | **47/216 (21.8%)** | **108/216 (50.0%)** | **169/216 (78.2%)** | **159/216 (73.6%)** | **9 / 9 repos** | **9 PRs (3 merged)** |
 
 </details>
 
-## Blind evaluation on five projects
+## Breakdown by task type and model
 
-For five projects, a separate agent wrote the tasks and the code that graded them.
-It could read the repository but had no access to the generated skill, its tests or
-the pilot tasks. We ran those tasks with GPT-4.1 and GPT-4.1 mini across all four
-conditions. These figures overlap with the comparison above.
+For every one of the nine repositories above, a separate agent authored the eight tasks and
+mechanical graders from the repository source and upstream skill, with zero access to our
+generated SkillUnit files or tests. Every repository passed the `<60%` non-contamination
+gate without a skill on both Claude Opus 5.5 (`0.0%`–`50.0%`) and Claude Sonnet 5.5
+(`0.0%`–`33.3%`).
 
-| Runs that passed | Existing skill | SkillUnit (`target`) | SkillUnit (full) |
-| --- | ---: | ---: | ---: |
-| Everyday tasks | 71/150 | 85/150 | 96/150 |
-| Tasks involving outdated instructions | 8/90 | 44/90 | 35/90 |
-| **All runs** | **79/240 (32.9%)** | **129/240 (53.8%)** | **131/240 (54.6%)** |
+| Condition | Core Tasks (246) | Drift Tasks (186) | Overall Tasks (432) | Claude Opus 5.5 (216) | Claude Sonnet 5.5 (216) | Individual Checks |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| No skill | 44/246 (17.9%) | 33/186 (17.7%) | **77/432 (17.8%)** | 47/216 (21.8%) | 30/216 (13.9%) | 1,332/2,344 (56.8%) |
+| Prose `SKILL.md` | 179/246 (72.8%) | 28/186 (15.1%) | **207/432 (47.9%)** | 108/216 (50.0%) | 99/216 (45.8%) | 1,832/2,444 (75.0%) |
+| SkillUnit (`target`) | 193/246 (78.5%) | 143/186 (76.9%) | **336/432 (77.8%)** | 169/216 (78.2%) | 167/216 (77.3%) | 2,294/2,496 (91.9%) |
+| SkillUnit (full) | 188/246 (76.4%) | 131/186 (70.4%) | **319/432 (73.8%)** | 159/216 (73.6%) | 160/216 (74.1%) | 2,231/2,452 (91.0%) |
 
-On the five-project blind suite, full generation edged out `target` blocks overall
-(`131/240` vs. `129/240`) by lifting everyday tasks (`96/150` vs. `85/150`, especially on
-`gpt-4.1-mini` where trimming long multi-file skills kept single-turn prompts focused).
-`target` blocks led on drift-check tasks (`44/90` vs. `35/90`, compared to `8/90` for
-existing prose) and on GPT-4.1 overall (`72/120` vs. `68/120`), including `9/9` drift runs
-on WebMCP Tools. Even with SkillUnit, 46 of the 90 drift runs failed in `target` mode (55 in
-full mode); Vercel UI tasks often needed type definitions the model could not look up during
-a single turn.
+Updating `target` blocks inside the existing prose led overall (`336/432` vs. `319/432`)
+and on every repo where the original skill already carried rich edge-case nuance
+(`hyperframes`, `webmcp-tools`, `figma-use`, `thesvg`, `spektral`, `ifc-lite`, `vercel-ui`).
+Full SkillUnit generation led on `openwiki` (`39/48` vs. `25/48` combined) and tied or
+edged out `target` on `BrowserSkill` (`42/48` vs. `40/48`) while cutting average prompt
+tokens by **61.1%** overall — and **70% to 85%** on large multi-file skills
+(`hyperframes`, `BrowserSkill`, `vercel-ui`, `webmcp-tools`).
 
 <details>
-<summary>Scores by model, repository and task type</summary>
+<summary>All 72 condition runs by repository, model, and task type (1,728 runs)</summary>
 
-| Repo (Blind Suite) | Model | Condition | Avg Input Tokens | Core Tasks (15) | Drift Tasks (9) | Overall Tasks (24) | Overall Checks |
+| Repo (Blind Suite) | Model | Condition | Avg Input Tokens | Core Tasks | Drift Tasks | Overall Tasks (24) | Overall Checks |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| `dannote/figma-use` | `gpt-4.1-mini` | No skill | 174 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 27/60 (45.0%) |
-| `dannote/figma-use` | `gpt-4.1-mini` | Prose `SKILL.md` | 5,449 | 6/15 (40.0%) | 0/9 (0.0%) | 6/24 (25.0%) | 117/138 (84.8%) |
-| `dannote/figma-use` | `gpt-4.1-mini` | SkillUnit (`target`) | 6,900 | 10/15 (66.7%) | 3/9 (33.3%) | 13/24 (54.2%) | 137/148 (92.6%) |
-| `dannote/figma-use` | `gpt-4.1-mini` | SkillUnit (full) | 4,011 | 9/15 (60.0%) | 3/9 (33.3%) | 12/24 (50.0%) | 144/156 (92.3%) |
-| `dannote/figma-use` | `gpt-4.1` | No skill | 174 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 31/67 (46.3%) |
-| `dannote/figma-use` | `gpt-4.1` | Prose `SKILL.md` | 5,449 | 9/15 (60.0%) | 0/9 (0.0%) | 9/24 (37.5%) | 120/138 (87.0%) |
-| `dannote/figma-use` | `gpt-4.1` | SkillUnit (`target`) | 6,900 | 15/15 (100.0%) | 8/9 (88.9%) | 23/24 (95.8%) | 158/159 (99.4%) |
-| `dannote/figma-use` | `gpt-4.1` | SkillUnit (full) | 4,011 | 15/15 (100.0%) | 6/9 (66.7%) | 21/24 (87.5%) | 153/156 (98.1%) |
-| `kaltwrk/spektral` | `gpt-4.1-mini` | No skill | 421 | 0/15 (0.0%) | 2/9 (22.2%) | 2/24 (8.3%) | 56/142 (39.4%) |
-| `kaltwrk/spektral` | `gpt-4.1-mini` | Prose `SKILL.md` | 6,076 | 5/15 (33.3%) | 4/9 (44.4%) | 9/24 (37.5%) | 99/171 (57.9%) |
-| `kaltwrk/spektral` | `gpt-4.1-mini` | SkillUnit (`target`) | 7,343 | 6/15 (40.0%) | 9/9 (100.0%) | 15/24 (62.5%) | 123/171 (71.9%) |
-| `kaltwrk/spektral` | `gpt-4.1-mini` | SkillUnit (full) | 4,986 | 9/15 (60.0%) | 6/9 (66.7%) | 15/24 (62.5%) | 139/171 (81.3%) |
-| `kaltwrk/spektral` | `gpt-4.1` | No skill | 421 | 1/15 (6.7%) | 1/9 (11.1%) | 2/24 (8.3%) | 59/135 (43.7%) |
-| `kaltwrk/spektral` | `gpt-4.1` | Prose `SKILL.md` | 6,076 | 5/15 (33.3%) | 4/9 (44.4%) | 9/24 (37.5%) | 92/159 (57.9%) |
-| `kaltwrk/spektral` | `gpt-4.1` | SkillUnit (`target`) | 7,343 | 9/15 (60.0%) | 6/9 (66.7%) | 15/24 (62.5%) | 126/159 (79.2%) |
-| `kaltwrk/spektral` | `gpt-4.1` | SkillUnit (full) | 4,986 | 9/15 (60.0%) | 5/9 (55.6%) | 14/24 (58.3%) | 141/159 (88.7%) |
-| `LTplus-AG/ifc-lite` | `gpt-4.1-mini` | No skill | 289 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 6/108 (5.6%) |
-| `LTplus-AG/ifc-lite` | `gpt-4.1-mini` | Prose (3 files) | 8,722 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 78/108 (72.2%) |
-| `LTplus-AG/ifc-lite` | `gpt-4.1-mini` | SkillUnit (`target`) | 11,303 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 87/108 (80.6%) |
-| `LTplus-AG/ifc-lite` | `gpt-4.1-mini` | SkillUnit (full) | 5,095 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 84/108 (77.8%) |
-| `LTplus-AG/ifc-lite` | `gpt-4.1` | No skill | 289 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 6/108 (5.6%) |
-| `LTplus-AG/ifc-lite` | `gpt-4.1` | Prose (3 files) | 8,722 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 78/108 (72.2%) |
-| `LTplus-AG/ifc-lite` | `gpt-4.1` | SkillUnit (`target`) | 11,303 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 87/108 (80.6%) |
-| `LTplus-AG/ifc-lite` | `gpt-4.1` | SkillUnit (full) | 5,095 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 87/108 (80.6%) |
-| `vercel-labs/ui` | `gpt-4.1-mini` | No skill | 732 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 42/102 (41.2%) |
-| `vercel-labs/ui` | `gpt-4.1-mini` | Prose (9 files) | 19,696 | 3/15 (20.0%) | 0/9 (0.0%) | 3/24 (12.5%) | 67/132 (50.8%) |
-| `vercel-labs/ui` | `gpt-4.1-mini` | SkillUnit (`target`) | 20,575 | 0/15 (0.0%) | 3/9 (33.3%) | 3/24 (12.5%) | 71/117 (60.7%) |
-| `vercel-labs/ui` | `gpt-4.1-mini` | SkillUnit (full) | 4,547 | 3/15 (20.0%) | 0/9 (0.0%) | 3/24 (12.5%) | 71/135 (52.6%) |
-| `vercel-labs/ui` | `gpt-4.1` | No skill | 732 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 35/92 (38.0%) |
-| `vercel-labs/ui` | `gpt-4.1` | Prose (9 files) | 19,696 | 2/15 (13.3%) | 0/9 (0.0%) | 2/24 (8.3%) | 60/110 (54.5%) |
-| `vercel-labs/ui` | `gpt-4.1` | SkillUnit (`target`) | 20,575 | 0/15 (0.0%) | 3/9 (33.3%) | 3/24 (12.5%) | 72/114 (63.2%) |
-| `vercel-labs/ui` | `gpt-4.1` | SkillUnit (full) | 4,547 | 3/15 (20.0%) | 3/9 (33.3%) | 6/24 (25.0%) | 86/141 (61.0%) |
-| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1-mini` | No skill | 364 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 34/129 (26.4%) |
-| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1-mini` | Prose (5 files) | 13,414 | 6/15 (40.0%) | 0/9 (0.0%) | 6/24 (25.0%) | 74/129 (57.4%) |
-| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1-mini` | SkillUnit (`target`) | 13,200 | 8/15 (53.3%) | 3/9 (33.3%) | 11/24 (45.8%) | 104/129 (80.6%) |
-| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1-mini` | SkillUnit (full) | 3,806 | 12/15 (80.0%) | 6/9 (66.7%) | 18/24 (75.0%) | 119/129 (92.2%) |
-| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1` | No skill | 364 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 30/129 (23.3%) |
-| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1` | Prose (5 files) | 13,414 | 5/15 (33.3%) | 0/9 (0.0%) | 5/24 (20.8%) | 77/129 (59.7%) |
-| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1` | SkillUnit (`target`) | 13,200 | 7/15 (46.7%) | 9/9 (100.0%) | 16/24 (66.7%) | 115/129 (89.1%) |
-| `GoogleChromeLabs/webmcp-tools` | `gpt-4.1` | SkillUnit (full) | 3,806 | 6/15 (40.0%) | 6/9 (66.7%) | 12/24 (50.0%) | 111/129 (86.0%) |
-
-- *`vercel-labs/ui`: Single-turn pass rates were low across every skill because `@ui-sdk/core`'s strict `definePrimitive` types normally rely on reading `node_modules/@ui-sdk/*/docs/core.md` (`300 KB+`) and `.d.ts` files. `target` blocks fixed the closed-snapshot drift (`3/3` on both models, `63.2%` / `60.7%` individual checks vs. `54.5%` / `50.8%` for prose), while full generation also tripled `gpt-4.1` task accuracy (`6/24` vs. `2/24`) by cutting input size by `76.9%` (`4,547` vs. `19,696` tokens).*
+| `heygen-com/hyperframes` | `claude-sonnet-5-5` | No skill | 1,257 | 0/12 (0.0%) | 0/12 (0.0%) | 0/24 (0.0%) | 68/126 (54.0%) |
+| `heygen-com/hyperframes` | `claude-sonnet-5-5` | Prose `SKILL.md` | 47,920 | 9/12 (75.0%) | 0/12 (0.0%) | 9/24 (37.5%) | 81/126 (64.3%) |
+| `heygen-com/hyperframes` | `claude-sonnet-5-5` | SkillUnit (`target`) | 48,051 | 9/12 (75.0%) | 12/12 (100.0%) | 21/24 (87.5%) | 123/126 (97.6%) |
+| `heygen-com/hyperframes` | `claude-sonnet-5-5` | SkillUnit (full) | 7,190 | 9/12 (75.0%) | 9/12 (75.0%) | 18/24 (75.0%) | 120/126 (95.2%) |
+| `heygen-com/hyperframes` | `claude-opus-5-5` | No skill | 1,253 | 0/12 (0.0%) | 1/12 (8.3%) | 1/24 (4.2%) | 78/126 (61.9%) |
+| `heygen-com/hyperframes` | `claude-opus-5-5` | Prose `SKILL.md` | 47,916 | 9/12 (75.0%) | 0/12 (0.0%) | 9/24 (37.5%) | 78/126 (61.9%) |
+| `heygen-com/hyperframes` | `claude-opus-5-5` | SkillUnit (`target`) | 48,047 | 9/12 (75.0%) | 11/12 (91.7%) | 20/24 (83.3%) | 122/126 (96.8%) |
+| `heygen-com/hyperframes` | `claude-opus-5-5` | SkillUnit (full) | 7,186 | 9/12 (75.0%) | 9/12 (75.0%) | 18/24 (75.0%) | 120/126 (95.2%) |
+| `vercel-labs/ui` | `claude-sonnet-5-5` | No skill | 1,756 | 3/15 (20.0%) | 0/9 (0.0%) | 3/24 (12.5%) | 57/99 (57.6%) |
+| `vercel-labs/ui` | `claude-sonnet-5-5` | Prose `SKILL.md` | 30,601 | 7/15 (46.7%) | 0/9 (0.0%) | 7/24 (29.2%) | 123/151 (81.5%) |
+| `vercel-labs/ui` | `claude-sonnet-5-5` | SkillUnit (`target`) | 32,336 | 9/15 (60.0%) | 3/9 (33.3%) | 12/24 (50.0%) | 130/156 (83.3%) |
+| `vercel-labs/ui` | `claude-sonnet-5-5` | SkillUnit (full) | 8,011 | 6/15 (40.0%) | 2/9 (22.2%) | 8/24 (33.3%) | 87/135 (64.4%) |
+| `vercel-labs/ui` | `claude-opus-5-5` | No skill | 1,752 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 53/102 (52.0%) |
+| `vercel-labs/ui` | `claude-opus-5-5` | Prose `SKILL.md` | 30,597 | 6/15 (40.0%) | 2/9 (22.2%) | 8/24 (33.3%) | 113/151 (74.8%) |
+| `vercel-labs/ui` | `claude-opus-5-5` | SkillUnit (`target`) | 32,332 | 7/15 (46.7%) | 2/9 (22.2%) | 9/24 (37.5%) | 121/156 (77.6%) |
+| `vercel-labs/ui` | `claude-opus-5-5` | SkillUnit (full) | 8,007 | 5/15 (33.3%) | 3/9 (33.3%) | 8/24 (33.3%) | 88/139 (63.3%) |
+| `langchain-ai/openwiki` | `claude-sonnet-5-5` | No skill | 1,280 | 0/12 (0.0%) | 0/12 (0.0%) | 0/24 (0.0%) | 63/141 (44.7%) |
+| `langchain-ai/openwiki` | `claude-sonnet-5-5` | Prose `SKILL.md` | 6,555 | 6/12 (50.0%) | 0/12 (0.0%) | 6/24 (25.0%) | 97/141 (68.8%) |
+| `langchain-ai/openwiki` | `claude-sonnet-5-5` | SkillUnit (`target`) | 6,806 | 6/12 (50.0%) | 7/12 (58.3%) | 13/24 (54.2%) | 121/141 (85.8%) |
+| `langchain-ai/openwiki` | `claude-sonnet-5-5` | SkillUnit (full) | 8,569 | 9/12 (75.0%) | 12/12 (100.0%) | 21/24 (87.5%) | 135/141 (95.7%) |
+| `langchain-ai/openwiki` | `claude-opus-5-5` | No skill | 1,276 | 0/12 (0.0%) | 0/12 (0.0%) | 0/24 (0.0%) | 60/141 (42.6%) |
+| `langchain-ai/openwiki` | `claude-opus-5-5` | Prose `SKILL.md` | 6,551 | 6/12 (50.0%) | 0/12 (0.0%) | 6/24 (25.0%) | 93/141 (66.0%) |
+| `langchain-ai/openwiki` | `claude-opus-5-5` | SkillUnit (`target`) | 6,802 | 6/12 (50.0%) | 6/12 (50.0%) | 12/24 (50.0%) | 117/141 (83.0%) |
+| `langchain-ai/openwiki` | `claude-opus-5-5` | SkillUnit (full) | 8,565 | 9/12 (75.0%) | 9/12 (75.0%) | 18/24 (75.0%) | 130/141 (92.2%) |
+| `GoogleChromeLabs/webmcp-tools` | `claude-sonnet-5-5` | No skill | 1,162 | 0/15 (0.0%) | 0/9 (0.0%) | 0/24 (0.0%) | 67/129 (51.9%) |
+| `GoogleChromeLabs/webmcp-tools` | `claude-sonnet-5-5` | Prose `SKILL.md` | 22,221 | 9/15 (60.0%) | 0/9 (0.0%) | 9/24 (37.5%) | 75/129 (58.1%) |
+| `GoogleChromeLabs/webmcp-tools` | `claude-sonnet-5-5` | SkillUnit (`target`) | 22,099 | 12/15 (80.0%) | 9/9 (100.0%) | 21/24 (87.5%) | 120/129 (93.0%) |
+| `GoogleChromeLabs/webmcp-tools` | `claude-sonnet-5-5` | SkillUnit (full) | 6,598 | 13/15 (86.7%) | 7/9 (77.8%) | 20/24 (83.3%) | 123/129 (95.3%) |
+| `GoogleChromeLabs/webmcp-tools` | `claude-opus-5-5` | No skill | 1,158 | 3/15 (20.0%) | 0/9 (0.0%) | 3/24 (12.5%) | 60/129 (46.5%) |
+| `GoogleChromeLabs/webmcp-tools` | `claude-opus-5-5` | Prose `SKILL.md` | 22,217 | 14/15 (93.3%) | 0/9 (0.0%) | 14/24 (58.3%) | 92/129 (71.3%) |
+| `GoogleChromeLabs/webmcp-tools` | `claude-opus-5-5` | SkillUnit (`target`) | 22,095 | 15/15 (100.0%) | 9/9 (100.0%) | 24/24 (100.0%) | 129/129 (100.0%) |
+| `GoogleChromeLabs/webmcp-tools` | `claude-opus-5-5` | SkillUnit (full) | 6,594 | 15/15 (100.0%) | 8/9 (88.9%) | 23/24 (95.8%) | 128/129 (99.2%) |
+| `Tencent/BrowserSkill` | `claude-sonnet-5-5` | No skill | 1,121 | 0/12 (0.0%) | 3/12 (25.0%) | 3/24 (12.5%) | 63/126 (50.0%) |
+| `Tencent/BrowserSkill` | `claude-sonnet-5-5` | Prose `SKILL.md` | 36,567 | 11/12 (91.7%) | 3/12 (25.0%) | 14/24 (58.3%) | 99/126 (78.6%) |
+| `Tencent/BrowserSkill` | `claude-sonnet-5-5` | SkillUnit (`target`) | 36,627 | 10/12 (83.3%) | 9/12 (75.0%) | 19/24 (79.2%) | 118/126 (93.7%) |
+| `Tencent/BrowserSkill` | `claude-sonnet-5-5` | SkillUnit (full) | 8,779 | 9/12 (75.0%) | 12/12 (100.0%) | 21/24 (87.5%) | 122/126 (96.8%) |
+| `Tencent/BrowserSkill` | `claude-opus-5-5` | No skill | 1,117 | 0/12 (0.0%) | 0/12 (0.0%) | 0/24 (0.0%) | 50/126 (39.7%) |
+| `Tencent/BrowserSkill` | `claude-opus-5-5` | Prose `SKILL.md` | 36,563 | 12/12 (100.0%) | 3/12 (25.0%) | 15/24 (62.5%) | 100/126 (79.4%) |
+| `Tencent/BrowserSkill` | `claude-opus-5-5` | SkillUnit (`target`) | 36,623 | 12/12 (100.0%) | 9/12 (75.0%) | 21/24 (87.5%) | 120/126 (95.2%) |
+| `Tencent/BrowserSkill` | `claude-opus-5-5` | SkillUnit (full) | 8,775 | 9/12 (75.0%) | 12/12 (100.0%) | 21/24 (87.5%) | 121/126 (96.0%) |
+| `LTplus-AG/ifc-lite` | `claude-sonnet-5-5` | No skill | 1,030 | 1/15 (6.7%) | 3/9 (33.3%) | 4/24 (16.7%) | 40/108 (37.0%) |
+| `LTplus-AG/ifc-lite` | `claude-sonnet-5-5` | Prose `SKILL.md` | 14,170 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 78/108 (72.2%) |
+| `LTplus-AG/ifc-lite` | `claude-sonnet-5-5` | SkillUnit (`target`) | 18,278 | 15/15 (100.0%) | 3/9 (33.3%) | 18/24 (75.0%) | 91/108 (84.3%) |
+| `LTplus-AG/ifc-lite` | `claude-sonnet-5-5` | SkillUnit (full) | 8,263 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 88/108 (81.5%) |
+| `LTplus-AG/ifc-lite` | `claude-opus-5-5` | No skill | 1,026 | 9/15 (60.0%) | 3/9 (33.3%) | 12/24 (50.0%) | 70/108 (64.8%) |
+| `LTplus-AG/ifc-lite` | `claude-opus-5-5` | Prose `SKILL.md` | 14,166 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 78/108 (72.2%) |
+| `LTplus-AG/ifc-lite` | `claude-opus-5-5` | SkillUnit (`target`) | 18,274 | 15/15 (100.0%) | 3/9 (33.3%) | 18/24 (75.0%) | 90/108 (83.3%) |
+| `LTplus-AG/ifc-lite` | `claude-opus-5-5` | SkillUnit (full) | 8,259 | 15/15 (100.0%) | 0/9 (0.0%) | 15/24 (62.5%) | 86/108 (79.6%) |
+| `glincker/thesvg` | `claude-sonnet-5-5` | No skill | 1,264 | 0/12 (0.0%) | 8/12 (66.7%) | 8/24 (33.3%) | 75/132 (56.8%) |
+| `glincker/thesvg` | `claude-sonnet-5-5` | Prose `SKILL.md` | 5,683 | 12/12 (100.0%) | 3/12 (25.0%) | 15/24 (62.5%) | 111/132 (84.1%) |
+| `glincker/thesvg` | `claude-sonnet-5-5` | SkillUnit (`target`) | 6,057 | 9/12 (75.0%) | 12/12 (100.0%) | 21/24 (87.5%) | 129/132 (97.7%) |
+| `glincker/thesvg` | `claude-sonnet-5-5` | SkillUnit (full) | 8,682 | 8/12 (66.7%) | 12/12 (100.0%) | 20/24 (83.3%) | 125/132 (94.7%) |
+| `glincker/thesvg` | `claude-opus-5-5` | No skill | 1,260 | 0/12 (0.0%) | 9/12 (75.0%) | 9/24 (37.5%) | 78/132 (59.1%) |
+| `glincker/thesvg` | `claude-opus-5-5` | Prose `SKILL.md` | 5,679 | 12/12 (100.0%) | 6/12 (50.0%) | 18/24 (75.0%) | 120/132 (90.9%) |
+| `glincker/thesvg` | `claude-opus-5-5` | SkillUnit (`target`) | 6,053 | 9/12 (75.0%) | 12/12 (100.0%) | 21/24 (87.5%) | 129/132 (97.7%) |
+| `glincker/thesvg` | `claude-opus-5-5` | SkillUnit (full) | 8,678 | 6/12 (50.0%) | 12/12 (100.0%) | 18/24 (75.0%) | 126/132 (95.5%) |
+| `dannote/figma-use` | `claude-sonnet-5-5` | No skill | 838 | 7/15 (46.7%) | 0/9 (0.0%) | 7/24 (29.2%) | 115/147 (78.2%) |
+| `dannote/figma-use` | `claude-sonnet-5-5` | Prose `SKILL.md` | 8,842 | 12/15 (80.0%) | 0/9 (0.0%) | 12/24 (50.0%) | 123/138 (89.1%) |
+| `dannote/figma-use` | `claude-sonnet-5-5` | SkillUnit (`target`) | 11,083 | 15/15 (100.0%) | 9/9 (100.0%) | 24/24 (100.0%) | 159/159 (100.0%) |
+| `dannote/figma-use` | `claude-sonnet-5-5` | SkillUnit (full) | 6,601 | 15/15 (100.0%) | 6/9 (66.7%) | 21/24 (87.5%) | 153/156 (98.1%) |
+| `dannote/figma-use` | `claude-opus-5-5` | No skill | 834 | 10/15 (66.7%) | 1/9 (11.1%) | 11/24 (45.8%) | 114/138 (82.6%) |
+| `dannote/figma-use` | `claude-opus-5-5` | Prose `SKILL.md` | 8,838 | 9/15 (60.0%) | 0/9 (0.0%) | 9/24 (37.5%) | 120/138 (87.0%) |
+| `dannote/figma-use` | `claude-opus-5-5` | SkillUnit (`target`) | 11,079 | 15/15 (100.0%) | 9/9 (100.0%) | 24/24 (100.0%) | 159/159 (100.0%) |
+| `dannote/figma-use` | `claude-opus-5-5` | SkillUnit (full) | 6,597 | 15/15 (100.0%) | 6/9 (66.7%) | 21/24 (87.5%) | 153/156 (98.1%) |
+| `kaltwrk/spektral` | `claude-sonnet-5-5` | No skill | 1,232 | 3/15 (20.0%) | 2/9 (22.2%) | 5/24 (20.8%) | 95/163 (58.3%) |
+| `kaltwrk/spektral` | `claude-sonnet-5-5` | Prose `SKILL.md` | 10,759 | 6/15 (40.0%) | 6/9 (66.7%) | 12/24 (50.0%) | 118/171 (69.0%) |
+| `kaltwrk/spektral` | `claude-sonnet-5-5` | SkillUnit (`target`) | 12,919 | 9/15 (60.0%) | 9/9 (100.0%) | 18/24 (75.0%) | 150/171 (87.7%) |
+| `kaltwrk/spektral` | `claude-sonnet-5-5` | SkillUnit (full) | 8,554 | 10/15 (66.7%) | 6/9 (66.7%) | 16/24 (66.7%) | 163/171 (95.3%) |
+| `kaltwrk/spektral` | `claude-opus-5-5` | No skill | 1,228 | 8/15 (53.3%) | 3/9 (33.3%) | 11/24 (45.8%) | 126/171 (73.7%) |
+| `kaltwrk/spektral` | `claude-opus-5-5` | Prose `SKILL.md` | 10,755 | 9/15 (60.0%) | 5/9 (55.6%) | 14/24 (58.3%) | 133/171 (77.8%) |
+| `kaltwrk/spektral` | `claude-opus-5-5` | SkillUnit (`target`) | 12,915 | 11/15 (73.3%) | 9/9 (100.0%) | 20/24 (83.3%) | 166/171 (97.1%) |
+| `kaltwrk/spektral` | `claude-opus-5-5` | SkillUnit (full) | 8,550 | 11/15 (73.3%) | 6/9 (66.7%) | 17/24 (70.8%) | 163/171 (95.3%) |
 
 </details>
 
-<details>
-<summary>Results by task type, including runs without a skill</summary>
+### What happened to the two earlier pilot projects (`gea` and `agent-fetch`)?
 
-| Condition | Core Tasks (150) | Drift Tasks (90) | Overall Tasks (240) | `gpt-4.1-mini` (120) | `gpt-4.1` (120) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| No skill | 1/150 (0.7%) | 3/90 (3.3%) | **4/240 (1.7%)** | 2/120 (1.7%) | 2/120 (1.7%) |
-| Prose `SKILL.md` | 71/150 (47.3%) | 8/90 (8.9%) | **79/240 (32.9%)** | 39/120 (32.5%) | 40/120 (33.3%) |
-| SkillUnit (`target`) | 85/150 (56.7%) | 44/90 (48.9%) | **129/240 (53.8%)** | 57/120 (47.5%) | 72/120 (60.0%) |
-| SkillUnit (full) | 96/150 (64.0%) | 35/90 (38.9%) | **131/240 (54.6%)** | 63/120 (52.5%) | 68/120 (56.7%) |
+When we re-evaluated our two earlier 2026 pilot suites on **Claude Opus 5.5**, both crossed
+our `<60%` non-contamination gate without a skill — `dashersw/gea` scored **24/24 (100.0%)**
+with no skill (`20/24 = 83.3%` on Sonnet 5.5) and `teng-lin/agent-fetch` scored **18/24
+(75.0%)** with no skill on Opus 5.5 (`6/24 = 25.0%` on Sonnet 5.5). Both are therefore
+excluded from the 9-repo Claude 5.5 headline totals above.
+
+Even so, `dashersw/gea` produced a notable negative-transfer result: when Claude Opus 5.5
+already passed **24/24 (100.0%)** from training data alone, injecting the repo's outdated
+prose `SKILL.md` **dropped Opus 5.5 to 21/24 (87.5%)**, while both SkillUnit (`target`) and
+SkillUnit (full) kept it at **24/24 (100.0%)**. On Sonnet 5.5, `agent-fetch` jumped from
+`6/24 (25.0%)` (no skill) and `15/24 (62.5%)` (prose) to `23/24 (95.8%)` (`target`) and
+**`24/24 (100.0%)`** (full).
+
+<details>
+<summary>Earlier GPT-4.1 & GPT-4.1 mini benchmark archive (7 projects: 2 pilots + 5 blind)</summary>
+
+Before migrating the benchmark to Claude Opus 5.5 and Sonnet 5.5, we evaluated the first
+seven projects (`gea`, `agent-fetch`, `figma-use`, `spektral`, `ifc-lite`, `vercel-ui`,
+`webmcp-tools`) on OpenAI `gpt-4.1` and `gpt-4.1-mini` (`temperature: 0.2`, 3 runs/task).
+
+| Repository | Eval Suite | `gpt-4.1` No skill | `gpt-4.1` Prose | `gpt-4.1` `target` | `gpt-4.1` Full |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| `dashersw/gea` | Pilot | 0/24 (0.0%) | 24/24 (100.0%) | 24/24 (100.0%) | 24/24 (100.0%) |
+| `teng-lin/agent-fetch` | Pilot | 3/24 (12.5%) | 12/24 (50.0%) | 22/24 (91.7%) | 24/24 (100.0%) |
+| `dannote/figma-use` | Blind | 0/24 (0.0%) | 9/24 (37.5%) | 23/24 (95.8%) | 21/24 (87.5%) |
+| `kaltwrk/spektral` | Blind | 2/24 (8.3%) | 9/24 (37.5%) | 15/24 (62.5%) | 14/24 (58.3%) |
+| `LTplus-AG/ifc-lite` | Blind | 0/24 (0.0%) | 15/24 (62.5%) | 15/24 (62.5%) | 15/24 (62.5%) |
+| `vercel-labs/ui` | Blind | 0/24 (0.0%) | 2/24 (8.3%) | 3/24 (12.5%) | 6/24 (25.0%) |
+| `GoogleChromeLabs/webmcp-tools` | Blind | 0/24 (0.0%) | 5/24 (20.8%) | 16/24 (66.7%) | 12/24 (50.0%) |
+| **7-Repo Total (`gpt-4.1`)** | **2 pilot + 5 blind** | **5/168 (3.0%)** | **76/168 (45.2%)** | **118/168 (70.2%)** | **116/168 (69.0%)** |
+
+On the 5-repo blind subset across `gpt-4.1` + `gpt-4.1-mini` (`240` runs/condition): No skill
+`4/240 (1.7%)`, Prose `79/240 (32.9%)` (`8/90` drift), `target` `129/240 (53.8%)` (`44/90`
+drift), Full `131/240 (54.6%)` (`35/90` drift).
 
 </details>
 
@@ -172,52 +243,33 @@ remain undocumented. For example, the Gea suite missed a new restriction on reas
 
 ## What does a check cost?
 
-A local `skillunit proof` took **0.3 to 5.9 seconds** in full-generation mode (111 units:
-104 proved, 7 declared) and **0.3 to 7.7 seconds** in `target`-blocks mode (107 units, all
-proved). Neither needs a model key. A separate model check answered all 49 questions as
-expected on TypeSafe `jev-1.14.0`. Those questions measure how the model reads the
-instructions. The task scores above measure whether the generated code or command worked.
-
-With full generation, average **input per run** fell from 8,500 to 4,183 tokens across the
-seven projects (`-50.8%`). With `target` blocks, average input rose slightly to 9,767 tokens
-because the files kept 80.6% of the existing prose untouched while replacing drifted sections
-with complete flag tables, catalogs and runnable examples. We did not measure the time a
-maintainer spends writing or updating the tests.
+A local `skillunit proof` runs in seconds with no LLM API key or network call — compiling
+proved units directly from Vitest / `node:test` assertions. Across the nine blind
+repositories, full SkillUnit builds averaged **7,914 input tokens per run** compared to
+**20,367** for the existing prose skills (**-61.1%**), with reductions of **-70% to -85%**
+on large multi-reference skills (`heygen-com/hyperframes`, `Tencent/BrowserSkill`,
+`vercel-labs/ui`, and `GoogleChromeLabs/webmcp-tools`). With `target` blocks, average input
+stayed close to the original prose (**21,582 tokens**) because existing files kept ~80% of
+their original lines untouched while updating only the code-backed sections. We did not
+measure the time a maintainer spends writing or updating the tests.
 
 <details>
-<summary>Timings, token counts and 14 checks against older commits</summary>
+<summary>Unit counts, token changes, and historical commit checks</summary>
 
-We also ran the current tests against two selected older commits per repository.
-All 14 comparisons detected a difference. Here the tests already reflected the
-later code, so these checks answer a different question from the two forward runs above.
 P means a unit with a passing test, D means a declaration.
 
-| Repository | Commit · Stars · Runner | Units (P/D) | `proof` · `test` | Avg Input Tokens (Prose → SkillUnit) | Historical Commits Caught by `HEAD` Proof |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| [`vercel-labs/ui`](#vercel-labsui) | `12379238` · 8,887 ⭐ · `vitest` | 12 (11/1) | `0` (1.6s) · 7/7 | 19,696 → 4,547 (-76.9%) | 2/2 (`f14f42c7`, `63621ef6`) |
-| [`dashersw/gea`](#dasherswgea) | `46609c8` · 1,265 ⭐ · `node:test` | 19 (17/2) | `0` (1.0s) · 5/5 | 4,786 → 3,484 (-27.2%) | 2/2 (`26a605b`, `45b1eb0`) |
-| [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | `bde826b` · 836 ⭐ · `vitest` | 14 (13/1) | `0` (0.3s) · 9/9 | 13,414 → 3,806 (-71.6%) | 2/2 (`97d75bab`, `8d4de17`) |
-| [`dannote/figma-use`](#dannotefigma-use) | `7bfa9ba` · 617 ⭐ · `node:test` | 13 (12/1) | `0` (1.7s) · 7/7 | 5,449 → 4,011 (-26.4%) | 2/2 (`6ffadcc`, `6835ab9`) |
-| [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | `630a20978` · 516 ⭐ · `vitest` | 19 (18/1) | `0` (5.9s) · 7/7 | 8,722 → 5,095 (-41.6%) | 2/2 (`2630abef3`, `049e59f01`) |
-| [`teng-lin/agent-fetch`](#teng-linagent-fetch) | `7632d13` · 316 ⭐ · `vitest` | 16 (16/0) | `0` (0.9s) · 6/6 | 1,357 → 3,355 (+147.2%) | 2/2 (`64ce8b7`, `cc21ef1`) |
-| [`kaltwrk/spektral`](#kaltwrkspektral) | `4acb4c5` · 227 ⭐ · `vitest` | 18 (17/1) | `0` (0.4s) · 8/8 | 6,076 → 4,986 (-17.9%) | 2/2 (`d5de04d`, `7191aef`) |
-| **7-Repo Aggregate** | **7 repos · 111 units** | **111 (104/7)** | **7/7 · 49/49** | **8,500 → 4,183 (avg)** | **14/14 commits** |
-
-</details>
-
-<details>
-<summary>Earlier pilot with GPT-4.1 mini and GPT-4o mini (five projects)</summary>
-
-| Repository | No-skill Tasks (48) | Prose Tasks (48) | SkillUnit Tasks (48) |
-| :--- | :---: | :---: | :---: |
-| `dashersw/gea` | 5/48 (10.4%) | 42/48 (87.5%) | 48/48 (100.0%) |
-| `teng-lin/agent-fetch` | 3/48 (6.3%) | 29/48 (60.4%) | 45/48 (93.8%) |
-| `kaltwrk/spektral` | 0/48 (0.0%) | 11/48 (22.9%) | 36/48 (75.0%) |
-| `dannote/figma-use` | 0/48 (0.0%) | 19/48 (39.6%) | 48/48 (100.0%) |
-| `LTplus-AG/ifc-lite` | 0/48 (0.0%) | 24/48 (50.0%) | 48/48 (100.0%) |
-| **5-Repo Pilot Total** | **8/240 (3.3%)** | **125/240 (52.1%)** | **225/240 (93.8%)** |
-
-*Note: On `dannote/figma-use`, adding `REFERENCE.md` (`prose-full`, 10,554 avg input tokens) scored `21/48 (43.8%)` (`21/24` non-drifted, `0/24` drift-exposed).*
+| Repository | Commit · Stars · Runner | Units (P/D) | Avg Input Tokens (Prose → Full) | Upstream Fix PR |
+| :--- | :--- | :---: | :---: | :---: |
+| [`heygen-com/hyperframes`](#heygen-comhyperframes) | `c2c2879` · 109.9k ⭐ · `vitest` | 21 (21/0) | 47,916 → 7,186 (-85.0%) | [PR #10427](https://github.com/heygen-com/hyperframes/pull/10427) |
+| [`vercel-labs/ui`](#vercel-labsui) | `12379238` · 20.1k ⭐ · `vitest` | 12 (11/1) | 30,597 → 8,007 (-73.8%) | [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
+| [`langchain-ai/openwiki`](#langchain-aiopenwiki) | `28fb4bc` · 18.4k ⭐ · `vitest` | 20 (20/0) | 6,551 → 8,565 (+30.7%) | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) |
+| [`Tencent/BrowserSkill`](#tencentbrowserskill) | `e311bc6` · 11.1k ⭐ · `vitest` | 20 (20/0) | 36,563 → 8,775 (-76.0%) | [PR #930](https://github.com/Tencent/BrowserSkill/pull/930) |
+| [`glincker/thesvg`](#glinckerthesvg) | `1294f835` · 3.4k ⭐ · `vitest` | 13 (13/0) | 5,679 → 8,678 (+52.8%) | [PR #1789](https://github.com/glincker/thesvg/pull/1789) |
+| [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | `bde826b` · 836 ⭐ · `vitest` | 14 (13/1) | 22,217 → 6,594 (-70.3%) | [PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged) |
+| [`dannote/figma-use`](#dannotefigma-use) | `7bfa9ba` · 617 ⭐ · `node:test` | 13 (12/1) | 8,838 → 6,597 (-25.4%) | [PR #20](https://github.com/dannote/figma-use/pull/20) |
+| [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | `630a20978` · 516 ⭐ · `vitest` | 19 (18/1) | 14,166 → 8,259 (-41.7%) | [PR #13204](https://github.com/LTplus-AG/ifc-lite/pull/13204) (merged) |
+| [`kaltwrk/spektral`](#kaltwrkspektral) | `4acb4c5` · 227 ⭐ · `vitest` | 18 (17/1) | 10,755 → 8,550 (-20.5%) | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
+| **9-Repo Blind Aggregate** | **9 repos · 150 units** | **150 (145/5)** | **20,365 → 7,912 (-61.1%)** | **9 PRs (3 merged)** |
 
 </details>
 
@@ -225,26 +277,16 @@ P means a unit with a passing test, D means a declaration.
 
 Many teams already maintain a hand-written `SKILL.md` and only want to stop flag tables,
 package lists, API signatures or tool catalogs from drifting. With
-[`target` blocks](/docs/proof/#update-one-block), each repository kept its own Markdown
-files and wrapped only the code-backed sections in `<!-- skillunit:start <id> -->` and
+[`target` blocks](/docs/proof/#update-one-block), each repository keeps its own Markdown
+files and wraps only the code-backed sections in `<!-- skillunit:start <id> -->` and
 `<!-- skillunit:end <id> -->`.
 
-Across all seven repositories, **107 proved `target` units** left **4,109 of 5,095 original
-lines untouched (80.6%)**, ran `skillunit proof` locally in 0.3–7.7 seconds with no model
-key, and lifted GPT-4.1 accuracy from `76/168 (45.2%)` to **`118/168 (70.2%)`** — matching
-or beating full generation on five of seven projects and leading on GPT-4.1 overall
-(`118/168` vs. `116/168`).
-
-| Repository | Files | `target` units | Original lines kept | `proof` time | GPT-4.1 (`Prose` → `target`) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| [`dashersw/gea`](#dasherswgea) | 1 | 12 | 488 / 557 (87.6%) | 1.1 s | 24/24 → 24/24 |
-| [`teng-lin/agent-fetch`](#teng-linagent-fetch) | 1 | 16 | 93 / 163 (57.1%) | 1.0 s | 12/24 → 22/24 |
-| [`dannote/figma-use`](#dannotefigma-use) | 1 | 14 | 554 / 675 (82.1%) | 1.7 s | 9/24 → 23/24 |
-| [`kaltwrk/spektral`](#kaltwrkspektral) | 1 | 13 | 394 / 510 (77.3%) | 0.4 s | 9/24 → 15/24 |
-| [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | 3 | 17 | 448 / 611 (73.3%) | 7.7 s | 15/24 → 15/24 |
-| [`vercel-labs/ui`](#vercel-labsui) | 9 | 21 | 950 / 1,142 (83.2%) | 2.4 s | 2/24 → 3/24 |
-| [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | 5 | 14 | 1,182 / 1,437 (82.3%) | 0.3 s | 5/24 → 16/24 |
-| **Total** | **21** | **107** | **4,109 / 5,095 (80.6%)** | **14.6 s** | **76/168 → 118/168** |
+Across the nine blind repositories, `target` blocks lifted combined Claude Opus 5.5 +
+Sonnet 5.5 accuracy from `47.9%` to **`77.8%`**, matching or beating full generation on
+seven of nine projects while preserving the existing author voice and structure. Use
+`target` blocks when you already have a well-written skill you want to keep; use full
+generation with `setup()` when you are starting from scratch or want to compress a large
+multi-file skill into a shorter prompt.
 
 For example, in IFC Lite (`630a20978`), wrapping the Models line of `mcp-tools.md` in
 `<!-- skillunit:start model-tools -->` caught the four missing `model_*` tools directly from
@@ -267,30 +309,152 @@ unit('model-tools', { target: './mcp-tools.md' }, (u) => {
 });
 ```
 
-Use `target` blocks when you already have a well-written skill you want to keep; use full
-generation with `setup()` when you are starting from scratch or want to compress a large
-multi-file skill into a shorter prompt. Projects that ship an MCP server without Markdown
-files can also test their live `initialize` instructions and `tools/list` schemas directly
-with [`ask()` and `inspectMcp`](/docs/questions/#inspect-a-local-mcp-server).
-
 ## Method and limits
 
-We selected seven open-source JavaScript or TypeScript projects created in 2026 with
-at least 200 stars, a published skill, a permissive license and tests we could run
-locally. We excluded projects where the model already passed 60% or more of runs
-without a skill. That selection favors projects where instructions can help.
+We selected active open-source repositories created in 2026 with a published agent skill, a
+permissive license, and source code we could verify locally. Every repository in the primary
+9-project aggregate passed a `<60%` non-contamination gate without a skill on both Claude
+Opus 5.5 and Claude Sonnet 5.5; two earlier 2026 pilots (`dashersw/gea` and
+`teng-lin/agent-fetch`) exceeded that threshold on Opus 5.5 and are reported separately above.
 
-For the seven-project comparison we set the temperature to 0.2. The model received
-the assigned skill, if any, in context and had no access to a
-terminal or installed dependencies. We graded answers with the project's compiler,
-runtime or CLI and reviewed failed runs with either skill against the raw responses.
-An interactive agent could read more files or retry. Repeated runs of one task share
-the same prompt, and the two skills sometimes covered different features.
+Each blind evaluation suite was authored by an independent agent that read only the
+repository and its upstream skill, with zero access to our SkillUnit tests or generated
+skills. We executed single-turn evaluations via headless `claude -p` (`claude-opus-5-5` and
+`claude-sonnet-5-5`, `--effort low`, `--tools ""`, `--strict-mcp-config`,
+`--disable-slash-commands`, `--setting-sources ""`) from an empty temporary directory so the
+model had no access to files, tools, or a terminal. Answers were graded mechanically against
+each repository's compiler, schemas, CLI parser, or runtime constants. An interactive agent
+with terminal access could read more files or retry, though stale instructions still waste
+turns and tokens.
 
 ## Findings by project
 
 Each example describes the version we tested. Open the details for file names, code
 references and the corresponding upstream changes.
+
+### `heygen-com/hyperframes`
+
+The CLI reference documented a `200 MB` direct-upload limit and legacy `POST /v3/assets`,
+a `3000 / 10000` ms `check --timeout` default, and `lambda --chrome-source chrome-headless-shell`
+even though the CLI uploads up to `2 GiB` to `POST /v3/assets/direct-uploads`, defaults
+`check --timeout` to `45000` ms, and rejects any `--chrome-source` other than `sparticuz`.
+
+<details>
+<summary>What the skill said and what the code did</summary>
+
+[`heygen-com/hyperframes`](https://github.com/heygen-com/hyperframes) (`Apache-2.0`) · commit `c2c2879` · 109.9k ⭐ · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `skills/hyperframes-cli/` + `skills/hyperframes-registry/` (15 files, 143.5 KB) · upstream fix PR: [#10427](https://github.com/heygen-com/hyperframes/pull/10427) (22 fixes across 15 files).
+
+| Ref | Claim in prose `skills/hyperframes*/` | Observed behavior at `c2c2879` |
+| :--- | :--- | :--- |
+| Live drift | `cloud.md` L51–59 & `conventions.md` L16: direct-upload limit is `200 MB`; `cloud.md` L157 cites `POST /v3/assets`; L17 & L87 say `--fps` defaults to `30` | `cloudArchive.ts` sets `DIRECT_UPLOAD_LIMIT_BYTES = 2 ** 31` (**2 GiB**); `upload.ts` calls `POST /v3/assets/direct-uploads`; local dirs auto-detect whole-integer root `data-fps` before falling back to `30` |
+| Live drift | `hyperframes-cli/SKILL.md` L37: *"While a lint error remains the layout and contrast audits don't run"* | `checkPipeline.ts` runs browser audits alongside lint errors unless an error leaves no composition to load (`root_missing_composition_id`, setting `browserSkipped: true`) |
+| Live drift | `lint-validate-inspect.md` L39: `check --timeout` defaults `3000 / 10000` ms; `doctor-browser.md` L68: `ok` includes optional tools | `check --timeout` defaults to `45000` ms (`10000` ms navigation floor); `doctor --json` top-level `ok` checks required tools only (`optional: true` failures go to `warnings`) |
+| Live drift | `lambda.md` L58–59, L94–95, L110: `--concurrency` defaults to `8`, `--chrome-source` accepts `chrome-headless-shell`, `--chunk-size` defaults to `240`, `--width 3840 --height 2160` silently outputs 1080p | `--concurrency` defaults to unset; `--chrome-source` throws unless `sparticuz`; `--chunk-size` is auto-sized by the planner; larger matching-aspect `--width`/`--height` auto-maps to `outputResolution: "landscape-4k"` |
+| Live drift | `hyperframes-registry/SKILL.md` L16 & L25: *"no `hyperframes registry` command"*; `add <tag>` installs every block | `projectShortcut.ts` aliases `hyperframes registry` / `registry search` to `catalog`; `resolveItemsByTag` installs both blocks and components |
+| Live drift | `upgrade-info-misc.md` L21, `beats.md` L15, `compare-and-batch.md` L103, `reverse-any-video/SKILL.md` L36 | `upgrade --yes` executes the detected install; `beats` exits `0` with `{ ok: true, file: null, count: 0, bpm: null }` when no beat exists; `render --batch --json` emits a single `batch-complete` JSON document; detached renders require `HYPERFRAMES_RENDER_DETACHED=1` |
+
+</details>
+
+<details>
+<summary>Build and model scores</summary>
+
+- **SkillUnit build:** 6 files (`14.3 KB` vs. prose 15 files / `143.5 KB`), 21 units (21 proved), `proof` `exit 0`.
+- **Author-independent blind eval (8 tasks, 42 checks/run):**
+  - `claude-opus-5-5`: No skill `1/24` · Prose `9/24` (`0/12` drift, `47,916` avg tokens) · SkillUnit `target` `20/24` (`11/12` drift) · SkillUnit full `18/24` (`9/12` drift, `7,186` avg tokens, `-85.0%`)
+  - `claude-sonnet-5-5`: No skill `0/24` · Prose `9/24` (`0/12` drift) · SkillUnit `target` `21/24` (`12/12` drift) · SkillUnit full `18/24` (`9/12` drift)
+
+</details>
+
+### `langchain-ai/openwiki`
+
+`write-connector/SKILL.md` omitted the required `mode` field on `ConnectorRuntime` and three
+exhaustive registration sites (breaking `tsc --strict`), while `integrations/openwiki/SKILL.md`
+described a plan-invalidation error on source drift instead of `openwiki_finish` returning
+`{ status: "complete", sourceChanged: true }`.
+
+<details>
+<summary>What the skill said and what the code did</summary>
+
+[`langchain-ai/openwiki`](https://github.com/langchain-ai/openwiki) (`MIT`) · commit `28fb4bc` · 18.4k ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `integrations/openwiki/SKILL.md` + `skills/write-connector/SKILL.md` (2 files, 14.8 KB) · upstream fix PR: [#1263](https://github.com/langchain-ai/openwiki/pull/1263).
+
+| Ref | Claim in prose skills | Observed behavior at `28fb4bc` |
+| :--- | :--- | :--- |
+| Live drift | `write-connector/SKILL.md` L24: lists `ConnectorRuntime` fields without `mode` | `src/connectors/types.ts` requires `mode: "code" \| "personal"` (`TS2322` without it) |
+| Live drift | `write-connector/SKILL.md` L22: *"Add the connector to `src/connectors/types.ts` and `src/connectors/registry.ts`."* | `createConnectorSynthesisGuidance()` (`src/ingestion/ingestion.ts`) has an exhaustive `switch` over `connector.id`; `src/connectors/tools.ts` and `src/setup/onboarding.ts` also hardcode `ConnectorId` lists |
+| Live drift | `write-connector/SKILL.md` L42: git/local repos should let the agent inspect the local repo directly | In personal mode, direct host inspection is unavailable (`src/agent/prompts/personal.ts:41`, shell disabled in `docs-only-backend.ts`); the agent reads compact manifests via `openwiki_read_raw_item` |
+| Live drift | `integrations/openwiki/SKILL.md` L122–124: lifecycle calls report plan invalidation on source drift, requiring another `openwiki_begin` | `src/generation/repository-run.ts`: `openwiki_begin` clears the plan directly into `phase: "planning"` on resume; `openwiki_finish` completes with `{ status: "complete", sourceChanged: true }` and leaves `.last-update.json` marked `"interrupted"` |
+
+</details>
+
+<details>
+<summary>Build and model scores</summary>
+
+- **SkillUnit build:** 4 files (`18.7 KB` vs. prose 2 files / `14.8 KB`), 20 units (20 proved), `proof` `exit 0`.
+- **Author-independent blind eval (8 tasks, 47 checks/run incl. `tsc --strict`):**
+  - `claude-opus-5-5`: No skill `0/24` · Prose `6/24` (`0/12` drift) · SkillUnit `target` `12/24` (`6/12` drift) · SkillUnit full `18/24` (`9/12` drift, `92.2%` checks)
+  - `claude-sonnet-5-5`: No skill `0/24` · Prose `6/24` (`0/12` drift) · SkillUnit `target` `13/24` (`7/12` drift) · SkillUnit full `21/24` (`12/12` drift, `95.7%` checks)
+
+</details>
+
+### `Tencent/BrowserSkill`
+
+The main CLI skill showed `bsk wheel @eN 600` (which fails clap parsing because `--delta-y`
+is a named flag), listed three nonexistent actions on MCP `bsk_record`, and stated a `3s`
+sync frame budget and `3s` hidden-child timeout where the extension uses `8s` and `1s`.
+
+<details>
+<summary>What the skill said and what the code did</summary>
+
+[`Tencent/BrowserSkill`](https://github.com/Tencent/BrowserSkill) (`MIT`) · commit `e311bc6` · 11.1k ⭐ · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `crates/bsk-cli/skill/` (14 files, 100.4 KB) · upstream fix PR: [#930](https://github.com/Tencent/BrowserSkill/pull/930) (12 fixes across 6 files, including `browserskill-release-test/`).
+
+| Ref | Claim in prose `crates/bsk-cli/skill/` | Observed behavior at `e311bc6` |
+| :--- | :--- | :--- |
+| Live drift | `SKILL.md` L19: standalone shortcut `wheel @eN 600` | `crates/bsk-cli/src/cli/wheel.rs` takes only `target` positionally and requires `--delta-y 600` |
+| Live drift | `references/video.md` L73: MCP `bsk_record` supports `start`, `stop`, `export`, `inspect`, `status` | `RecordAction` in `crates/bsk-cli/src/cli/mcp/tools.rs` defines only `Start` and `Stop` |
+| Live drift | `references/interaction-details.md` L229–232: `3s` default sync frame budget and `3s` hidden-child retirement | `controller.ts` sets `DEFAULT_SYNC_FRAME_REPLY_MS = 8_000` (`8s`); `browser-bridge.ts` sets `EARLY_HIDDEN_PROBE_MS = 1_000` (`1s`) |
+| Live drift | `references/interaction-details.md` L38–39: `--dx`/`--dy` drags always require `--observation` under target policy | `controller.ts` (`privateDeltaDrag`) authorizes unshared Agent Window DOM-anchored delta drags with `--context` only |
+
+</details>
+
+<details>
+<summary>Build and model scores</summary>
+
+- **SkillUnit build:** 5 files (`17.5 KB` vs. prose 14 files / `100.4 KB`), 20 units (20 proved), `proof` `exit 0`.
+- **Author-independent blind eval (8 tasks, 42 checks/run):**
+  - `claude-opus-5-5`: No skill `0/24` · Prose `15/24` (`3/12` drift, `36,563` avg tokens) · SkillUnit `target` `21/24` (`9/12` drift) · SkillUnit full `21/24` (`12/12` drift, `8,775` avg tokens, `-76.0%`)
+  - `claude-sonnet-5-5`: No skill `3/24` · Prose `14/24` (`3/12` drift) · SkillUnit `target` `19/24` (`9/12` drift) · SkillUnit full `21/24` (`12/12` drift)
+
+</details>
+
+### `glincker/thesvg`
+
+`skills/thesvg/SKILL.md` told agents to interpolate variant keys like `wordmarkDark` directly
+into `{variant}.svg` URLs (causing 404s on >155 icons stored as `wordmark-dark.svg`), treated
+`src/data/icons.json` and `/api/registry.json` as identical schemas, and stated that the
+entire codebase is MIT despite separate licenses for the site and UI icons.
+
+<details>
+<summary>What the skill said and what the code did</summary>
+
+[`glincker/thesvg`](https://github.com/glincker/thesvg) (`MIT` packages/registry; site & UI exceptions in `LICENSING.md`) · commit `1294f835` · 3.4k ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `skills/thesvg/` (2 files, 10.5 KB) · upstream fix PR: [#1789](https://github.com/glincker/thesvg/pull/1789).
+
+| Ref | Claim in prose `skills/thesvg/SKILL.md` | Observed behavior at `1294f835` |
+| :--- | :--- | :--- |
+| Live drift | L47: `{variant}` is `wordmarkLight`/`wordmarkDark`/etc. interpolated into `/{variant}.svg`; `default` is always present | `src/lib/variant-url.ts` documents that file names are not derivable from keys (`wordmark-dark.svg`, `color.svg`); 23 icons have no `default.svg` on disk — callers must read `icon.variants[key]` |
+| Live drift | L61–68: `src/data/icons.json` and `/api/registry.json` share the same primary/alternate schema | `src/scripts/generate-api.ts`: `icons.json` (and `/api/icons-full.json`) is `IconEntry[]` with `variants: Record<string, string>`, while `/api/registry.json` returns `{ total, icons }` with `variants: string[]` |
+| Live drift | L112: *"theSVG codebase is MIT."* | `LICENSING.md` excludes the website (`LicenseRef-thesvg-site`) and UI icons (`@thesvg/ui*`, CC BY 4.0) from MIT |
+
+</details>
+
+<details>
+<summary>Build and model scores</summary>
+
+- **SkillUnit build:** 1 file (`17.3 KB` vs. prose 2 files / `10.5 KB`), 13 units (13 proved), `proof` `exit 0`.
+- **Author-independent blind eval (8 tasks, 44 checks/run):**
+  - `claude-opus-5-5`: No skill `9/24` · Prose `18/24` (`6/12` drift) · SkillUnit `target` `21/24` (`12/12` drift, `97.7%` checks) · SkillUnit full `18/24` (`12/12` drift, `95.5%` checks)
+  - `claude-sonnet-5-5`: No skill `8/24` · Prose `15/24` (`3/12` drift) · SkillUnit `target` `21/24` (`12/12` drift, `97.7%` checks) · SkillUnit full `20/24` (`12/12` drift, `94.7%` checks)
+
+</details>
 
 ### `vercel-labs/ui`
 
@@ -299,7 +463,7 @@ When a callback cancelled a change, `act` reported failure and stopped. The skil
 <details>
 <summary>What the skill said and what the code did</summary>
 
-[`vercel-labs/ui`](https://github.com/vercel-labs/ui) (`Apache-2.0`) · commit `12379238` (`@ui-sdk/core@0.1.0-beta.25`) · created `2026-10-26` · 8,887 ⭐ · `vitest` (`jsdom`) · `packages/core/skills/ui-sdk/` (9 files, 1,133 lines, 1,039 `packages/` commits vs. 33 skill commits) · upstream report: [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → fix [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged).
+[`vercel-labs/ui`](https://github.com/vercel-labs/ui) (`Apache-2.0`) · commit `12379238` (`@ui-sdk/core@0.1.0-beta.25`) · created `2026-10-26` · 20.1k ⭐ · `vitest` (`jsdom`) · `packages/core/skills/ui-sdk/` (9 files, 1,133 lines, 1,039 `packages/` commits vs. 33 skill commits) · upstream report: [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → fix [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged).
 
 | Ref | Claim in prose `packages/core/skills/ui-sdk/` | Observed behavior at `12379238` |
 | :--- | :--- | :--- |
@@ -310,18 +474,18 @@ When a callback cancelled a change, `act` reported failure and stopped. The skil
 | Live drift | `create-component.md` L52–54: tells agents to write their own `"press and hold to repeat"` and `"drag to select a range"` behaviors | `bindHold`, `bindRepeat`, and `createLasso` already ship as public exports in `@ui-sdk/core` (`packages/core/src/index.ts:225,286,293`), alongside 15+ other unlisted behaviors (`createMove`, `createResize`, `createTransfer`, `createVirtualizer`, etc.) |
 | Live drift | `SKILL.md` L3, L14; `agent-ready.md` L45–51; `build-interface.md` L73–79 | Lists only React, Vue, Svelte, Solid, and Web Components; omits published `@ui-sdk/angular@0.1.0-beta.25` (69 entries including `./agent` and `./primitive`) |
 | Live drift | `build-interface.md` L7–58 component picker table | Omits shipped `Timeline` component (`@ui-sdk/core/timeline` and all 6 framework packages) |
-| Historical (`#463`, `#990`, `#1722`, `#2076`, `#2081`, `#2040`) | Repeated manual skill-sync fixes (`dd7c5495` *"correct stale claims in the ui-sdk skill"*, `911474ee` toast region, `664ebd98` server `agentTools` import, `186f7483` unnamed actionless omission, `48900d3f` button-role Enter/Space) | Caught structurally by live `skillunit proof` (2/2 parent commits caught below) |
+| Historical (`#463`, `#990`, `#1722`, `#2076`, `#2081`, `#2040`) | Repeated manual skill-sync fixes (`dd7c5495`, `911474ee`, `664ebd98`, `186f7483`, `48900d3f`) | Caught structurally by live `skillunit proof` (2/2 parent commits caught below) |
 
 </details>
 
 <details>
 <summary>Build, historical checks and model scores</summary>
 
-- **SkillUnit build:** 4 files (`SKILL.md` 30 lines + 3 topic files; 274 lines / 14.7 KB vs. prose 9 files / 1,133 lines / 83.9 KB), 12 units (11 proved, 1 declared), `proof` `exit 0` (`1.6 s`), `test` `7/7` (`0.99`–`1.00`, `7,742 in / 311 out tokens`).
-- **Historical commits caught by `HEAD` proof:** `f14f42c7` (parent of `#2040` before button-role Enter/Space) → `exit 1` (`1.7 s`); `63621ef6` (parent of `#2081` before unnamed actionless omission) → `exit 1` (`1.7 s`).
-- **Author-independent blind eval (8 tasks, 52 checks/run, authored before `skill-out/` existed):**
-  - `gpt-4.1`: No skill `0/24` (`35/92` checks) · Prose `2/24` (`60/110` checks, `19,696` avg tokens) · SkillUnit `target` `3/24` (`72/114` checks, `20,575` avg tokens; `3/3` on `drift-agent-snapshot-closed`) · SkillUnit full `6/24` (`86/141` checks, `4,547` avg tokens; `3/3` on `drift-agent-snapshot-closed`)
-  - `gpt-4.1-mini`: No skill `0/24` (`42/102` checks) · Prose `3/24` (`67/132` checks) · SkillUnit `target` `3/24` (`71/117` checks; `3/3` on `drift-agent-snapshot-closed`) · SkillUnit full `3/24` (`71/135` checks; `69.1%` vs `43.9%` on drift-check checks)
+- **SkillUnit build:** 4 files (`SKILL.md` 30 lines + 3 topic files; 274 lines / 14.7 KB vs. prose 9 files / 1,133 lines / 83.9 KB), 12 units (11 proved, 1 declared), `proof` `exit 0` (`1.6 s`), `test` `7/7`.
+- **Historical commits caught by `HEAD` proof:** `f14f42c7` → `exit 1`; `63621ef6` → `exit 1`.
+- **Author-independent blind eval (8 tasks):**
+  - `claude-opus-5-5`: No skill `0/24` · Prose `8/24` (`74.8%` checks, `30,597` avg tokens) · SkillUnit `target` `9/24` (`77.6%` checks) · SkillUnit full `8/24` (`8,007` avg tokens, `-73.8%`)
+  - `claude-sonnet-5-5`: No skill `3/24` · Prose `7/24` (`81.5%` checks) · SkillUnit `target` `12/24` (`83.3%` checks) · SkillUnit full `8/24`
 
 </details>
 
@@ -349,105 +513,11 @@ In `skill-creator`, `schemas.md` and `grader-rubric.md` required `expectations` 
 <details>
 <summary>Build, historical checks and model scores</summary>
 
-- **SkillUnit build:** 4 files (`SKILL.md` 30 lines + 3 topic files; 263 lines / 12.7 KB vs. prose 5 files / 1,432 lines), 14 units (13 proved, 1 declared), `proof` `exit 0` (`0.3 s`), `test` `9/9` (`0.94`–`1.00`, `6,798 in / 354 out tokens`).
-- **Historical commits caught by `HEAD` proof:** `97d75bab` (parent of `#693`, before `MAX_SKILL_BYTES`, `checkSkillBundle`, `validateTriggerQueries`, `diagnostics`) → `exit 1` (`0.4 s`); `8d4de17` (`#535`) → `exit 1` (`0.4 s`).
-- **Author-independent blind eval (8 tasks, 43 checks/run, authored before `skill-out/` existed):**
-  - `gpt-4.1`: No skill `0/24` (`30/129` checks) · Prose `5/24` (`77/129` checks, `0/9` drift, `13,414` avg tokens) · SkillUnit `target` `16/24` (`115/129` checks, `9/9` drift, `13,200` avg tokens) · SkillUnit full `12/24` (`111/129` checks, `6/9` drift, `3,806` avg tokens)
-  - `gpt-4.1-mini`: No skill `0/24` (`34/129` checks) · Prose `6/24` (`74/129` checks, `0/9` drift) · SkillUnit `target` `11/24` (`104/129` checks, `3/9` drift) · SkillUnit full `18/24` (`119/129` checks, `6/9` drift)
-
-</details>
-
-### `dashersw/gea`
-
-The skill said `matchRoute` returned a `path`. The result contained only `pattern` and `params`.
-
-<details>
-<summary>What the skill said and what the code did</summary>
-
-[`dashersw/gea`](https://github.com/dashersw/gea) (MIT) · commit `46609c8` (`@geajs/core@1.5.1`, `@geajs/vite-plugin@1.5.0`) · created `2026-03-18` · 1,265 ⭐ · `node:test` · `.cursor/skills/gea-framework/SKILL.md` (556 lines, 277 code commits vs. 9 skill commits) · upstream fix PR: [#249](https://github.com/dashersw/gea/pull/249).
-
-| Ref | Claim in prose `SKILL.md` | Observed behavior at `46609c8` |
-| :--- | :--- | :--- |
-| [#223](https://github.com/dashersw/gea/issues/223) / [PR #227](https://github.com/dashersw/gea/pull/227) (open) | L95: *"Reassigning a primitive prop in the child updates only the child's DOM"* | `this.props` uses getter-only `Object.defineProperty`; `this.props.count = 99` throws `TypeError: Cannot set property count of #<Object> which has only a getter` |
-| [#242](https://github.com/dashersw/gea/issues/242) (open) | L365, L369: native (`click`) and React-style (`onClick`) event attrs both supported + `@geajs/mobile` `longTap`, `swipeRight` | Compiler lowercases after `on`; dispatching `CustomEvent('longTap')` gives `longTap={fn}` → `1`, `onLongTap={fn}` → `0` |
-| Live drift | L333: `matchRoute('/users/:id', '/users/42')` returns `{ path, pattern, params }` | Returns `{ pattern: '/users/:id', params: { id: '42' } }` (no `path` field) |
-| Live drift | L421–426: 4 JSX patterns listed as build-time compiler errors (`<{DynamicTag} />`, `{() => <div />}`, `export function Foo()`, `<>{items.map(...)}</>`) | 0 of 4 throw in `@geajs/vite-plugin@1.5.0`; actual compiler errors (`#168` reassigned `let` in `template()`, `template()` decorators, namespaced/member JSX tags) are absent |
-| [PR #219](https://github.com/dashersw/gea/pull/219) (`638ee01`, fixed) | Pre-`638ee01`: `<div {...props} />` listed as compiler error | HTML element spreads work since `638ee01`; component spreads dropped silently (`#198`) |
-
-</details>
-
-<details>
-<summary>Build, historical checks and model scores</summary>
-
-- **SkillUnit build:** 5 files (`SKILL.md` 62 lines + 4 topic files; 396 lines / 13.0 KB vs. prose 556 lines / 19.4 KB), 19 units (17 proved, 2 declared), `proof` `exit 0` (`1.0 s`), `test` `5/5` (`1.00`). Scope: `@geajs/core` + `@geajs/vite-plugin` (`@geajs/ssr`, `@geajs/ui`, `@geajs/mobile` views excluded).
-- **Historical commits caught by `HEAD` proof:** `26a605b` (CSS numeric auto-units) → `exit 1` (`1.1 s`); `45b1eb0` (parent of PR `#219` HTML spread) → `exit 1` (`1.1 s`).
-- **Pilot eval (8 tasks, 30 checks/run, 3 runs/task):**
-  - `gpt-4.1`: No skill `0/24` · Prose `24/24` (`90/90` checks) · SkillUnit `target` `24/24` (`90/90` checks) · SkillUnit full `24/24` (`90/90` checks)
-  - `gpt-4.1-mini`: No skill `3/24` · Prose `22/24` (`88/90` checks) · SkillUnit `24/24` (`90/90` checks)
-  - `gpt-4o-mini`: No skill `2/24` · Prose `20/24` (`80/90` checks) · SkillUnit `24/24` (`90/90` checks)
-
-</details>
-
-### `teng-lin/agent-fetch`
-
-The quick start used `npx agent-fetch`. The published package was scoped as `@teng-lin/agent-fetch`.
-
-<details>
-<summary>What the skill said and what the code did</summary>
-
-[`teng-lin/agent-fetch`](https://github.com/teng-lin/agent-fetch) (MIT) · commit `7632d13` (`@teng-lin/agent-fetch@0.1.6`) · created `2026-02-07` · 316 ⭐ · `vitest` · `skills/agent-fetch/SKILL.md` (162 lines, 48 `src/` commits vs. 4 skill commits) · upstream fix PR: [#8](https://github.com/teng-lin/agent-fetch/pull/8).
-
-| Ref | Claim in prose `SKILL.md` | Observed behavior at `7632d13` |
-| :--- | :--- | :--- |
-| Live drift | L21–24 & 21 commands: `npx agent-fetch --help` | `package.json` `"name"` is `@teng-lin/agent-fetch`; `registry.npmjs.org/agent-fetch` returns HTTP `404` while `@teng-lin%2Fagent-fetch` returns `200` |
-| Live drift | L122: `crawl "<url>" --include "*/blog/*" --exclude "**/archive/**"` | `UrlFrontier` matches `picomatch` on `URL.pathname` and filters `startUrl` itself at depth `0`: root URL with `*/blog/*` crawls `0` pages, `*` misses nested `/blog/2026/...`, and repeated `--include` overwrites the prior flag |
-| Live drift | L70–75 (`-q` = *"Markdown Only"*), L130–131 (`crawl --json` = *"Output as JSONL"*) | `crawl` outputs JSONL per page to stdout by default; `--json` additionally emits `CrawlSummary` (`type: "summary"`) on stdout; `-q` in `crawl` prints **URLs only**, not markdown |
-| Live drift | L8: *"using 7 extraction strategies"* | `CANDIDATE_PRIORITY` has 8 DOM strategies plus 6 HTTP/API/binary strategies (14 total) |
-| Live drift | L49–51 omits `--timeout`, `--proxy`, `AGENT_FETCH_COOKIE_FILE`, and programmatic API | `--timeout` (default `20000` ms), `--proxy`, SSRF checks, and 9 exported API functions exist in `src/cli.ts` and `src/index.ts` |
-| Historical (`2c58f63` → `ef53d60`) | Frozen at 113 lines for 37 days (45 commits across `v0.1.1`–`v0.1.6`) | `--version`, `--timeout`, `--select`/`--remove`/PDF/`crawl`, `--proxy`/`--cookie`, and `--cookie-file` ([PR #6](https://github.com/teng-lin/agent-fetch/pull/6)) shipped before `SKILL.md` was updated |
-
-</details>
-
-<details>
-<summary>Build, historical checks and model scores</summary>
-
-- **SkillUnit build:** 4 files (`SKILL.md` 48 lines + 3 topic files; 207 lines / 11.2 KB vs. prose 162 lines / 4.5 KB), 16 units (16 proved, 0 declared), `proof` `exit 0` (`0.9 s`), `test` `6/6` (`1.00`).
-- **Historical commits caught by `HEAD` proof:** `64ce8b7` (parent of PR `#6` `--cookie-file`) → `exit 1` (`1.0 s`); `cc21ef1` (parent of PR `#35` IPv6 SSRF fix) → `exit 1` (`1.0 s`).
-- **Pilot eval (8 tasks, 31 checks/run, 3 runs/task):**
-  - `gpt-4.1`: No skill `3/24` · Prose `12/24` (`75/93` checks) · SkillUnit `target` `22/24` (`91/93` checks, `9/9` drift) · SkillUnit full `24/24` (`93/93` checks)
-  - `gpt-4.1-mini`: No skill `3/24` · Prose `15/24` (`78/93` checks) · SkillUnit `24/24` (`93/93` checks)
-  - `gpt-4o-mini`: No skill `0/24` · Prose `14/24` (`72/93` checks) · SkillUnit `21/24` (`84/93` checks)
-
-</details>
-
-### `kaltwrk/spektral`
-
-The shader example omitted a required input, `@builtin(global_invocation_id)`. The runtime checks for it.
-
-<details>
-<summary>What the skill said and what the code did</summary>
-
-[`kaltwrk/spektral`](https://github.com/kaltwrk/spektral) (MIT) · commit `4acb4c5` (`spektral@0.17.2`) · created `2026-02-28` · 227 ⭐ · `vitest` (headless Node, no physical GPU) · `SKILL.md` (509 lines, 280 `packages/` commits vs. 13 skill commits) · upstream fix PR: [#75](https://github.com/kaltwrk/spektral/pull/75).
-
-| Ref | Claim in prose `SKILL.md` | Observed behavior at `4acb4c5` |
-| :--- | :--- | :--- |
-| [PR #35](https://github.com/kaltwrk/spektral/pull/35) (`a520031`, live) | L364, L366: *"Storage buffers are bound at group(1) in compute shaders; storage textures at group(2)."* (`ComputePass.resources` omitted) | Material storage resources are never auto-injected into compute shaders; every resource must be declared in `ComputePass({ resources })` in a single `@group(1)` (`@group(2)` does not exist) |
-| Live drift | L196 (under *Put in material*): *"`color` pipeline options for output encoding, tone mapping, HDR/SDR presentation..."* | `FragMaterialInput` has no `color` property (`TS2353`), and `defineMaterial` strips extra keys; `color?: ColorPipelineOptions` exists only on `<FragCanvas color={...} />` |
-| [PR #50](https://github.com/kaltwrk/spektral/pull/50) (`54fee5d`, live) | L131, L331: *"Keep `profilingWindow` finite and `> 0`."* | `applySchedulerPreset` / `frame-registry.ts` enforce `Number.isSafeInteger(value) && value >= 1 && value <= 10_000`; `120.5` or `10001` throws |
-| Live drift | L123: *"`ComputePass` shader must contain `@compute`, `@workgroup_size(...)`, and a `fn compute(...)` entrypoint."* | `assertComputeContract` also requires `@builtin(global_invocation_id)` in `fn compute(...)` |
-| [PR #62](https://github.com/kaltwrk/spektral/pull/62) (`8b5c4e1`, live) | L49: docs path `apps/web/src/lib/content/docs`; L65–77: canvas attr forwarding listed only under Vue | Docs moved to `apps/web/src/lib/site/content/docs/`; React and Svelte also forward native canvas attrs and block `width`/`height` |
-
-</details>
-
-<details>
-<summary>Build, historical checks and model scores</summary>
-
-- **SkillUnit build:** 5 files (`SKILL.md` 56 lines + 4 topic files; 317 lines / 16.5 KB vs. prose 509 lines / 23.3 KB), 18 units (17 proved, 1 declared), `proof` `exit 0` (`0.4 s`), `test` `8/8` (`0.88`–`1.00`).
-- **Historical commits caught by `HEAD` proof:** `d5de04d` (`0.17.1`, before texture UV flip) → `exit 1` (`0.5 s`); `7191aef` (`0.17.0`, before UV flip + React `usePointer` mount fix) → `exit 1` (`0.4 s`).
-- **Author-independent blind eval (8 tasks, 57 checks/run):**
-  - `gpt-4.1`: No skill `2/24` · Prose `9/24` (`92/159` checks) · SkillUnit `target` `15/24` (`126/159` checks) · SkillUnit full `14/24` (`141/159` checks)
-  - `gpt-4.1-mini`: No skill `2/24` · Prose `9/24` (`99/171` checks) · SkillUnit `target` `15/24` (`123/171` checks; `9/9` drift) · SkillUnit full `15/24` (`139/171` checks)
-- **Pilot eval (8 tasks, 32 checks/run):** `gpt-4.1-mini` No skill `0/24` · Prose `8/24` · SkillUnit `24/24`; `gpt-4o-mini` No skill `0/24` · Prose `3/24` · SkillUnit `12/24`.
+- **SkillUnit build:** 4 files (`SKILL.md` 30 lines + 3 topic files; 263 lines / 12.7 KB vs. prose 5 files / 1,432 lines), 14 units (13 proved, 1 declared), `proof` `exit 0` (`0.3 s`), `test` `9/9`.
+- **Historical commits caught by `HEAD` proof:** `97d75bab` → `exit 1`; `8d4de17` → `exit 1`.
+- **Author-independent blind eval (8 tasks, 43 checks/run):**
+  - `claude-opus-5-5`: No skill `3/24` · Prose `14/24` (`0/9` drift, `22,217` avg tokens) · SkillUnit `target` `24/24` (`100.0%`, `9/9` drift) · SkillUnit full `23/24` (`95.8%`, `8/9` drift, `6,594` avg tokens, `-70.3%`)
+  - `claude-sonnet-5-5`: No skill `0/24` · Prose `9/24` (`0/9` drift) · SkillUnit `target` `21/24` (`9/9` drift) · SkillUnit full `20/24` (`7/9` drift)
 
 </details>
 
@@ -475,12 +545,41 @@ The CLI required coordinates for creation commands. Several examples omitted bot
 <details>
 <summary>Build, historical checks and model scores</summary>
 
-- **SkillUnit build:** 5 files (`SKILL.md` 42 lines + 4 topic files; 245 lines / 12.8 KB vs. prose 674 lines / 18.7 KB), 13 units (12 proved, 1 declared), `proof` `exit 0` (`1.7 s`), `test` `7/7` (`0.90`–`1.00`). Scope: `packages/cli`, `packages/linter`, `packages/plugin` (`rpc.ts`, `query.ts`).
-- **Historical commits caught by `HEAD` proof:** `6ffadcc` (`v0.13.4`, before PR `#16` custom CDP port) → `exit 1` (`1.3 s`); `6835ab9` (before pipe transport) → `exit 1` (`1.3 s`).
+- **SkillUnit build:** 5 files (`SKILL.md` 42 lines + 4 topic files; 245 lines / 12.8 KB vs. prose 674 lines / 18.7 KB), 13 units (12 proved, 1 declared), `proof` `exit 0` (`1.7 s`), `test` `7/7`.
+- **Historical commits caught by `HEAD` proof:** `6ffadcc` → `exit 1`; `6835ab9` → `exit 1`.
 - **Author-independent blind eval (8 tasks, 53 checks/run):**
-  - `gpt-4.1`: No skill `0/24` · Prose `9/24` (`120/138` checks) · SkillUnit `target` `23/24` (`158/159` checks) · SkillUnit full `21/24` (`153/156` checks)
-  - `gpt-4.1-mini`: No skill `0/24` · Prose `6/24` (`117/138` checks) · SkillUnit `target` `13/24` (`137/148` checks) · SkillUnit full `12/24` (`144/156` checks)
-- **Pilot eval (8 tasks, 30 checks/run):** `gpt-4.1-mini` No skill `0/24` · Prose `11/24` · Prose+Ref `12/24` · SkillUnit `24/24`; `gpt-4o-mini` No skill `0/24` · Prose `8/24` · Prose+Ref `9/24` · SkillUnit `24/24`.
+  - `claude-opus-5-5`: No skill `11/24` (`45.8%`) · Prose `9/24` (`37.5%`, `0/9` drift) · SkillUnit `target` `24/24` (`100.0%`, `159/159` checks) · SkillUnit full `21/24` (`87.5%`, `6,597` avg tokens, `-25.4%`)
+  - `claude-sonnet-5-5`: No skill `7/24` · Prose `12/24` (`0/9` drift) · SkillUnit `target` `24/24` (`100.0%`, `159/159` checks) · SkillUnit full `21/24` (`87.5%`)
+
+</details>
+
+### `kaltwrk/spektral`
+
+The shader example omitted a required input, `@builtin(global_invocation_id)`. The runtime checks for it.
+
+<details>
+<summary>What the skill said and what the code did</summary>
+
+[`kaltwrk/spektral`](https://github.com/kaltwrk/spektral) (MIT) · commit `4acb4c5` (`spektral@0.17.2`) · created `2026-02-28` · 227 ⭐ · `vitest` (headless Node, no physical GPU) · `SKILL.md` (509 lines, 280 `packages/` commits vs. 13 skill commits) · upstream fix PR: [#75](https://github.com/kaltwrk/spektral/pull/75).
+
+| Ref | Claim in prose `SKILL.md` | Observed behavior at `4acb4c5` |
+| :--- | :--- | :--- |
+| [PR #35](https://github.com/kaltwrk/spektral/pull/35) (`a520031`, live) | L364, L366: *"Storage buffers are bound at group(1) in compute shaders; storage textures at group(2)."* (`ComputePass.resources` omitted) | Material storage resources are never auto-injected into compute shaders; every resource must be declared in `ComputePass({ resources })` in a single `@group(1)` (`@group(2)` does not exist) |
+| Live drift | L196 (under *Put in material*): *"`color` pipeline options for output encoding, tone mapping, HDR/SDR presentation..."* | `FragMaterialInput` has no `color` property (`TS2353`), and `defineMaterial` strips extra keys; `color?: ColorPipelineOptions` exists only on `<FragCanvas color={...} />` |
+| [PR #50](https://github.com/kaltwrk/spektral/pull/50) (`54fee5d`, live) | L131, L331: *"Keep `profilingWindow` finite and `> 0`."* | `applySchedulerPreset` / `frame-registry.ts` enforce `Number.isSafeInteger(value) && value >= 1 && value <= 10_000`; `120.5` or `10001` throws |
+| Live drift | L123: *"`ComputePass` shader must contain `@compute`, `@workgroup_size(...)`, and a `fn compute(...)` entrypoint."* | `assertComputeContract` also requires `@builtin(global_invocation_id)` in `fn compute(...)` |
+| [PR #62](https://github.com/kaltwrk/spektral/pull/62) (`8b5c4e1`, live) | L49: docs path `apps/web/src/lib/content/docs`; L65–77: canvas attr forwarding listed only under Vue | Docs moved to `apps/web/src/lib/site/content/docs/`; React and Svelte also forward native canvas attrs and block `width`/`height` |
+
+</details>
+
+<details>
+<summary>Build, historical checks and model scores</summary>
+
+- **SkillUnit build:** 5 files (`SKILL.md` 56 lines + 4 topic files; 317 lines / 16.5 KB vs. prose 509 lines / 23.3 KB), 18 units (17 proved, 1 declared), `proof` `exit 0` (`0.4 s`), `test` `8/8`.
+- **Historical commits caught by `HEAD` proof:** `d5de04d` → `exit 1`; `7191aef` → `exit 1`.
+- **Author-independent blind eval (8 tasks, 57 checks/run):**
+  - `claude-opus-5-5`: No skill `11/24` · Prose `14/24` (`5/9` drift) · SkillUnit `target` `20/24` (`9/9` drift, `97.1%` checks) · SkillUnit full `17/24` (`95.3%` checks, `-20.5%` tokens)
+  - `claude-sonnet-5-5`: No skill `5/24` · Prose `12/24` (`6/9` drift) · SkillUnit `target` `18/24` (`9/9` drift) · SkillUnit full `16/24` (`95.3%` checks)
 
 </details>
 
@@ -489,12 +588,6 @@ The CLI required coordinates for creation commands. Several examples omitted bot
 The existing skill recommended `--json` everywhere. For `export` and `schedule`, the CLI
 needed `--format json` to produce JSON instead of CSV, and `mcp-tools.md` omitted four
 registered `model_*` tools.
-
-All three skills passed 15/24 complete runs (`15/15` core CLI tasks and `0/9` multi-check
-MCP tasks, where a single missed check fails the run) with both GPT-4.1 and GPT-4.1 mini.
-On individual checks, `target` blocks led **87/108 (80.6%)** to **78/108 (72.2%)** on both
-GPT-4.1 and GPT-4.1 mini, while full generation scored **87/108 (80.6%)** on GPT-4.1 and
-**84/108 (77.8%)** on GPT-4.1 mini at 41.6% fewer input tokens (`5,095` vs. `8,722`).
 
 <details>
 <summary>What the skill said and what the code did</summary>
@@ -516,12 +609,39 @@ GPT-4.1 and GPT-4.1 mini, while full generation scored **87/108 (80.6%)** on GPT
 <details>
 <summary>Build, historical checks and model scores</summary>
 
-- **SkillUnit build:** 4 files (`SKILL.md` 70 lines + 3 topic files; 276 lines / 16.4 KB vs. prose 608 lines / 29.8 KB), 19 units (18 proved, 1 declared), `proof` `exit 0` (`5.9 s`), `test` `7/7` (`0.93`–`1.00`). Scope: headless CLI, `@ifc-lite/create`, `@ifc-lite/sdk`, live MCP tool catalog (viewer REST/bridge, OCI, `flow`, `bsdd`, `ids` excluded).
-- **Historical commits caught by `HEAD` proof:** `2630abef3` (before `model_door_topology`) → `exit 1` (`5.2 s`); `049e59f01` (before `--format geoparquet` & `props --id` guard) → `exit 1` (`3.5 s`).
+- **SkillUnit build:** 4 files (`SKILL.md` 70 lines + 3 topic files; 276 lines / 16.4 KB vs. prose 608 lines / 29.8 KB), 19 units (18 proved, 1 declared), `proof` `exit 0` (`5.9 s`), `test` `7/7`.
+- **Historical commits caught by `HEAD` proof:** `2630abef3` → `exit 1`; `049e59f01` → `exit 1`.
 - **Author-independent blind eval (8 tasks, 36 checks/run):**
-  - `gpt-4.1`: No skill `0/24` (`6/108` checks) · Prose `15/24` (`78/108` checks, `72.2%`, `8,722` avg tokens) · SkillUnit `target` `15/24` (`87/108` checks, `80.6%`, `11,303` avg tokens) · SkillUnit full `15/24` (`87/108` checks, `80.6%`, `5,095` avg tokens)
-  - `gpt-4.1-mini`: No skill `0/24` (`6/108` checks) · Prose `15/24` (`78/108` checks, `72.2%`, `8,722` avg tokens) · SkillUnit `target` `15/24` (`87/108` checks, `80.6%`, `11,303` avg tokens) · SkillUnit full `15/24` (`84/108` checks, `77.8%`, `5,095` avg tokens)
-- **Pilot eval (8 tasks, 31 checks/run):** `gpt-4.1-mini` No skill `0/24` · Prose `12/24` · SkillUnit `24/24`; `gpt-4o-mini` No skill `0/24` · Prose `12/24` · SkillUnit `24/24`.
+  - `claude-opus-5-5`: No skill `12/24` · Prose `15/24` (`72.2%` checks, `14,166` avg tokens) · SkillUnit `target` `18/24` (`75.0%`, `83.3%` checks) · SkillUnit full `15/24` (`79.6%` checks, `8,259` avg tokens, `-41.7%`)
+  - `claude-sonnet-5-5`: No skill `4/24` · Prose `15/24` (`72.2%` checks) · SkillUnit `target` `18/24` (`75.0%`, `84.3%` checks) · SkillUnit full `15/24` (`81.5%` checks)
+
+</details>
+
+### `dashersw/gea` *(earlier pilot; excluded from Claude 5.5 aggregate)*
+
+The skill said `matchRoute` returned a `path`. The result contained only `pattern` and `params`.
+
+<details>
+<summary>What the skill said, what the code did, and scores</summary>
+
+[`dashersw/gea`](https://github.com/dashersw/gea) (MIT) · commit `46609c8` (`@geajs/core@1.5.1`, `@geajs/vite-plugin@1.5.0`) · created `2026-03-18` · 1,265 ⭐ · `node:test` · `.cursor/skills/gea-framework/SKILL.md` (556 lines) · upstream fix PR: [#249](https://github.com/dashersw/gea/pull/249).
+
+- **Live drift found:** `this.props` is getter-only (reassignment throws `TypeError`, `#223`); compiler lowercases `on*` event attrs (`#242`); `matchRoute` returns `{ pattern, params }` with no `path`; 4 JSX patterns listed as compiler errors no longer throw in `1.5.0`.
+- **Claude 5.5 note (failed `<60%` no-skill gate):** `claude-opus-5-5`: No skill `24/24 (100.0%)` · Prose `21/24 (87.5%)` *(outdated prose degraded a 100% baseline)* · SkillUnit `target` `24/24 (100.0%)` · SkillUnit full `24/24 (100.0%)`. `claude-sonnet-5-5`: No skill `20/24 (83.3%)` · Prose `21/24 (87.5%)` · SkillUnit `target` `24/24 (100.0%)` · SkillUnit full `22/24 (91.7%)`.
+
+</details>
+
+### `teng-lin/agent-fetch` *(earlier pilot; excluded from Claude 5.5 aggregate)*
+
+The quick start used `npx agent-fetch`. The published package was scoped as `@teng-lin/agent-fetch`.
+
+<details>
+<summary>What the skill said, what the code did, and scores</summary>
+
+[`teng-lin/agent-fetch`](https://github.com/teng-lin/agent-fetch) (MIT) · commit `7632d13` (`@teng-lin/agent-fetch@0.1.6`) · created `2026-02-07` · 316 ⭐ · `vitest` · `skills/agent-fetch/SKILL.md` (162 lines) · upstream fix PR: [#8](https://github.com/teng-lin/agent-fetch/pull/8).
+
+- **Live drift found:** `npx agent-fetch` returns npm `404` (package is `@teng-lin/agent-fetch`); `crawl --include "*/blog/*"` matches `URL.pathname` and filters `startUrl` at depth 0; `crawl -q` prints URLs only (not Markdown); 14 extraction strategies vs. 7 listed.
+- **Claude 5.5 note (failed `<60%` no-skill gate on Opus 5.5):** `claude-opus-5-5` No skill scored `18/24 (75.0%)`. `claude-sonnet-5-5`: No skill `6/24 (25.0%)` · Prose `15/24 (62.5%)` · SkillUnit `target` `23/24 (95.8%)` · SkillUnit full `24/24 (100.0%)`.
 
 </details>
 
