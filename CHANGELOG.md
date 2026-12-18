@@ -1,3 +1,17 @@
+## 0.7.0 (2026-12-18)
+
+### 🚀 Features
+
+- ⚠️  add Fix & protect all and Protect the rest, and mark built skill files ([#27](https://github.com/Elecash/skillunit/pull/27))
+
+### ⚠️  Breaking Changes
+
+- add Fix & protect all and Protect the rest, and mark built skill files  ([#27](https://github.com/Elecash/skillunit/pull/27))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.6.5 (2026-12-16)
 
 ### 🩹 Fixes
