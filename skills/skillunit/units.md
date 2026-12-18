@@ -66,7 +66,7 @@ When: a test writes any text of the skill.
 
 Do: write the skill as code in prose: every claim comes from a test that checks it, or from a value or a name of the code. Text that no test builds, the text of a `setup()` and a unit with no body, carries from the code the value or the name it stands on, with `key()`, a `name`, or a constant listed in `values`, so a change in the code changes its line and the proof stops there. A claim is written once: another unit names it, or builds its words from the same value of the code.
 
-Even when: the text is advice that is right today: advice to leave an option off stands on the default of that option, and only with the default in its line does a change of the default show there.
+Even when: the text is advice in a unit with no body that a question already checks: the question checks how an agent reads the advice, not the code, so advice to leave an option off still names the default it stands on, and only with the default in its line does a change of the default show there.
 
 ### rule: setup-text-from-code
 
