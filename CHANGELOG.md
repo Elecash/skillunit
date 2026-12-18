@@ -1,3 +1,13 @@
+## 0.7.1 (2026-12-18)
+
+### 🩹 Fixes
+
+- **skill:** say that a question does not stand in for the default an advice rests on ([#28](https://github.com/Elecash/skillunit/pull/28))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.0 (2026-12-18)
 
 ### 🚀 Features
