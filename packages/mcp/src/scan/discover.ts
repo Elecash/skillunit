@@ -17,30 +17,39 @@ export interface DiscoveryResult {
   incompleteReasons: string[];
 }
 
-const DEFAULT_MAX_MD_FILES = 64;
+const DEFAULT_MAX_MD_FILES = 256;
 const DEFAULT_MAX_MD_BYTES = 256 * 1024;
 const DEFAULT_MAX_REF_DEPTH = 4;
 
+const REPO_META_DOCS = new Set([
+  'readme.md',
+  'changelog.md',
+  'contributing.md',
+  'code_of_conduct.md',
+  'security.md',
+  'claude.md',
+  'agents.md',
+  'license.md',
+  'skill.md',
+]);
+
 /**
- * Matches standard skill locations anywhere in the repository (excluding tests, fixtures,
- * vendored trees, and node_modules):
+ * Matches `SKILL.md` files anywhere in the repository, excluding tests, fixtures,
+ * snapshots, vendored trees, build outputs, and `node_modules`:
  * - root `SKILL.md`
- * - `(any-dir/)?(skills|.agents/skills|.claude/skills|.cursor/skills)/**\/SKILL.md`
+ * - standard trees (`skills/`, `.agents/skills/`, `.claude/skills/`, `.cursor/skills/`)
+ * - singular `skill/SKILL.md`, `integrations/<name>/SKILL.md`, package-local `SKILL.md`, etc.
  */
 export function isStandardSkillPath(relPath: string): boolean {
   const p = normalizeRelPath(relPath);
   if (
-    /(?:^|\/)(?:node_modules|vendor|dist|build|__tests__|__fixtures__|fixtures|test|tests|evals\/fixtures)\//.test(
+    /(?:^|\/)(?:node_modules|vendor|dist|build|__tests__|__fixtures__|__snapshots__|fixtures|testdata|test|tests|evals\/fixtures|\.git)\//.test(
       p,
     )
   ) {
     return false;
   }
-  if (p === 'SKILL.md') return true;
-  if (/(?:^|\/)(?:skills|\.agents\/skills|\.claude\/skills|\.cursor\/skills)\/(?:.+\/)?SKILL\.md$/.test(p)) {
-    return true;
-  }
-  return false;
+  return p === 'SKILL.md' || p.endsWith('/SKILL.md');
 }
 
 function stripInlineCodeSpans(line: string): string {
@@ -48,8 +57,30 @@ function stripInlineCodeSpans(line: string): string {
   return line.replace(/(`+)[^`]*?\1/g, (m) => ' '.repeat(m.length));
 }
 
+const RELATIVE_MD_SPAN = /^(?:\.\.?\/)*[A-Za-z0-9@._-]+(?:\/[A-Za-z0-9@._-]+)*\.md$/;
+
+function extractBacktickMarkdownPaths(line: string): string[] {
+  const targets: string[] = [];
+  for (const m of line.matchAll(/(`+)([^`]+?)\1/g)) {
+    const raw = m[2]!.trim().split('#')[0]!.split('?')[0]!.trim();
+    if (!raw || /^https?:\/\//i.test(raw) || /^mailto:/i.test(raw)) continue;
+    if (!RELATIVE_MD_SPAN.test(raw)) continue;
+    const base = posix.basename(raw).toLowerCase();
+    if (REPO_META_DOCS.has(base)) continue;
+    targets.push(raw);
+  }
+  return targets;
+}
+
 function extractRelativeMarkdownLinks(content: string): string[] {
   const targets: string[] = [];
+  const seen = new Set<string>();
+  const add = (raw: string) => {
+    if (!seen.has(raw)) {
+      seen.add(raw);
+      targets.push(raw);
+    }
+  };
   const lines = content.split('\n');
   let inFence = false;
   let fenceChar = '';
@@ -76,7 +107,10 @@ function extractRelativeMarkdownLinks(content: string): string[] {
       const raw = m[1]!.split('#')[0]!.split('?')[0]!.trim();
       if (!raw || /^https?:\/\//i.test(raw) || /^mailto:/i.test(raw)) continue;
       if (!raw.toLowerCase().endsWith('.md')) continue;
-      targets.push(raw);
+      add(raw);
+    }
+    for (const raw of extractBacktickMarkdownPaths(line)) {
+      add(raw);
     }
   }
   return targets;
