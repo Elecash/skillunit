@@ -55,6 +55,8 @@ name: tinyfetch
 description: Make HTTP requests to JSON APIs with tinyfetch. Use when code calls an HTTP API through tinyfetch, or when the user asks for retries with `retry`, timeouts with `timeout` or error handling on such calls.
 ---
 
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # tinyfetch
 
 tinyfetch is a small HTTP client for JSON APIs, built on `fetch`.
@@ -79,6 +81,8 @@ import { tf } from "tinyfetch";
 Every number, option name, and code example in the built Markdown is guaranteed to match the passing test suite:
 
 ````markdown
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # tinyfetch — retry
 
 Which failed requests `retry` sends again, how often, and how long `retryDelay` waits in between.

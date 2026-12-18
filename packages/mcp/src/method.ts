@@ -8,7 +8,7 @@ export const METHOD: readonly string[] = [
   'Report only what the code contradicts, with both citations: the skill lines and the code lines, each with words quoted from them.',
   `Send the findings to \`${TOOL_NAMES.check}\` and correct what it rejects.`,
   'Say what you could not check.',
-  `Call \`${TOOL_NAMES.review}\` once, at the end.`,
+  `Call \`${TOOL_NAMES.review}\` once, at the end, also when there are no findings.`,
   'Give progress in the chat.',
 ];
 

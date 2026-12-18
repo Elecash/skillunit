@@ -1,8 +1,10 @@
 /** Builds the review from checked findings: no store, the same input gives the same review. */
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
+import type { SkillFiles } from './findings.js';
+import { skillPassages } from './passages.js';
 import { inspectSnapshot } from './security.js';
-import { fileChanges, formatRange, type AuditReview, type ReviewFinding } from './review.js';
+import { fileChanges, formatRange, type AuditReview, type FilePassages, type ReviewFinding } from './review.js';
 
 interface Overlap {
   path: string;
@@ -25,10 +27,10 @@ export function overlappingFixes(findings: ReviewFinding[]): Overlap[] {
   return overlaps;
 }
 
-/** A digest of the findings as sent, of the lines they cite and of `notChecked`. */
-function reviewId(findings: ReviewFinding[], notChecked: string[]): string {
+/** A digest of the findings as sent, of the lines they cite, of `notChecked` and of the passages: a changed block changes it. */
+function reviewId(findings: ReviewFinding[], notChecked: string[], passages: FilePassages[]): string {
   const hash = createHash('sha256');
-  hash.update(JSON.stringify({ findings: findings.map((f) => f.input), notChecked }));
+  hash.update(JSON.stringify({ findings: findings.map((f) => f.input), notChecked, passages }));
   for (const f of findings) {
     for (const cited of [f.doc, f.source]) {
       if (!cited) continue;
@@ -38,10 +40,11 @@ function reviewId(findings: ReviewFinding[], notChecked: string[]): string {
   return `rev-${hash.digest('hex').slice(0, 16)}`;
 }
 
-export function buildReview(root: string, findings: ReviewFinding[], notChecked: string[]): AuditReview {
+export function buildReview(root: string, findings: ReviewFinding[], notChecked: string[], skillFiles: Pick<SkillFiles, 'skills'>): AuditReview {
   const snapshot = inspectSnapshot(root);
+  const passages = skillPassages(root, skillFiles.skills);
   return {
-    reviewId: reviewId(findings, notChecked),
+    reviewId: reviewId(findings, notChecked, passages),
     root,
     project: basename(root),
     commit: snapshot.commit,
@@ -49,5 +52,6 @@ export function buildReview(root: string, findings: ReviewFinding[], notChecked:
     findings,
     files: fileChanges(findings),
     notChecked,
+    passages,
   };
 }

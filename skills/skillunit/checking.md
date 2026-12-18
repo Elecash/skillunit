@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # SkillUnit — building and checking
 
 What each command checks, the options it takes, and what it reports.

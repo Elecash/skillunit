@@ -3,6 +3,8 @@ name: tinylib
 description: Use when setting or reading a timeout in tinylib.
 ---
 
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # tinylib
 
 How long a tinylib request waits before it gives up.

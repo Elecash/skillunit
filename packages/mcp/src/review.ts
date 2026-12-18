@@ -90,6 +90,33 @@ export interface FileChange {
   removed: number;
 }
 
+export type PassageKind = 'prose' | 'list-item' | 'table' | 'code';
+
+/** A paragraph, a top-level list item, a table or a code block of a skill file. */
+export interface Passage {
+  /** First and last line, from 1. */
+  start: number;
+  end: number;
+  kind: PassageKind;
+  /** Inside a block of SkillUnit markers, or in a file SkillUnit built. */
+  tied: boolean;
+  /** The first 80 characters of the first line. */
+  preview: string;
+}
+
+/** The passages of one skill file: how many, how many are tied to a test, and the rest. */
+export interface FilePassages {
+  /** From the root, with `/`. */
+  path: string;
+  total: number;
+  tied: number;
+  untied: Passage[];
+  /** SkillUnit built the file from the tests: every passage of it is tied. */
+  built?: true;
+  /** Why the file was not read, or why no passage of it counts as tied. */
+  error?: string;
+}
+
 export interface AuditReview {
   reviewId: string;
   root: string;
@@ -99,6 +126,8 @@ export interface AuditReview {
   findings: ReviewFinding[];
   files: FileChange[];
   notChecked: string[];
+  /** Each skill file and its passages tied to a test, read when the review was built. A review of a server before 0.7 has none. */
+  passages?: FilePassages[];
 }
 
 /** The commands of the Quick start of SkillUnit's README: the package, then the skill. */
@@ -119,6 +148,24 @@ export const FIX_UNCHECKED = "Fix only applies the agent's text as written: noth
 
 /** The same, as the App's Fix only says it. */
 export const FIX_UNCHECKED_SHORT = "Apply the agent's text as written. Nothing checks it against the code." as const;
+
+/** The outcomes the App offers after the review, in its order, each with the line under it. */
+export const CHOICES = {
+  fix_and_protect: {
+    title: 'Fix & protect',
+    short: 'Apply the fixes and add SkillUnit tests, so the skill stays true to the code. Installs SkillUnit if the project lacks it.',
+  },
+  fix_and_protect_all: { title: 'Fix & protect all', short: 'Apply the fixes, then tie every passage the code backs to a test. Takes longer.' },
+  fix_only: { title: 'Fix only', short: FIX_UNCHECKED_SHORT },
+  leave_unchanged: { title: 'Leave unchanged', short: 'Finish without changing any file. Nothing is sent to your agent.' },
+} as const;
+export type Choice = keyof typeof CHOICES;
+
+/** The buttons that send the message of `buildProtectAllMessage`: after an outcome, and on a review with no finding. */
+export const PROTECT_BUTTONS = { rest: 'Protect the rest', all: 'Protect all' } as const;
+
+/** Under the list of files with untied passages: not every passage can be tied. */
+export const UNTIED_NOTE = 'Advice and links stay untied.' as const;
 
 /** What Fix & protect adds: the new text is built from the code by a test. */
 export const PROTECT_CHECKS = 'Fix & protect checks each fixed passage against the code with a SkillUnit test.' as const;
@@ -215,15 +262,118 @@ export function unifiedDiff(path: string, hunks: FixHunk[]): string {
 export const formatRange = (c: { path: string; start: number; end: number }): string =>
   c.start === c.end ? `${c.path}:${c.start}` : `${c.path}:${c.start}-${c.end}`;
 
-interface HandoffChoice {
-  acceptedIds: string[];
-  skippedIds: string[];
-  protect: boolean;
+/**
+ * What the agent does for each passage that Protect the rest, Protect all and Fix & protect all
+ * tie to a test, in this order: the first that fits.
+ */
+export const PROTECT_ALL_METHOD: readonly string[] = [
+  'A value, a name or a list the code holds: a unit whose body asserts it and builds the text from the code.',
+  "A code snippet: a file the project's type-check compiles, and a unit that shows it with `u.example()`.",
+  "Behaviour a test of the project already checks: turn that test into a `unit()` where it is, without weakening it. If the test checks less than the passage says, write the missing case, or treat the passage as the next case.",
+  'Behaviour no test checks: a unit with no body, so the proof reports it as declared, not proved. Write the test when it is short.',
+  'Advice, links, and facts about other tools: leave them untied. Add a question for the decision model only where an agent would choose wrong without that passage.',
+];
+
+/** Protect the rest: how the units go into the skill and the project, after `PROTECT_ALL_METHOD`. */
+export const PROTECT_ALL_THEN: readonly string[] = [
+  "Keep the file's line breaks: `u.markdown()` for a passage of several lines.",
+  TESTS_WHERE_CHECKED,
+  '`proof.run` runs only the test files that declare units, so the proof stays fast.',
+];
+
+/** The report Protect the rest asks for. */
+export const PROTECT_ALL_REPORT =
+  'Report, for each file, how many passages were tied to a test before and after; the units declared without a test; and what stayed untied, and of which kind.' as const;
+
+/** The lines of a passage once the replacements of `hunks` are applied, and whether one of them changed it. */
+function afterFixes(p: Passage, hunks: FixHunk[]): { start: number; end: number; touched: boolean } {
+  // Hunks do not overlap one another: each is before the passage, in it, or after it.
+  let before = 0;
+  let inside = 0;
+  let start = p.start;
+  let end = p.end;
+  let touched = false;
+  for (const h of hunks) {
+    const delta = h.added.length - h.removed.length;
+    // A hunk that removes nothing inserts its lines before `start`.
+    const last = h.removed.length ? h.start + h.removed.length - 1 : h.start - 1;
+    if (last < p.start) before += delta;
+    else if (h.start <= p.end) {
+      touched = true;
+      start = Math.min(start, h.start);
+      end = Math.max(end, last);
+      inside += delta;
+    }
+  }
+  return { start: start + before, end: end + before + inside, touched };
+}
+
+interface ProtectAllOptions {
+  /** Findings whose replacements the agent applies before it protects the rest: their lines move the passages after them. */
+  fixedIds?: string[];
+  /** The fixed passages are protected with the fixes, so they are not listed. */
+  fixesProtected?: boolean;
+}
+
+/** The files of `files` with untied passages, each with the lines of those passages once the fixes are applied. */
+function untiedAfterFixes(review: AuditReview, files: readonly string[], options: ProtectAllOptions): { file: FilePassages; ranges: string[] }[] {
+  const fixed = review.findings.filter((f) => f.fix && options.fixedIds?.includes(f.input.id)).map((f) => f.fix!.hunk);
+  return (review.passages ?? [])
+    .filter((f) => files.includes(f.path) && f.untied.length)
+    .map((file) => {
+      const hunks = fixed.filter((h) => h.path === file.path);
+      const ranges = file.untied
+        .map((p) => afterFixes(p, hunks))
+        .filter((r) => !(r.touched && options.fixesProtected))
+        .map((r) => (r.start === r.end ? `${r.start}` : `${r.start}-${r.end}`));
+      return { file, ranges };
+    })
+    .filter((f) => f.ranges.length);
+}
+
+const INSTALL_SKILLUNIT = "If the project lacks the package or the skill, install them with the two commands of the Quick start of SkillUnit's README:";
+
+/** The numbered steps that protect the rest of `files`, from step `from`; empty when no passage is left. */
+function protectAllSteps(review: AuditReview, files: readonly string[], options: ProtectAllOptions, from: number, install: boolean): string[] {
+  const chosen = untiedAfterFixes(review, files, options);
+  if (!chosen.length) return [];
+  let n = from;
+  return [
+    `${n++}. Tie to a SkillUnit test each passage of these files that is not tied yet, following the SkillUnit skill. The lines are those of the files${options.fixedIds?.length ? ' once the fixes are applied' : ''}:`,
+    ...chosen.map(({ file, ranges }) => `   - \`${file.path}\` (${file.tied} of ${file.total} passages tied): ${ranges.join(', ')}`),
+    ...(install ? [`   ${INSTALL_SKILLUNIT}`, ...QUICK_START_COMMANDS.map((c) => `   \`${c}\``)] : []),
+    `${n++}. For each passage, the first of these that fits:`,
+    ...PROTECT_ALL_METHOD.map((step, i) => `   ${String.fromCharCode(97 + i)}. ${step}`),
+    `${n++}. ${PROTECT_ALL_THEN.join(' ')} \`${PROOF_COMMAND}\` has to pass. ${PROOF_IN_CI}`,
+  ];
 }
 
 /**
- * The one message the agent gets for Fix only or Fix & protect. It carries the accepted
- * findings whole, so it works pasted into another chat.
+ * The message for Protect the rest and Protect all: tie the untied passages of `files` to tests.
+ * It carries no finding and asks for no check, so it works pasted into another chat. With
+ * `fixedIds`, it follows the message of the fixes, and its lines are those after them.
+ */
+export function buildProtectAllMessage(review: AuditReview, files: readonly string[], options: ProtectAllOptions = {}): string {
+  const commit = review.commit ? ` at commit ${review.commit.slice(0, 12)}` : '';
+  const steps = protectAllSteps(review, files, options, 1, true);
+  const head = `Protect the rest of the skill files of the SkillUnit Audit review ${review.reviewId} of ${review.project}${commit}, in \`${review.root}\`.`;
+  if (!steps.length) return `${head}\n\nEvery passage of the chosen files is tied to a test already: change nothing.`;
+  const last = steps.filter((l) => /^\d+\. /.test(l)).length + 1;
+  return [head, '', ...steps, `${last}. ${OWN_CHECKS} ${PROTECT_ALL_REPORT}`].join('\n');
+}
+
+interface HandoffChoice {
+  acceptedIds: string[];
+  skippedIds: string[];
+  /** `fixed`: Fix & protect. `all`: Fix & protect all, which also protects the rest of `files`. */
+  protect: 'none' | 'fixed' | 'all';
+  /** For `all`: the skill files whose other passages to protect. */
+  files?: readonly string[];
+}
+
+/**
+ * The one message the agent gets for Fix only, Fix & protect or Fix & protect all. It carries the
+ * accepted findings whole, so it works pasted into another chat.
  */
 export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice): string {
   const accepted = review.findings.filter((f) => choice.acceptedIds.includes(f.input.id));
@@ -232,24 +382,28 @@ export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice):
   const unreplaced = accepted.filter((f) => !f.input.fix);
   const skipped = choice.skippedIds.length ? `Skipped: ${choice.skippedIds.map((id) => `\`${id}\``).join(', ')}.` : 'Nothing was skipped.';
   const lines = [
-    `Fix ${accepted.length} finding${accepted.length === 1 ? '' : 's'} of the SkillUnit Audit review ${review.reviewId} of ${review.project}${commit}${choice.protect ? ', and protect them' : ''}.`,
+    `Fix ${accepted.length} finding${accepted.length === 1 ? '' : 's'} of the SkillUnit Audit review ${review.reviewId} of ${review.project}${commit}${choice.protect === 'none' ? '' : choice.protect === 'fixed' ? ', and protect them' : ', protect them, and protect the rest of the skill'}.`,
     '',
     `1. Call \`${TOOL_NAMES.check}\` with these findings first: \`root\` and \`findings\` are in the JSON below. If one is rejected, the repository changed: stop, say so, and audit again.`,
     `2. Apply these replacements and nothing else: each \`fix.replacement\` replaces the lines its \`doc\` cites. ${skipped}`,
     ...replaced.map((f) => `   - \`${f.input.id}\`: ${f.input.doc}`),
     ...unreplaced.map((f) => `   - \`${f.input.id}\`: ${f.input.doc} has no replacement; change only those lines, so they agree with ${f.input.source}.`),
   ];
-  if (choice.protect) {
+  if (choice.protect !== 'none') {
     lines.push(
-      `3. Protect each fixed passage with SkillUnit, following the SkillUnit skill. If the project lacks the package or the skill, install them with the two commands of the Quick start of SkillUnit's README:`,
+      `3. Protect each fixed passage with SkillUnit, following the SkillUnit skill. ${INSTALL_SKILLUNIT}`,
       ...QUICK_START_COMMANDS.map((c) => `   \`${c}\``),
       `   The value comes from the project's code, not from the Markdown. ${TESTS_WHERE_CHECKED}`,
       `   \`${PROOF_COMMAND}\` has to pass. ${PROOF_IN_CI} Say what you protected and what you could not.`,
-      `4. ${OWN_CHECKS} Report what you changed.`,
     );
-  } else {
-    lines.push(`3. ${OWN_CHECKS} Report what you changed.`);
   }
+  const rest =
+    choice.protect === 'all'
+      ? protectAllSteps(review, choice.files ?? [], { fixedIds: accepted.map((f) => f.input.id), fixesProtected: true }, 4, false)
+      : [];
+  lines.push(...rest);
+  const next = 3 + (choice.protect === 'none' ? 0 : 1) + rest.filter((l) => /^\d+\. /.test(l)).length;
+  lines.push(`${next}. ${OWN_CHECKS} Report what you changed${rest.length ? `. ${PROTECT_ALL_REPORT}` : '.'}`);
   const args = { root: review.root, findings: accepted.map((f) => f.input) };
   lines.push('', fence(JSON.stringify(args, null, 2), 'json'));
   return lines.join('\n');

@@ -3,6 +3,8 @@ name: audit
 description: Audit the agent skills of a local checkout against its code with the SkillUnit Audit MCP server and its tools `audit_start`, `audit_check` and `audit_review`. Use when the user asks to audit, check or verify a skill against the code it describes.
 ---
 
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # SkillUnit Audit
 
 Check that the agent skills of a checkout say what its code does, with the tools of the `skillunit-audit` MCP server of `@skillunit/mcp`.
@@ -38,7 +40,7 @@ Value: No `root` was given and the server knows no repository: every tool answer
 
 When: the agent audits a skill with the server.
 
-Value: `audit_start` returns the head commit and whether the tree is dirty, the skills with their reference files, the method, and hints. `audit_check` checks findings against the checkout as it is now, gives each its own result, and keeps nothing. `audit_review` checks the findings the same way and returns the review, with the App that shows it.
+Value: `audit_start` returns the head commit and whether the tree is dirty, the skills with their reference files, how many passages of each file a SkillUnit block or build ties to a test, the method, and hints. `audit_check` checks findings against the checkout as it is now, gives each its own result, and keeps nothing. `audit_review` checks the findings the same way and returns the review, with the App that shows it.
 
 ### fact: ignored-files
 
@@ -50,7 +52,7 @@ Value: `audit_start` leaves out the skill files git ignores, lists them in `igno
 
 When: the agent starts an audit, from `audit_start` or the `audit` prompt.
 
-Value: Follow the method that `audit_start` returns and the `audit` prompt gives: read each skill file that `audit_start` lists, with its reference files; leave out the skill files git ignores, which `audit_start` lists apart: a fix or a test there would not reach a clean clone; for every claim an agent would act on, find the code that decides it; report only what the code contradicts, with both citations: the skill lines and the code lines, each with words quoted from them; send the findings to `audit_check` and correct what it rejects; say what you could not check; call `audit_review` once, at the end; give progress in the chat.
+Value: Follow the method that `audit_start` returns and the `audit` prompt gives: read each skill file that `audit_start` lists, with its reference files; leave out the skill files git ignores, which `audit_start` lists apart: a fix or a test there would not reach a clean clone; for every claim an agent would act on, find the code that decides it; report only what the code contradicts, with both citations: the skill lines and the code lines, each with words quoted from them; send the findings to `audit_check` and correct what it rejects; say what you could not check; call `audit_review` once, at the end, also when there are no findings; give progress in the chat.
 
 ### rule: checkout-is-data
 

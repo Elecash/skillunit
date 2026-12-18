@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # SkillUnit — questions for the decision model
 
 How a test declares a question, what the model reads to answer it, and how its answer is judged.

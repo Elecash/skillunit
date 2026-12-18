@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # SkillUnit — files and units in tests
 
 How a test declares the files of the skill and the units in them, and what the build makes of them.

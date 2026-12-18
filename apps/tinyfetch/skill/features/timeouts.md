@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # tinyfetch — timeout and signal
 
 How long `timeout` lets a request wait for the server, and how `signal` stops it sooner.

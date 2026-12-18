@@ -9,7 +9,18 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { chromium, type Browser, type FrameLocator, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { FIX_UNCHECKED_SHORT, OWN_CHECKS, PROOF_IN_CI, QUICK_START_COMMANDS, TESTS_WHERE_CHECKED, TOOL_NAMES, createAuditMcpServer, type AuditReview } from '../../../packages/mcp/dist/index.js';
+import {
+  FIX_UNCHECKED_SHORT,
+  OWN_CHECKS,
+  PROOF_IN_CI,
+  PROTECT_ALL_METHOD,
+  PROTECT_ALL_REPORT,
+  QUICK_START_COMMANDS,
+  TESTS_WHERE_CHECKED,
+  TOOL_NAMES,
+  createAuditMcpServer,
+  type AuditReview,
+} from '../../../packages/mcp/dist/index.js';
 
 const WORKSPACE_ROOT = resolve(process.cwd(), '../..');
 const APP_HTML = readFileSync(resolve(WORKSPACE_ROOT, 'apps/audit-ui/dist/audit-app.html'), 'utf8');
@@ -240,8 +251,7 @@ describe('the App renders the review alone', () => {
       expect(await app.locator('.file-row').nth(0).getAttribute('data-file-path')).toBe('skills/settings/SKILL.md');
       expect(await app.locator('.file-row').nth(0).locator('.file-counts').innerText()).toMatch(/\+4\s*−4/);
       expect(await app.locator('.file-row').nth(1).locator('.file-counts').innerText()).toMatch(/\+4\s*−4/);
-      expect(await app.locator('.choice-card').count()).toBe(3);
-      expect(await app.locator('.choice-card').nth(0).getAttribute('data-choice')).toBe('fix_and_protect');
+      expect(await app.locator('.choice-card').evaluateAll((cards) => cards.map((c) => c.getAttribute('data-choice')))).toEqual(['fix_and_protect', 'fix_and_protect_all', 'fix_only', 'leave_unchanged']);
       expect(await app.locator('.choice-card.selected').getAttribute('data-choice')).toBe('fix_and_protect');
       expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toContain('add SkillUnit tests');
       expect(await app.locator('[data-choice="fix_only"] .choice-desc').innerText()).toBe(FIX_UNCHECKED_SHORT);
@@ -370,3 +380,166 @@ describe('the App renders the review alone', () => {
     }
   });
 });
+
+/** The skill files of the checkout and the passages of each: the settings, the link, the limits. */
+const SKILL_FILE = 'skills/settings/SKILL.md';
+const LIMITS_FILE = 'skills/settings/references/limits.md';
+const lastMessage = async (page: Page) => (await messages(page)).at(-1)!.content[0]!.text;
+/** The files the list shows, with their count and whether each is checked. */
+const listed = (app: FrameLocator) =>
+  app.locator('#untied-files li').evaluateAll((rows) => rows.map((r) => `${r.getAttribute('data-file-path')} ${(r.querySelector('.untied-count') as HTMLElement).innerText} ${(r.querySelector('input') as HTMLInputElement).checked}`));
+
+describe('protect the passages no test ties', () => {
+  it('Fix & protect all: lists the files with untied passages, all checked, and sends one message for the checked ones', async () => {
+    const result = await review({ findings: findings() });
+    const { page, app } = await open(result, 'ok');
+    try {
+      await decideAll(app, []);
+      await app.locator('#complete-review').click();
+      expect(await app.locator('#untied-files').count()).toBe(0);
+      await app.locator('[data-choice="fix_and_protect_all"]').click();
+      expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toBe('Apply the fixes, then tie every passage the code backs to a test. Takes longer.');
+      expect(await listed(app)).toEqual([`${SKILL_FILE} 0 of 2 tied true`, `${LIMITS_FILE} 0 of 1 tied true`]);
+      expect(await text(app)).toContain('Advice and links stay untied.');
+      // Each checkbox reads its file and its count.
+      const box = app.locator(`#untied-files input[data-file-path="${LIMITS_FILE}"]`);
+      expect(await box.getAttribute('aria-label')).toBe(`${LIMITS_FILE}: 0 of 1 passages tied to a test`);
+      await box.uncheck();
+      expect(await listed(app)).toEqual([`${SKILL_FILE} 0 of 2 tied true`, `${LIMITS_FILE} 0 of 1 tied false`]);
+      await noOverflow(page);
+      await shot(page, 'protect-all-next-step');
+      await app.locator('#proceed').dblclick();
+      await app.locator('h1', { hasText: 'Sent to your agent' }).waitFor();
+      await page.waitForTimeout(300);
+      expect(await messages(page)).toHaveLength(1);
+      const message = await lastMessage(page);
+      expect(message).toContain('protect them, and protect the rest of the skill.');
+      expect(message).toContain(`   - \`${SKILL_FILE}\``);
+      expect(message).not.toContain(`   - \`${LIMITS_FILE}\``);
+      for (const step of PROTECT_ALL_METHOD) expect(message).toContain(step);
+      expect(message).toContain(PROTECT_ALL_REPORT);
+      expect(await text(app)).toContain('Fix & protect all · one message sent');
+      // The rest is protected already: no second button.
+      expect(await app.locator('#protect-rest').count()).toBe(0);
+      expect(await toolCalls(page)).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('after Fix only: Protect the rest sends one more message, for the lines the fixes leave, and says so', async () => {
+    const result = await review({ findings: findings() });
+    const { page, app } = await open(result, 'ok');
+    try {
+      await decideAll(app, []);
+      await app.locator('#complete-review').click();
+      await app.locator('[data-choice="fix_only"]').click();
+      await app.locator('#proceed').click();
+      await app.locator('h1', { hasText: 'Sent to your agent' }).waitFor();
+      expect(await app.locator('#protect-heading').innerText()).toBe('Not tied to a test');
+      expect(await listed(app)).toEqual([`${SKILL_FILE} 0 of 2 tied true`, `${LIMITS_FILE} 0 of 1 tied true`]);
+      expect(await text(app)).toContain('Advice and links stay untied.');
+      expect(await app.locator('#protect-rest').innerText()).toBe('Protect the rest →');
+      await noOverflow(page);
+      await shot(page, 'protect-rest-last-screen');
+      // With no file checked, there is nothing to send.
+      for (const path of [SKILL_FILE, LIMITS_FILE]) await app.locator(`#untied-files input[data-file-path="${path}"]`).uncheck();
+      expect(await app.locator('#protect-rest').isDisabled()).toBe(true);
+      await app.locator(`#untied-files input[data-file-path="${SKILL_FILE}"]`).check();
+      await app.locator('#protect-rest').dblclick();
+      await app.locator('#protect-result').waitFor();
+      await page.waitForTimeout(300);
+      expect(await messages(page)).toHaveLength(2);
+      const message = await lastMessage(page);
+      expect(message).toMatch(/^Protect the rest of the skill files of the SkillUnit Audit review rev-/);
+      expect(message).toContain('once the fixes are applied');
+      expect(message).toContain(`   - \`${SKILL_FILE}\``);
+      expect(message).not.toContain(LIMITS_FILE);
+      expect(message).not.toContain(TOOL_NAMES.check);
+      expect(await app.locator('#protect-result').innerText()).toContain('Protect the rest · one message sent');
+      await expectAnnounced(app, 'Protect the rest: one message sent for 1 file.');
+      expect(await app.locator('#protect-rest').count()).toBe(0);
+      expect(await toolCalls(page)).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('after Leave unchanged: Protect the rest, with the lines as they are', async () => {
+    const result = await review({ findings: findings() });
+    const { page, app } = await open(result, 'ok');
+    try {
+      await decideAll(app, []);
+      await app.locator('#complete-review').click();
+      await app.locator('[data-choice="leave_unchanged"]').click();
+      await app.locator('#proceed').click();
+      expect(await app.locator('h1').innerText()).toBe('Review complete');
+      expect(await messages(page)).toHaveLength(0);
+      await app.locator('#protect-rest').click();
+      await app.locator('#protect-result').waitFor();
+      const message = await lastMessage(page);
+      expect(message).toContain(`   - \`${SKILL_FILE}\` (0 of 2 passages tied): 8-14, 16`);
+      expect(message).toContain(`   - \`${LIMITS_FILE}\` (0 of 1 passages tied): 3-7`);
+      expect(message).not.toContain('once the fixes are applied');
+      expect(await text(app)).toContain('No fix was sent to your agent.');
+      expect(await text(app)).not.toContain('Nothing was sent');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('with no finding: Nothing to fix, the list, and Protect all; the message to copy where the host takes none', async () => {
+    const result = await review({ findings: [] });
+    const sentPage = await open(result, 'ok');
+    try {
+      const { page, app } = sentPage;
+      expect(await app.locator('h1').innerText()).toBe('Nothing to fix');
+      expect(await listed(app)).toEqual([`${SKILL_FILE} 0 of 2 tied true`, `${LIMITS_FILE} 0 of 1 tied true`]);
+      expect(await app.locator('#protect-rest').innerText()).toBe('Protect all →');
+      await noOverflow(page);
+      await shot(page, 'protect-all-no-findings');
+      await app.locator('#protect-rest').click();
+      await app.locator('#protect-result').waitFor();
+      expect(await messages(page)).toHaveLength(1);
+      expect(await lastMessage(page)).toContain(`   - \`${LIMITS_FILE}\``);
+      expect(await app.locator('#protect-result').innerText()).toContain('Protect all · one message sent');
+    } finally {
+      await sentPage.page.close();
+    }
+    const { page, app } = await open(result, 'none');
+    try {
+      await app.locator('#protect-rest').click();
+      await app.locator('#protect-message').waitFor();
+      expect(await text(app)).toContain('Protect all · not sent');
+      expect(await text(app)).toContain('cannot take a message');
+      expect(await app.locator('#protect-message').innerText()).toContain(PROTECT_ALL_REPORT);
+      expect(await messages(page)).toHaveLength(0);
+      await expectAnnounced(app, 'Protect all: not sent.');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('shows none of it for a review with no passages, as an older server gives', async () => {
+    const result = await review({ findings: findings() });
+    delete (result.structuredContent.review as { passages?: unknown }).passages;
+    const { page, app } = await open(result, 'ok');
+    try {
+      await decideAll(app, []);
+      await app.locator('#complete-review').click();
+      expect(await app.locator('.choice-card').count()).toBe(3);
+      expect(await app.locator('[data-choice="fix_and_protect_all"]').count()).toBe(0);
+      await app.locator('[data-choice="fix_only"]').click();
+      await app.locator('#proceed').click();
+      await app.locator('h1', { hasText: 'Sent to your agent' }).waitFor();
+      expect(await app.locator('#protect-section, #untied-files').count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+/** The live region says `text`, at the start. */
+async function expectAnnounced(app: FrameLocator, text: string): Promise<void> {
+  await expect.poll(() => app.locator('#live-announcer').innerText()).toMatch(new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+}

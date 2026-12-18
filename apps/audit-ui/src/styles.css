@@ -893,3 +893,68 @@ footer.action-footer .sub {
     transition: none;
   }
 }
+
+/* Not tied to a test: the skill files with untied passages, each with a checkbox. */
+.protect-section {
+  margin: 18px 0 12px;
+}
+
+.section-heading {
+  margin: 0;
+  font: inherit;
+}
+
+.untied-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.untied-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 13px;
+  min-height: 44px;
+  background: var(--su-surface);
+  border: 1px solid var(--su-border-card);
+  border-radius: 10px;
+}
+
+.untied-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex: none;
+  cursor: pointer;
+}
+
+.untied-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.untied-count {
+  flex: none;
+  font-family: var(--su-font-mono);
+  font-size: 12px;
+  color: var(--su-text-secondary);
+  white-space: nowrap;
+}
+
+.untied-note {
+  margin: 0 0 12px;
+}
+
+.protect-actions {
+  display: flex;
+  justify-content: flex-end;
+}

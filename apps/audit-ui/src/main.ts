@@ -3,15 +3,20 @@
 // message to the host agent.
 import { App } from '@modelcontextprotocol/ext-apps';
 import {
-  FIX_UNCHECKED_SHORT,
+  CHOICES,
+  PROTECT_BUTTONS,
   TOOL_NAMES,
+  UNTIED_NOTE,
   buildHandoffMessage,
+  buildProtectAllMessage,
   canAccept,
   fileChanges,
   formatRange,
   type AuditReview,
+  type Choice,
   type CitedLines,
   type FileChange,
+  type FilePassages,
   type ReviewFinding,
 } from '../../../packages/mcp/src/review.js';
 import { MCP_SERVER_VERSION } from '../../../packages/mcp/src/types.js';
@@ -21,11 +26,12 @@ const UI_VERSION = typeof __SKILLUNIT_UI_VERSION__ === 'string' && __SKILLUNIT_U
 
 type Screen = 'review' | 'next' | 'done' | 'summary';
 type Decision = 'accepted' | 'skipped';
-type Choice = 'leave_unchanged' | 'fix_only' | 'fix_and_protect';
 type Outcome =
   | { mode: 'left' }
   | { mode: 'sent'; choice: Choice; message: string; files: FileChange[] }
   | { mode: 'copy'; choice: Choice; message: string; files: FileChange[]; note: string };
+/** What became of the message of Protect the rest or Protect all. */
+type ProtectOutcome = { mode: 'sent'; files: string[] } | { mode: 'copy'; files: string[]; message: string; note: string };
 
 interface State {
   review: AuditReview | null;
@@ -39,6 +45,10 @@ interface State {
   choiceMade: boolean;
   sending: boolean;
   outcome: Outcome | null;
+  /** The skill files whose untied passages to protect: all of them at first. */
+  protectFiles: Set<string>;
+  protectSending: boolean;
+  protectOutcome: ProtectOutcome | null;
   canSendMessage: boolean;
   banner: string | null;
   announcement: string;
@@ -54,6 +64,9 @@ const state: State = {
   choiceMade: false,
   sending: false,
   outcome: null,
+  protectFiles: new Set(),
+  protectSending: false,
+  protectOutcome: null,
   canSendMessage: false,
   banner: null,
   announcement: '',
@@ -179,6 +192,117 @@ function counts(r: AuditReview) {
 
 const acceptedFindings = (r: AuditReview) => r.findings.filter((f) => state.decisions.get(f.input.id) === 'accepted');
 
+/** The skill files with a passage no test ties; none from a server that counts no passages. */
+const untiedFiles = (r: AuditReview): FilePassages[] => (r.passages ?? []).filter((f) => f.untied.length);
+/** The checked files, in the order of the review. */
+const chosenFiles = (r: AuditReview) => untiedFiles(r).map((f) => f.path).filter((p) => state.protectFiles.has(p));
+
+/** The files with untied passages, each with a checkbox, checked at first, and how many of its passages are tied. */
+function untiedList(r: AuditReview, disabled: boolean): HTMLElement {
+  const list = el('ul', { class: 'untied-list', id: 'untied-files' });
+  for (const f of untiedFiles(r)) {
+    const id = `protect-${f.path.replace(/[^a-zA-Z0-9]+/g, '-')}`;
+    const box = el('input', {
+      id,
+      type: 'checkbox',
+      checked: state.protectFiles.has(f.path),
+      disabled,
+      'data-file-path': f.path,
+      'aria-label': `${f.path}: ${f.tied} of ${f.total} passages tied to a test`,
+    });
+    box.addEventListener('change', () => {
+      if (box.checked) state.protectFiles.add(f.path);
+      else state.protectFiles.delete(f.path);
+      render();
+      document.getElementById(id)?.focus({ preventScroll: true });
+    });
+    list.appendChild(
+      el(
+        'li',
+        { class: 'untied-row', 'data-file-path': f.path },
+        box,
+        el(
+          'label',
+          { for: id, class: 'untied-label' },
+          el('span', { class: 'file-row-path' }, breakablePath(f.path)),
+          el('span', { class: 'untied-count' }, `${f.tied} of ${f.total} tied`),
+        ),
+      ),
+    );
+  }
+  return list;
+}
+
+/**
+ * "Not tied to a test": the list and a button that sends the message of Protect the rest (or,
+ * with no finding, Protect all), or shows it to copy. Nothing when every passage is tied.
+ */
+function protectSection(r: AuditReview, label: (typeof PROTECT_BUTTONS)[keyof typeof PROTECT_BUTTONS], fixedIds: string[], fixesProtected: boolean): HTMLElement | null {
+  if (!untiedFiles(r).length) return null;
+  const wrap = el('section', { class: 'protect-section', id: 'protect-section', 'aria-labelledby': 'protect-heading' });
+  wrap.appendChild(el('div', { class: 'section-kicker' }, el('h2', { id: 'protect-heading', class: 'section-heading' }, 'Not tied to a test')));
+  const done = state.protectOutcome;
+  if (done?.mode === 'sent') {
+    wrap.appendChild(
+      el(
+        'div',
+        { class: 'box accent', id: 'protect-result' },
+        el('p', { class: 'box-heading accent' }, `${label} · one message sent`),
+        el('ul', { class: 'handoff-list' }, ...done.files.map((p) => el('li', null, el('code', null, p)))),
+      ),
+    );
+    return wrap;
+  }
+  if (done?.mode === 'copy') {
+    const copyBtn = el('button', { id: 'copy-protect-message', type: 'button', class: 'btn solid' }, 'Copy message');
+    copyBtn.addEventListener('click', () => void copy(done.message));
+    wrap.appendChild(
+      el(
+        'div',
+        { class: 'box warn', id: 'protect-result' },
+        el('p', { class: 'box-heading' }, `${label} · not sent`),
+        el('p', { class: 'screen-sub', style: 'margin:0' }, done.note),
+        el('div', null, copyBtn),
+        el('pre', { class: 'handoff-pre', id: 'protect-message' }, done.message),
+      ),
+    );
+    return wrap;
+  }
+  wrap.appendChild(untiedList(r, state.protectSending));
+  wrap.appendChild(el('p', { class: 'sub untied-note' }, UNTIED_NOTE));
+  const chosen = chosenFiles(r);
+  const button = el('button', { id: 'protect-rest', type: 'button', class: 'btn solid', disabled: state.protectSending || !chosen.length }, state.protectSending ? 'Sending…' : `${label} →`);
+  button.addEventListener('click', () => void handleProtect(r, label, fixedIds, fixesProtected));
+  wrap.appendChild(el('div', { class: 'protect-actions' }, button));
+  return wrap;
+}
+
+/** Sends `message`, or says why it was not sent: the note of an outcome to copy. */
+async function send(message: string): Promise<string | null> {
+  if (!host || !state.canSendMessage) return 'This host cannot take a message from the App. Copy it into your agent; no file has changed.';
+  try {
+    const result = await host.sendMessage({ role: 'user', content: [{ type: 'text', text: message }] });
+    return (result as { isError?: boolean } | undefined)?.isError ? 'The host refused the message. Copy it into your agent; no file has changed.' : null;
+  } catch (err) {
+    return `The host did not confirm the message (${(err as Error).message || 'no answer'}). Check your chat first: paste it only if it is not there.`;
+  }
+}
+
+async function handleProtect(r: AuditReview, label: string, fixedIds: string[], fixesProtected: boolean): Promise<void> {
+  const files = chosenFiles(r);
+  if (state.protectSending || state.protectOutcome || !files.length) return;
+  // Locked before the first await: a second click finds `protectSending` set and sends nothing.
+  state.protectSending = true;
+  render();
+  const message = buildProtectAllMessage(r, files, { fixedIds, fixesProtected });
+  const note = await send(message);
+  state.protectSending = false;
+  state.protectOutcome = note === null ? { mode: 'sent', files } : { mode: 'copy', files, message, note };
+  render();
+  focus(document.getElementById('protect-result'));
+  announce(note === null ? `${label}: one message sent for ${plural(files.length, 'file', 'files')}.` : `${label}: not sent. ${note}`);
+}
+
 function kicker(r: AuditReview): HTMLElement {
   const bits = [r.project, r.commit ? r.commit.slice(0, 12) : 'no Git commit', ...(r.dirty ? ['uncommitted changes'] : []), r.reviewId];
   return el('div', { class: 'kicker' }, bits.join(' · '));
@@ -230,9 +354,12 @@ function renderReview(r: AuditReview): HTMLElement {
   wrap.appendChild(kicker(r));
 
   if (!items.length) {
+    const untied = untiedFiles(r).length > 0;
     wrap.appendChild(el('h1', { class: 'screen-title', tabindex: '-1' }, 'Nothing to fix'));
-    wrap.appendChild(el('p', { class: 'screen-sub' }, 'The audit found nothing in the skills that the code contradicts. No file will change.'));
-    wrap.append(...[runtimeSection(r), notCheckedSection(r)].filter((x): x is HTMLElement => x !== null));
+    wrap.appendChild(
+      el('p', { class: 'screen-sub' }, `The audit found nothing in the skills that the code contradicts. ${untied ? 'No file changes unless you protect the skill.' : 'No file will change.'}`),
+    );
+    wrap.append(...[protectSection(r, PROTECT_BUTTONS.all, [], false), runtimeSection(r), notCheckedSection(r)].filter((x): x is HTMLElement => x !== null));
     return wrap;
   }
 
@@ -337,11 +464,9 @@ function renderNext(r: AuditReview): HTMLElement {
     wrap.appendChild(el('div', { class: 'file-list', id: 'affected-files-list' }, ...files.map(fileRow)));
   }
 
-  const options: Array<{ value: Choice; title: string; short: string }> = [
-    { value: 'fix_and_protect', title: 'Fix & protect', short: 'Apply the fixes and add SkillUnit tests, so the skill stays true to the code. Installs SkillUnit if the project lacks it.' },
-    { value: 'fix_only', title: 'Fix only', short: FIX_UNCHECKED_SHORT },
-    { value: 'leave_unchanged', title: 'Leave unchanged', short: 'Finish without changing any file. Nothing is sent to your agent.' },
-  ];
+  // Fix & protect all only while some passage is untied and no message protects it yet.
+  const offered = (Object.keys(CHOICES) as Choice[]).filter((v) => v !== 'fix_and_protect_all' || (untiedFiles(r).length && !state.protectOutcome));
+  const options = offered.map((value) => ({ value, ...CHOICES[value] }));
   const fieldset = el('fieldset', { class: 'choice-group' }, el('legend', { class: 'visually-hidden' }, 'Choose the next step'));
   for (const opt of c.acceptedIds.length ? options : options.filter((o) => o.value === 'leave_unchanged')) {
     const selected = state.choice === opt.value;
@@ -373,6 +498,11 @@ function renderNext(r: AuditReview): HTMLElement {
     fieldset.appendChild(card);
   }
   wrap.appendChild(fieldset);
+  if (c.acceptedIds.length && state.choice === 'fix_and_protect_all') {
+    wrap.appendChild(el('div', { class: 'section-kicker' }, el('span', { id: 'untied-heading' }, 'Not tied to a test')));
+    wrap.appendChild(untiedList(r, state.sending));
+    wrap.appendChild(el('p', { class: 'sub untied-note' }, UNTIED_NOTE));
+  }
 
   const back = el('button', { id: 'back-to-review', type: 'button', class: 'btn', disabled: state.sending }, '← Back to review');
   back.addEventListener('click', () => {
@@ -397,26 +527,11 @@ async function handleProceed(r: AuditReview): Promise<void> {
   // Locked before the first await: a second click finds `sending` set and sends nothing.
   state.sending = true;
   render();
-  const message = buildHandoffMessage(r, { acceptedIds: c.acceptedIds, skippedIds: c.skippedIds, protect: choice === 'fix_and_protect' });
+  const protect = choice === 'fix_and_protect_all' ? 'all' : choice === 'fix_and_protect' ? 'fixed' : 'none';
+  const message = buildHandoffMessage(r, { acceptedIds: c.acceptedIds, skippedIds: c.skippedIds, protect, files: chosenFiles(r) });
   const files = fileChanges(acceptedFindings(r));
-  if (!host || !state.canSendMessage) {
-    state.outcome = { mode: 'copy', choice, message, files, note: 'This host cannot take a message from the App. Copy it into your agent; no file has changed.' };
-  } else {
-    try {
-      const result = await host.sendMessage({ role: 'user', content: [{ type: 'text', text: message }] });
-      state.outcome = (result as { isError?: boolean } | undefined)?.isError
-        ? { mode: 'copy', choice, message, files, note: 'The host refused the message. Copy it into your agent; no file has changed.' }
-        : { mode: 'sent', choice, message, files };
-    } catch (err) {
-      state.outcome = {
-        mode: 'copy',
-        choice,
-        message,
-        files,
-        note: `The host did not confirm the message (${(err as Error).message || 'no answer'}). Check your chat first: paste it only if it is not there.`,
-      };
-    }
-  }
+  const note = await send(message);
+  state.outcome = note === null ? { mode: 'sent', choice, message, files } : { mode: 'copy', choice, message, files, note };
   state.sending = false;
   go('done');
 }
@@ -441,7 +556,9 @@ function renderDone(r: AuditReview): HTMLElement {
   wrap.appendChild(kicker(r));
   if (!outcome || outcome.mode === 'left') {
     wrap.appendChild(el('h1', { class: 'screen-title', tabindex: '-1' }, 'Review complete'));
-    wrap.appendChild(el('div', { class: 'box accent' }, el('p', { class: 'box-heading accent' }, 'No changes requested'), el('p', { class: 'screen-sub', style: 'margin:0' }, 'Nothing was sent to your agent and no file changed.')));
+    wrap.appendChild(el('div', { class: 'box accent' }, el('p', { class: 'box-heading accent' }, 'No changes requested'), el('p', { class: 'screen-sub', style: 'margin:0' }, state.protectOutcome?.mode === 'sent' ? 'No fix was sent to your agent.' : 'Nothing was sent to your agent and no file changed.')));
+    const rest = protectSection(r, PROTECT_BUTTONS.rest, [], false);
+    if (rest) wrap.appendChild(rest);
     const back = el('button', { id: 'back-to-review', type: 'button', class: 'btn thin wide' }, '← Back to review');
     back.addEventListener('click', () => {
       state.outcome = null;
@@ -451,7 +568,9 @@ function renderDone(r: AuditReview): HTMLElement {
     wrap.appendChild(back);
     return wrap;
   }
-  const label = outcome.choice === 'fix_and_protect' ? 'Fix & protect' : 'Fix only';
+  const label = CHOICES[outcome.choice].title;
+  // After Fix & protect all, the rest is protected already.
+  const rest = outcome.choice === 'fix_and_protect_all' ? null : protectSection(r, PROTECT_BUTTONS.rest, counts(r).acceptedIds, outcome.choice === 'fix_and_protect');
   const skipped = counts(r).skippedIds.length;
   if (outcome.mode === 'sent') {
     wrap.appendChild(el('h1', { class: 'screen-title', tabindex: '-1' }, 'Sent to your agent'));
@@ -460,7 +579,11 @@ function renderDone(r: AuditReview): HTMLElement {
         'div',
         { class: 'box accent' },
         el('p', { class: 'box-heading accent' }, `${label} · one message sent`),
-        el('p', { class: 'screen-sub', style: 'margin:0' }, inline(`Your agent checks the findings with \`${TOOL_NAMES.check}\` before it edits. This review sends nothing more.`)),
+        el(
+          'p',
+          { class: 'screen-sub', style: 'margin:0' },
+          inline(`Your agent checks the findings with \`${TOOL_NAMES.check}\` before it edits. ${rest ? 'This review sends nothing more unless you protect the rest.' : 'This review sends nothing more.'}`),
+        ),
         outcome.files.length ? fileList(outcome.files) : null,
         skipped ? el('div', { class: 'sub' }, `${plural(skipped, 'skipped finding stays', 'skipped findings stay')} as ${skipped === 1 ? 'it is' : 'they are'}.`) : null,
       ),
@@ -480,6 +603,7 @@ function renderDone(r: AuditReview): HTMLElement {
       ),
     );
   }
+  if (rest) wrap.appendChild(rest);
   const summary = el('button', { id: 'view-review-summary', type: 'button', class: 'btn thin wide' }, 'View review summary');
   summary.addEventListener('click', () => go('summary'));
   wrap.appendChild(summary);
@@ -546,6 +670,9 @@ function receive(result: { structuredContent?: unknown; content?: unknown }): vo
     state.failure = null;
     state.decisions = new Map();
     state.outcome = null;
+    state.protectFiles = new Set(untiedFiles(review).map((f) => f.path));
+    state.protectOutcome = null;
+    state.protectSending = false;
     state.choice = 'leave_unchanged';
     state.open = acceptable(review)[0]?.input.id ?? null;
     state.screen = 'review';

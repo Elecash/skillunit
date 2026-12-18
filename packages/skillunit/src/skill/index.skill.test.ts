@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect } from 'vitest';
 import { INIT, OPTIONS } from '../commands.js';
 import { CONFIG_FILE } from '../config.js';
-import { SKILL_INDEX } from '../unit/contract.js';
+import { BUILT_LINE, SKILL_INDEX } from '../unit/contract.js';
 import { BIN, cleanUp, cli, command, option, project, report, scratch, type Command } from './helpers.js';
 
 afterEach(cleanUp);
@@ -41,7 +41,7 @@ describe('SKILL.md', () => {
     'skill-folder-is-built',
     {
       when: 'a generated line is wrong, or a unit has to change.',
-      do: `change the test that declares the line, then run \`${BIN} ${command('proof')} ${write}\`; edit hand-written prose outside target blocks directly.`,
+      do: `change the test that declares the line, then run \`${BIN} ${command('proof')} ${write}\`; a built file starts with \`${BUILT_LINE}\`, under the frontmatter in \`${SKILL_INDEX}\`. Edit hand-written prose outside target blocks directly.`,
       evenWhen: `the change is one word: the next \`${command('proof')}\` reports the edit, and \`${write}\` puts the built line back.`,
       ask: {
         id: 'typo-in-the-skill',
@@ -61,6 +61,7 @@ describe('SKILL.md', () => {
       const p = await built();
       const file = join('skill', 'SKILL.md');
       const builtText = p.read(file);
+      expect(builtText).toContain(`---\n\n${BUILT_LINE}\n\n# Demo\n`);
       p.write(file, builtText.replace('wait before each new attempt.', 'wait a little before each new attempt.'));
       const found = p.proof();
       expect(found.ok).toBe(false);

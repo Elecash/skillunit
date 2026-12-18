@@ -6,6 +6,7 @@ export { key } from './key.js';
 export { and, code, or } from './text.js';
 export { createUnit, type Ask, type AskFn, type CreateUnitOptions, type RunnerIt, type Setup, type SetupFn, type Unit, type UnitBody, type UnitContext, type UnitFn, type UnitPlace, type UnitSteps } from './create.js';
 export {
+  BUILT_LINE,
   UNIT_CONTRACT,
   UnitSpecError,
   type AskedQuestion,

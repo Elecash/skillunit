@@ -8,6 +8,8 @@
  * description: …
  * ---
  *
+ * <!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+ *
  * # <title>
  *
  * <description>
@@ -31,7 +33,7 @@
  */
 import { posix } from 'node:path';
 import type { Region } from '../proof/regions.js';
-import { normalizeSkillPath, SKILL_INDEX, type FailedUnit, type PassedFile, type PassedUnit, type UnitKind } from '../unit/contract.js';
+import { BUILT_LINE, normalizeSkillPath, SKILL_INDEX, type FailedUnit, type PassedFile, type PassedUnit, type UnitKind } from '../unit/contract.js';
 import type { Build, BuildProblem, BuiltFile, BuiltUnit, LineOrigin } from './build.js';
 import type { ReadFile, ReadUnit } from './records.js';
 import { fenceLang, renderUnit } from './render.js';
@@ -155,6 +157,8 @@ export function buildFromRecords(input: RecordsInput): Build {
       at('---');
       at('');
     }
+    at(BUILT_LINE);
+    at('');
     at(`# ${f.title}`);
     at('');
     at(f.description);

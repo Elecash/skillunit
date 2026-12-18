@@ -25,7 +25,7 @@ import { buildFromRecords } from '../build/from-records.js';
 import { checkRecord, readRecords, type ReadFile, type ReadQuestion, type ReadUnit, type Records } from '../build/records.js';
 import { FORMAT_FILE, type ProofConfig } from '../config.js';
 import { ConfigError, type Origin, type Problem } from '../problems.js';
-import type { UnitKind } from '../unit/contract.js';
+import { BUILT_LINE, type UnitKind } from '../unit/contract.js';
 import { parseBlocks, readTargets } from '../units/targets.js';
 import { proveTarget } from './targets.js';
 import { collectRegions, type Regions } from './regions.js';
@@ -295,6 +295,13 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
       continue;
     }
     files.push({ file: f.file, state: 'differs' });
+    const missing = missingBuiltLine(builtLines, haveLines);
+    if (missing !== null) {
+      add(f.file, missing, `\`${f.file}\` lacks the line \`${BUILT_LINE}\` under its frontmatter: files that \`setup()\` declares now carry it. Run \`skillunit proof --write\` once`, {
+        lines: { build: BUILT_LINE, skill: null },
+      });
+      continue;
+    }
     // One finding per block that differs, so a value in a table and the unit that states it are
     // both named. Where each line comes from is in `origin`, which every reporter shows.
     if (!found.length) found.push({ line: 1, expected: 'other line ends', actual: 'these' });
@@ -500,6 +507,17 @@ function outputLines(text: string): string[] {
 const SEE_RUN = 'see the finding on the run, first in the report';
 
 /** What to do about a line of the skill folder that is not what the build gives. */
+/**
+ * The line, from 1, where the build has `BUILT_LINE` and the skill does not, when that line and
+ * the blank line after it are all that differ; `null` otherwise.
+ */
+export function missingBuiltLine(built: string[], have: string[]): number | null {
+  const at = built.indexOf(BUILT_LINE);
+  if (at < 0 || have.includes(BUILT_LINE)) return null;
+  const without = built.slice(0, at).concat(built.slice(built[at + 1] === '' ? at + 2 : at + 1));
+  return without.length === have.length && without.every((line, i) => line === have[i]) ? at + 1 : null;
+}
+
 const WRITE_ADVICE = 'Run `skillunit proof --write` to update the skill. To change this text, change where it comes from: the skill folder is built.';
 
 /** Blocks that differ reported per file; the rest are counted. */

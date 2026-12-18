@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { ProofConfig } from '../config.js';
 import type { Problem } from '../problems.js';
 import { runProof } from '../proof/layer.js';
+import { BUILT_LINE } from '../unit/contract.js';
 
 // Region markers and fences built from parts: this file holds none of its own.
 const OPEN = (id: string) => `#${'region'} skill:${id}`;
@@ -57,6 +58,8 @@ describe('a skill built from the records alone', () => {
         'description: Make HTTP requests with tinyfetch.',
         '---',
         '',
+        BUILT_LINE,
+        '',
         '# tinyfetch',
         '',
         'A small HTTP client for JSON APIs.',
@@ -86,7 +89,7 @@ describe('a skill built from the records alone', () => {
     expect(retries.indexOf('### fact: retry-defaults')).toBeLessThan(retries.indexOf('### rule: retry-idempotent-only'));
     expect(retries).toContain(`Right:\n\n${F}ts\nawait tf.get(url, { retry: 3 });\n${F}\n`);
     // A file with no unit has no rules.
-    expect(readFileSync(join(root, 'skill/features/clients.md'), 'utf8')).toBe('# tinyfetch — clients\n\nA client holds a base URL.\n');
+    expect(readFileSync(join(root, 'skill/features/clients.md'), 'utf8')).toBe(`${BUILT_LINE}\n\n# tinyfetch — clients\n\nA client holds a base URL.\n`);
     expect(result.units.map((u) => `${u.id} ${u.from} ${u.file} ${u.setup!.file}:${u.setup!.line}`)).toEqual([
       'retry-defaults test features/retries.md ../tests/retries.test.ts:4',
       'retry-idempotent-only declared features/retries.md ../tests/retries.test.ts:4',
@@ -98,9 +101,10 @@ describe('a skill built from the records alone', () => {
     const root = project(GOOD);
     const { origin } = run(root, true);
     expect(origin('SKILL.md', 2)).toEqual({ kind: 'test', file: '../tests/index.test.ts', line: 5 });
-    expect(origin('SKILL.md', 11)).toEqual({ kind: 'test', file: '../tests/index.test.ts', line: 1 });
-    expect(origin('SKILL.md', 18)).toEqual({ kind: 'test', file: '../tests/clients.test.ts', line: 2 });
-    expect(origin('SKILL.md', 23)).toEqual({ kind: 'test', file: '../tests/index.test.ts', line: 8, unit: 'await-every-request' });
+    expect(origin('SKILL.md', 6)).toEqual({ kind: 'test', file: '../tests/index.test.ts', line: 5 });
+    expect(origin('SKILL.md', 13)).toEqual({ kind: 'test', file: '../tests/index.test.ts', line: 1 });
+    expect(origin('SKILL.md', 20)).toEqual({ kind: 'test', file: '../tests/clients.test.ts', line: 2 });
+    expect(origin('SKILL.md', 25)).toEqual({ kind: 'test', file: '../tests/index.test.ts', line: 8, unit: 'await-every-request' });
   });
 
   it('a unit with no setup() before it, one whose setup() left nothing, and a file no setup() declares', () => {
@@ -128,7 +132,7 @@ describe('a skill built from the records alone', () => {
     for (const f of ['SKILL.md', 'features/retries.md', 'features/clients.md']) writeFileSync(join(again, 'skill', f), readFileSync(join(root, 'skill', f)));
     const found = run(again).result.problems;
     expect(found.map(show)).toEqual([
-      'features/retries.md:11 retry-defaults: the skill has the unit `retry-defaults`, and no test declares it: its test was skipped or deleted, or did not run. Run `skillunit proof --write` to take it out of the skill',
+      'features/retries.md:13 retry-defaults: the skill has the unit `retry-defaults`, and no test declares it: its test was skipped or deleted, or did not run. Run `skillunit proof --write` to take it out of the skill',
     ]);
     expect(found[0]!.origin).toBeUndefined();
   });
@@ -211,6 +215,8 @@ describe('a skill built from the records alone', () => {
         'description: Build UI with widgets.',
         '---',
         '',
+        BUILT_LINE,
+        '',
         '# UI',
         '',
         'UI widgets.',
@@ -225,6 +231,8 @@ describe('a skill built from the records alone', () => {
     );
     expect(readFileSync(join(noUnits, 'skill/references/widgets.md'), 'utf8')).toBe(
       [
+        BUILT_LINE,
+        '',
         '# Widgets',
         '',
         'Per-widget reference files.',
@@ -239,7 +247,7 @@ describe('a skill built from the records alone', () => {
         '',
       ].join('\n'),
     );
-    expect(first.origin('references/widgets.md', 10)).toEqual({ kind: 'test', file: '../tests/button.test.ts', line: 3 });
+    expect(first.origin('references/widgets.md', 12)).toEqual({ kind: 'test', file: '../tests/button.test.ts', line: 3 });
 
     // Sub-index with its own unit renders `## Where to look` above `## Rules`.
     const withUnits = project({
