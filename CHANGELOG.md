@@ -1,3 +1,13 @@
+## 0.7.2 (2026-12-18)
+
+### 🩹 Fixes
+
+- **mcp:** discover SKILL.md outside skills/ dirs and follow backtick-referenced docs ([#29](https://github.com/Elecash/skillunit/pull/29))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.1 (2026-12-18)
 
 ### 🩹 Fixes
