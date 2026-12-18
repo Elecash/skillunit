@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # SkillUnit — setting up a project
 
 `skillunit.yaml`, the decision model of its `model`, and the key of that model.

@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # SkillUnit Audit — the review
 
 What `audit_review` returns, and what the agent does after the user decides.

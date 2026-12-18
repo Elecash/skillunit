@@ -3,6 +3,8 @@ name: skillunit
 description: Build an agent skill from tests or check MCP instructions and tools with SkillUnit. Use when a project has skillunit.yaml, when its tests call setup(), unit() or ask() from skillunit, or when the user asks to add SkillUnit to a project.
 ---
 
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # SkillUnit
 
 SkillUnit builds an agent skill from tests and checks instructions in skill files or data from tools.
@@ -26,7 +28,7 @@ import { ask, setup, unit } from 'skillunit/vitest';
 
 When: a generated line is wrong, or a unit has to change.
 
-Do: change the test that declares the line, then run `skillunit proof --write`; edit hand-written prose outside target blocks directly.
+Do: change the test that declares the line, then run `skillunit proof --write`; a built file starts with `<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->`, under the frontmatter in `SKILL.md`. Edit hand-written prose outside target blocks directly.
 
 Even when: the change is one word: the next `proof` reports the edit, and `--write` puts the built line back.
 

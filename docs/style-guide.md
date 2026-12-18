@@ -306,6 +306,7 @@ The build lays out each file the same way, and nothing in it is written by hand:
 
 ```
 ---                                (SKILL.md only: the frontmatter of its setup())
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
 # <title>
 <description>
 <the region skill:<setup id>, if there is one>
@@ -314,6 +315,11 @@ The build lays out each file the same way, and nothing in it is written by hand:
 ### <kind>: <id>                   (each unit, in the order its test file declares it)
 When: … · Do: … / Value: … / Decide: … · Even when: … · Unknown: …
 ```
+
+The comment above the title marks the file as built: it tells a person or an agent who opens the
+file where to change it, and the SkillUnit Audit server counts every passage of such a file as
+tied to a test. `BUILT_LINE` of `skillunit/unit` holds it. A file with target blocks is written by
+hand and has none.
 
 Each label is a paragraph of its own. A rule's examples go under `Right:`, a fact's under its
 `Value`, and a decision's under the path their region names. To change a line, change the test it

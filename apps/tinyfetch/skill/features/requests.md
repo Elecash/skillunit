@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # tinyfetch — requests
 
 What a request sends, and what its call resolves to.

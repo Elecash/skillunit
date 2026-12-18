@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # tinyfetch — clients
 
 What a client made with `create` shares between its requests.

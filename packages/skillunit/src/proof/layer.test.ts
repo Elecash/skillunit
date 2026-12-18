@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { ProofConfig } from '../config.js';
 import { loadConfig } from '../config.js';
 import type { Problem } from '../problems.js';
+import { BUILT_LINE } from '../unit/contract.js';
 
 /** A Markdown code fence, written so this file holds none of its own. */
 const F = '`'.repeat(3);
@@ -83,6 +84,8 @@ const BUILT = `---
 name: demo
 description: Make requests with demo.
 ---
+
+${BUILT_LINE}
 
 # Demo
 
@@ -239,6 +242,22 @@ describe('a skill folder edited by hand', () => {
     const [finding] = run(root).problems.filter((p) => p.file === 'SKILL.md');
     expect(finding!.line).toBeLessThanOrEqual(BARE.split('\n').length);
     expect(finding!.origin).toEqual({ kind: 'test', file: '../tests/a.test.ts', line: 1 });
+  });
+
+  it('a built file that lacks only the line that marks it: one finding, which says to write once', () => {
+    const root = written();
+    const without = BUILT.replace(`${BUILT_LINE}\n\n`, '');
+    writeFileSync(join(root, 'skill/SKILL.md'), without);
+    const found = run(root).problems;
+    expect(found.map(show)).toEqual([
+      `SKILL.md:${lineOf(BUILT_LINE)} - error: \`SKILL.md\` lacks the line \`${BUILT_LINE}\` under its frontmatter: files that \`setup()\` declares now carry it. Run \`skillunit proof --write\` once`,
+    ]);
+    expect(found[0]!.lines).toEqual({ build: BUILT_LINE, skill: null });
+    expect(run(root, {}, { write: true }).files).toEqual([{ file: 'SKILL.md', state: 'written' }]);
+    expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
+    // With another difference, each block that differs is named, the missing line among them.
+    writeFileSync(join(root, 'skill/SKILL.md'), without.replace('A small HTTP client.', 'A tiny HTTP client.'));
+    expect(errors(run(root)).map((e) => e.replace(/ error: .* \[/, ' ['))).toEqual([`SKILL.md:${lineOf(BUILT_LINE)} - [test ../tests/a.test.ts:1]`, `SKILL.md:${lineOf('A small') - 2} - [test ../tests/a.test.ts:1]`]);
   });
 
   it('a line of the description of a file: the finding names its setup()', () => {

@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # tinyfetch — retry
 
 Which failed requests `retry` sends again, how often, and how long `retryDelay` waits in between.

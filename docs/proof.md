@@ -115,6 +115,16 @@ setup('timeouts', {
 | `index` | optional outside `SKILL.md` | the Markdown file that lists this task, relative to the skill folder. Defaults to `SKILL.md` |
 | `frontmatter: { name, description }` | `SKILL.md` only | the frontmatter of the skill; `name` is kebab-case |
 
+Each built file starts with this line, under the frontmatter in `SKILL.md`; `BUILT_LINE` of
+`skillunit/unit` holds it:
+
+```md
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+```
+
+A file that lacks only that line, as one built by an earlier version does, fails the proof with a
+message that says so: run `skillunit proof --write` once.
+
 Each text is one line with no number, since a file has no `values`: a sentence that states a value
 is a unit. Each file with children gets a "Where to look" table before its rules. Each row uses
 the child's `when` and a link relative to the parent. The region `skill:<setup id>`, anywhere in the test file, is the code under the

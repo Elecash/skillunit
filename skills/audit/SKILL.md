@@ -3,6 +3,8 @@ name: audit
 description: Audit the agent skills of a local checkout against its code with the SkillUnit Audit MCP server and its tools `audit_start`, `audit_check` and `audit_review`. Use when the user asks to audit, check or verify a skill against the code it describes.
 ---
 
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # SkillUnit Audit
 
 Check that the agent skills of a checkout say what its code does, with the tools of the `skillunit-audit` MCP server of `@skillunit/mcp`.

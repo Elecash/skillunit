@@ -318,6 +318,13 @@ export function checkSpec(id: unknown, spec: unknown): UnitKind {
 /** The file of a skill that holds its frontmatter and its index. */
 export const SKILL_INDEX = 'SKILL.md';
 
+/**
+ * The line under the frontmatter of every file a `setup()` declares, before its title: it marks
+ * the file as built and says where to change it. A file with target blocks is written by hand and
+ * has none. It does not start with `skillunit:`, so no parser of markers reads it as one.
+ */
+export const BUILT_LINE = "<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->";
+
 export const SETUP_KEYS = ['file', 'title', 'when', 'description', 'frontmatter', 'index'] as const;
 
 /**

@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # SkillUnit Audit — findings
 
 The fields of a finding, what `audit_check` checks in each, and what a rejection returns.

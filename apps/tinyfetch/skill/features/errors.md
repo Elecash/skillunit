@@ -1,3 +1,5 @@
+<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
+
 # tinyfetch — errors
 
 What a failed request rejects with, such as an `HttpError` or a `TimeoutError`, and how `isHttpError` tells them apart.
