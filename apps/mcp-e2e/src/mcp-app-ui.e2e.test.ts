@@ -481,6 +481,8 @@ describe('protect the passages no test ties', () => {
       expect(message).toContain(`   - \`${SKILL_FILE}\` (0 of 2 passages tied): 8-14, 16`);
       expect(message).toContain(`   - \`${LIMITS_FILE}\` (0 of 1 passages tied): 3-7`);
       expect(message).not.toContain('once the fixes are applied');
+      expect(await text(app)).toContain('No fix was sent to your agent.');
+      expect(await text(app)).not.toContain('Nothing was sent');
     } finally {
       await page.close();
     }

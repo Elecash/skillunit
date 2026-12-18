@@ -149,6 +149,24 @@ export const FIX_UNCHECKED = "Fix only applies the agent's text as written: noth
 /** The same, as the App's Fix only says it. */
 export const FIX_UNCHECKED_SHORT = "Apply the agent's text as written. Nothing checks it against the code." as const;
 
+/** The outcomes the App offers after the review, in its order, each with the line under it. */
+export const CHOICES = {
+  fix_and_protect: {
+    title: 'Fix & protect',
+    short: 'Apply the fixes and add SkillUnit tests, so the skill stays true to the code. Installs SkillUnit if the project lacks it.',
+  },
+  fix_and_protect_all: { title: 'Fix & protect all', short: 'Apply the fixes, then tie every passage the code backs to a test. Takes longer.' },
+  fix_only: { title: 'Fix only', short: FIX_UNCHECKED_SHORT },
+  leave_unchanged: { title: 'Leave unchanged', short: 'Finish without changing any file. Nothing is sent to your agent.' },
+} as const;
+export type Choice = keyof typeof CHOICES;
+
+/** The buttons that send the message of `buildProtectAllMessage`: after an outcome, and on a review with no finding. */
+export const PROTECT_BUTTONS = { rest: 'Protect the rest', all: 'Protect all' } as const;
+
+/** Under the list of files with untied passages: not every passage can be tied. */
+export const UNTIED_NOTE = 'Advice and links stay untied.' as const;
+
 /** What Fix & protect adds: the new text is built from the code by a test. */
 export const PROTECT_CHECKS = 'Fix & protect checks each fixed passage against the code with a SkillUnit test.' as const;
 

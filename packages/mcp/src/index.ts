@@ -3,6 +3,7 @@ export { parseCliArgs, runStdioCli } from './cli.js';
 export type { CheckOutcome, ItemResult, Rejection } from './findings.js';
 export { HINT_RULES, METHOD } from './method.js';
 export {
+  CHOICES,
   FINDING_KINDS,
   IGNORED_REASON,
   LIMITS,
@@ -12,6 +13,7 @@ export {
   PROTECT_ALL_METHOD,
   PROTECT_ALL_REPORT,
   PROTECT_ALL_THEN,
+  PROTECT_BUTTONS,
   PROTECT_CHECKS,
   PROMPT_NAME,
   PROOF_COMMAND,
@@ -19,9 +21,11 @@ export {
   QUICK_START_COMMANDS,
   TESTS_WHERE_CHECKED,
   TOOL_NAMES,
+  UNTIED_NOTE,
   buildHandoffMessage,
   buildProtectAllMessage,
   type AuditReview,
+  type Choice,
   type FilePassages,
   type Passage,
   type PassageKind,

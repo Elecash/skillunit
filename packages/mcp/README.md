@@ -76,21 +76,45 @@ from the tests in `src/skill`.
 ## Tools
 
 - `audit_start({ root?, hints? })`: the head commit, whether the tree is dirty, the skills with
-  their reference files, the method, and hints from a static scan, which are unverified leads.
+  their reference files, how many passages of each skill file are tied to a test, the method,
+  and hints from a static scan, which are unverified leads.
 - `audit_check({ root?, findings })`: checks 1 to 50 findings against the checkout as it is now.
   Each finding cites skill lines and code lines with words quoted from them; a rejected finding
   names its field and returns the text at the cited lines now.
 - `audit_review({ root?, findings, notChecked? })`: checks the findings the same way and returns
   the review: each finding with its lines, the diff of each fix, one entry per file, what was not
-  checked, and a review ID. It opens the App when the host supports MCP Apps; the text result is
-  the same review as Markdown.
+  checked, the passages of each skill file that no test ties, and a review ID. The agent calls it
+  once, at the end, also when there are no findings. It opens the App when the host supports MCP
+  Apps; the text result is the same review as Markdown.
 
-In the App, the user accepts or skips each finding, then chooses Fix & protect, the default, Fix
-only, or Leave unchanged. Proceed sends one message to the agent: it checks the findings again
-with `audit_check`, applies the accepted replacements, and for Fix & protect adds SkillUnit tests.
-The server checks the citations of each finding, not the text of its fix: Fix only applies that
-text as written, and Fix & protect checks it against the code.
-When the host cannot take a message, the App shows it to copy.
+In the App, the user accepts or skips each finding, then chooses one of four outcomes:
+
+- **Fix & protect**, the default: apply the fixes and add SkillUnit tests for them.
+- **Fix & protect all**: the same, then tie to a test every other passage the code backs, in the
+  skill files the user checks. It takes longer.
+- **Fix only**: apply the fixes as written.
+- **Leave unchanged**: send nothing.
+
+Proceed sends one message to the agent: it checks the findings again with `audit_check`, applies
+the accepted replacements, and adds the tests the outcome asks for. The server checks the
+citations of each finding, not the text of its fix: Fix only applies that text as written, and
+Fix & protect checks it against the code.
+
+After Fix & protect, Fix only or Leave unchanged, the last screen lists the skill files with
+passages no test ties, each with a checkbox, and **Protect the rest** sends one more message for
+the checked ones. With no finding, the review shows the same list and **Protect all**. For each
+passage, the agent writes a unit that builds the text from the code, shows a snippet the
+project's type-check compiles, turns an existing test into a unit, or declares a unit with no
+test yet; advice and links stay untied. When the host cannot take a message, the App shows it to
+copy.
+
+## What it counts
+
+The server splits each skill file into passages: paragraphs, top-level list items, tables and
+code blocks. A passage is tied to a test when it sits inside a block of SkillUnit markers
+(`<!-- skillunit:start id -->` … `<!-- skillunit:end id -->`), or when SkillUnit built its file
+from the tests, which the file's first line says. The server counts on its own, from the files it
+reads: no agent and no model.
 
 ## What it does not do
 
