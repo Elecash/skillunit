@@ -1,7 +1,8 @@
 # Proof
 
-Use `unit()` with a [target block](#update-one-block) to keep part of an existing
-document in sync with your code. To generate a whole file, declare it with `setup()`
+Use `unit()` with a [target section or block](#update-one-block) to keep an existing
+document in sync with your code — with zero HTML comments and optional zero-config Vitest
+execution. To generate a whole file, declare it with `setup()`
 and each instruction with `unit()` around the test that checks what it says. `skillunit proof`
 runs those tests, builds the skill from what they declare, and compares the build with the skill
 folder, which is committed.
@@ -30,29 +31,56 @@ How to choose the units and what their bodies check is in the [style guide](styl
 
 ## Update one block
 
-Keep existing hand-written Markdown in sync with code without duplicating human prose in your tests.
-Mark only the pieces backed by code using `<!-- su:... -->` slots or `<!-- su:start/end -->` (or `<!-- skillunit:start/end -->`) blocks:
+Keep existing hand-written Markdown in sync with code with **zero HTML comments** by targeting a
+Markdown heading (`target: "./SKILL.md#section-slug"` or `#parent/child`).
 
 ```md
-## Creating a frame
+## Export formats
 
-Supports <!-- su:type-count -->29<!-- /su --> element types.
+Every command defaults to `json` output unless `--format` is passed.
 
-| Command <!-- su:cli-cmds --> | Purpose |
-| --- | --- |
-| `init` | Initialize a project |
-| `build` | Build the bundle |
+| Format | Default extension | Notes |
+| --- | --- | --- |
+| `csv` | `.csv` | Tabular spreadsheet output |
+| `json` | `.json` | Machine-readable records |
 
-<!-- su:start wall-door-caveat -->
-`wall-door` requires an existing model; use `IfcCreator` for hosted doors.
-<!-- su:end wall-door-caveat -->
+### CLI example
 
-<!-- skillunit:start frame-options -->
-<!-- skillunit:end frame-options -->
+```sh
+mycli export --format json
+```
 ```
 
-In `skillunit.yaml`, set `skill` to the directory containing the document. For a README
-next to your config, use `.`. Run only the tests that declare the skill.
+Target each heading in a Vitest test. Read hand-written prose through `u.section` to assert against
+your code without duplicating human prose, and use `u.syncTable`, `u.syncCodeBlock`, or `u.syncList`
+for **100% code-derived** structures so SkillUnit can update them in place:
+
+```ts
+import { unit } from 'skillunit/vitest';
+import { expect } from 'vitest';
+import { DEFAULT_FORMAT, EXPORT_FORMATS, FORMAT_EXT } from './src/export.js';
+
+// 1. Verify hand-written prose + keyed table sync (leaves the human "Notes" column untouched)
+unit('export-formats', { target: './SKILL.md#export-formats' }, (u) => {
+  expect(u.section.codes()).toContain(DEFAULT_FORMAT);
+  expect(u.section.table().column('Format').codes()).toEqual(EXPORT_FORMATS);
+  u.syncTable({ keyColumn: 'Format', column: 'Default extension', values: FORMAT_EXT });
+});
+
+// 2. Sync a code-derived fenced block under its own specific subheading
+unit('cli-example', { target: './SKILL.md#export-formats/cli-example' }, (u) => {
+  u.syncCodeBlock('sh', `mycli export --format ${DEFAULT_FORMAT}`);
+});
+```
+
+### Zero-config mode (Vitest) vs `skillunit.yaml`
+
+- **Zero-config Vitest**: if your repo already runs Vitest and only uses `target` units, you do not
+  need `skillunit.yaml`, `vitest.skill.config.ts`, or a cache folder. Run `npx vitest run` to fail
+  on Markdown drift, and `npx vitest run -u` (or `SKILLUNIT_WRITE=1 npx vitest run`) to update
+  synced tables, code blocks, lists, and slots in place.
+- **With `skillunit.yaml`**: add `skillunit.yaml` when you use `setup()` whole-file builds,
+  cross-file `skillunit proof`, non-Vitest runners, or decision-model `ask()` tests:
 
 ```yaml
 skill: .
@@ -60,59 +88,68 @@ proof:
   run: npx vitest run frame.skill.test.ts
 ```
 
-In `frame.skill.test.ts`, import your code directly and match each marker id:
+Run `npx skillunit proof --write` to update synced structures and generated blocks in place, and
+`npx skillunit proof` in CI. Both work without a model key.
 
-```ts
-import { unit } from 'skillunit/vitest';
-import { expect } from 'vitest';
-import frame, { CLI_COMMANDS, ELEMENT_TYPES } from './src/commands/frame.js';
+### Heading targets (`#section-slug`)
 
-// 1. Inline slot — `proof --write` updates only the value in place
-unit('type-count', { target: './README.md' }, (u) => {
-  u.value(ELEMENT_TYPES.length);
-});
+- `target: "./path.md#slug"` (or `#parent-slug/child-slug` when a subheading name repeats) addresses
+  a Markdown section with **zero HTML comments** in the shipped file. Slugs match GitHub heading
+  anchors.
+- **`u.section`** gives read-only views of that section: `u.section.text`, `u.section.codes()`,
+  `u.section.urls()`, `u.section.codeBlocks()`, `u.section.table(index?)` (`.headers`, `.rows`,
+  `.column(nameOrIndex)` with `.cells()` / `.codes()` / `.urls()`), and `u.section.listItems(index?)`
+  (`.texts()`, `.codes()`, `.urls()`).
+- **Structured in-place sync** (`vitest run -u` / `SKILLUNIT_WRITE=1` / `skillunit proof --write`):
+  - `u.syncCodeBlock(lang, code, index?)`: keeps a fenced code block in sync.
+  - `u.syncTable({ headers, rows, index? })`: keeps a whole table in sync; or keyed
+    `u.syncTable({ keyColumn, column, values, index? })`: updates only `column` for each row matched
+    by `keyColumn`, preserving every other human-authored column verbatim.
+  - `u.syncList(items, index?)`: keeps a Markdown bullet list in sync.
+- **Golden rule for `sync*`**: use `u.syncCodeBlock`, `u.syncTable`, and `u.syncList` **only** for
+  100% code-derived data structures (URLs, schemas, generated tables, keyed columns, flag lists),
+  and always target the most specific subheading (`#cli-example` rather than positional index `2`
+  under a parent). Never mirror hand-written prose bullets in `sync*` — verify human prose with
+  `u.section` assertions so copy-editing is never overwritten.
+- A `#heading` target must read `u.section`, call a `sync*` helper, or emit a generated value
+  (`u.value`/`u.markdown`/`u.example`). A test that never touches the targeted section fails so
+  disconnected assertions cannot pass silently.
 
-// 2. Table column or list slot — keeps human descriptions strictly in Markdown
-unit('cli-cmds', { target: './README.md' }, (u) => {
-  u.items(CLI_COMMANDS);
-});
+### Inline slots and generated blocks (optional HTML comments)
 
-// 3. Behavior block — code proves the caveat; optional `ask` verifies the prose
-unit('wall-door-caveat', { target: './README.md', ask: { /* ... */ } }, () => {
-  expect(() => frame.run(['create', 'wall-door'])).toThrow(/Unknown wallId/);
-});
+When you need a single value inside a sentence or a generated block without a dedicated heading,
+optional HTML comment markers are supported too:
 
-// 4. Generated block — `proof --write` rewrites the whole block
-unit('frame-options', { target: './README.md' }, (u) => {
-  const required = Object.entries(frame.args)
-    .filter(([, arg]) => arg.required)
-    .map(([name]) => '--' + name);
-  expect(required).toContain('--width');
-  u.value(`Required flags are ${required.join(', ')}.`);
-});
+```md
+Supports <!-- su:type-count -->29<!-- /su --> element types.
+
+| Command <!-- su:cli-cmds --> | Purpose |
+| --- | --- |
+| `init` | Initialize a project |
+
+<!-- skillunit:start frame-options -->
+<!-- skillunit:end frame-options -->
 ```
 
-Run `npx skillunit proof --write` to update inline slots and generated blocks. Commit the document and test.
-Run `npx skillunit proof` in CI. Both commands work without a model key.
-
-- `target` is a relative path to an existing UTF-8 Markdown file inside `skill`.
-  Use the unit id to name the marker. Leave fragments out of the path.
-- Omit `setup()` for that document. A project with only targets needs no `SKILL.md`.
-  `when` is optional and adds a `When:` paragraph when supplied on a generated block.
-- **Inline slots** (`<!-- su:id -->value<!-- /su -->`): single-line values set with `u.value(string | number | boolean)`.
-  Multiple inline slots can appear on the same line, and `proof --write` updates each slot in place without touching surrounding prose.
-- **Table column & list slots** (`| Col <!-- su:id --> |` or `<!-- su:id -->` on its own line above a Markdown list):
-  use `u.items(values, { ordered? })`. SkillUnit extracts backticked tokens (or plain text if none are backticked) and checks parity without overwriting human descriptions.
-- **Behavior-check blocks** (`<!-- su:start id -->...<!-- su:end id -->` or `<!-- skillunit:start/end -->`):
-  assert invariants in the body without calling `u.value()`, `u.markdown()`, `u.example()` or `u.items()`. `proof --write` leaves the human prose untouched; pair with `ask` to verify agents read it correctly.
-- **Generated blocks**: `u.value()` inserts text directly, `u.markdown()` preserves paragraphs/lists/tables, and `u.example()` appends a fenced code block (and can stand alone).
-- Use one unit per marker. Markers in fenced code blocks, inline backticks, and YAML frontmatter are ignored. Missing, duplicate, nested or mismatched markers fail the check. A failed unit leaves its entire document untouched.
-- `proof --write` preserves text outside inline slots and generated blocks, including line endings.
-  `proof.format` only runs on whole files generated by `setup()`. Keep targets and
-  whole-file declarations on separate paths.
-- With targets, SkillUnit visits the documents and generated files named by the tests.
-  It reports an unclaimed marker in a visited document. If you remove the last unit
-  for a document, remove its markers by hand. Unrelated files are left alone.
+- **Inline slots** (`<!-- su:id -->value<!-- /su -->`): single-line values set with
+  `u.value(string | number | boolean)`. Multiple inline slots can appear on the same line and
+  update in place without touching surrounding prose.
+- **Table column & list slots** (`| Col <!-- su:id --> |` or `<!-- su:id -->` above a list):
+  use `u.items(values, { ordered? })` to check backticked tokens (or plain text) without
+  overwriting human descriptions.
+- **Generated blocks** (`<!-- su:start id -->...<!-- su:end id -->` or
+  `<!-- skillunit:start/end -->`): always generated from `u.value()`, `u.markdown()`, and/or
+  `u.example()`. Assertion-only comment blocks are not supported — use a `#heading` target with
+  `u.section` instead.
+- Omit `setup()` for target documents. A project with only targets needs no `SKILL.md`.
+  Markers in fenced code blocks, inline backticks, and YAML frontmatter are ignored. Missing,
+  duplicate, nested, or mismatched markers fail the check. A failed unit leaves its document
+  untouched.
+- `--write` / `-u` preserves all text outside synced elements, inline slots, and generated blocks,
+  including line endings. `proof.format` only runs on whole files generated by `setup()`. Keep
+  targets and whole-file declarations on separate paths.
+- With `skillunit.yaml`, SkillUnit reports any unclaimed marker in a visited document. Unrelated
+  files are left alone.
 - An optional [question](questions.md#a-question-in-its-unit) in `ask` reads the
   whole document on disk by default, including the hand-written context.
 
@@ -250,6 +287,8 @@ each is declared once across the tests.
 
 The body gets a context, and the runner's own context after it:
 
+- `u.section` reads the Markdown section named by a `#heading` `target` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table(index?)`, `listItems(index?)`);
+- `u.syncCodeBlock(lang, code, index?)`, `u.syncTable(spec)`, and `u.syncList(items, index?)` verify and (under `vitest run -u` / `SKILLUNIT_WRITE=1` / `skillunit proof --write`) update code-derived blocks, tables (whole or keyed single-column), and lists inside a `#heading` target with zero HTML comments;
 - `u.value(text | number | boolean)` sets the `Value` of a fact (or inline `<!-- su:id -->` slot). Passing a finite number or boolean directly skips the prose number rule;
 - `u.markdown(text)` sets a multi-line Markdown value inside a generated `target` block;
 - `u.items(values, { ordered? })` checks a table column (`| Col <!-- su:id --> |`) or list (`<!-- su:id -->`) in a `target` file without duplicating human descriptions;
@@ -320,8 +359,8 @@ an assertion in a `beforeEach` does not count. `skillunit/vitest` counts those o
 | The body | The unit |
 | --- | --- |
 | makes an assertion, with or without `u.example()` | proved by a test |
-| calls `u.value()` or `u.items()`, with or without an assertion | proved by a test |
-| calls `u.example()`, makes no assertion and calls no `u.value()` / `u.items()` | built, and counted as declared: no test proves it |
+| calls `u.value()`, `u.items()`, or a `u.sync*()` helper, with or without an assertion | proved by a test |
+| calls `u.example()`, makes no assertion and calls no `u.value()` / `u.items()` / `u.sync*()` | built, and counted as declared: no test proves it |
 | does none of those | its test fails, and the unit is not built |
 
 A body that does none of the three leaves a record that says so:
@@ -494,7 +533,8 @@ right after a letter, a digit, `_`, `.`, or a letter-hyphen identifier (`route-5
 Markdown ordered-list prefixes (`1. `, `2) `), ordinals (`1st`–`4th`), and non-quantity tokens
 (`2D`, `3D`, `3dm`, `4K`) are ignored, while `300 ms`, `10_000`, `2x` and `5xx` are checked;
 `10_000` and `10000` are the same number. Passing a number directly to `u.value(n)` or using
-`u.items(...)` is exempt since the value comes straight from code. Any other number fails the
+`u.items(...)`, `u.syncCodeBlock(...)`, `u.syncTable(...)`, or `u.syncList(...)` is exempt since
+the value comes straight from code. Any other number fails the
 test of the unit, which leaves a failed record:
 
 ```text
@@ -529,10 +569,10 @@ skill:
 - `exportNames(entry)`, from `skillunit/typescript`, gives the names a TypeScript file exports,
   `values` and `types` apart, as the compiler sees them. A class exported with `export type` is a
   type, and `export *` brings the names of its module. It takes a path or a `file:` URL, and
-  resolves modules with the `tsconfig.json` above the file. It loads the project's own
-  `typescript` when that package has the compiler API, and SkillUnit's own TypeScript 6 when it
-  does not: TypeScript 7 exports only its version from `typescript`. `skillunit/vitest` and
-  `skillunit/unit` never load it.
+  resolves modules with the `tsconfig.json` above the file. `typescript` is an optional peer
+  dependency: `exportNames` loads any installed `typescript` that exposes the compiler API (passing
+  over TypeScript 7, which exports only its version). `skillunit/vitest` and `skillunit/unit` never
+  load it.
 
 ```ts
 import { exportNames } from 'skillunit/typescript';
@@ -663,11 +703,14 @@ on SkillUnit's own package on 2026-11-27, on one machine, where Vitest runs the 
 | the whole suite | 331 | 4.2 s |
 | the 5 files that declare the skill | 63 | 3.9 s |
 
-Name those files `*.skill.test.ts` (or put them in a dedicated folder such as `tests/skill/` with a
-`vitest.skill.config.ts`) and keep them outside your default unit-test glob so `npm test` / `pnpm test`
-neither imports `skillunit` at runtime nor slows down regular unit tests. Point `proof.run` at them
-(e.g. `npx vitest run skill.test` or `npx vitest run -c vitest.skill.config.ts`) and run
-`npx skillunit proof` in CI.
+For zero-config Vitest `target` tests (with no `skillunit.yaml`), tests can live right alongside
+your regular suite and run on `vitest run` (and auto-update on `vitest run -u`). When using
+`skillunit.yaml` (`setup()`, `ask()`, or `skillunit proof`), name those files `*.skill.test.ts` (or
+put them in a dedicated folder such as `tests/skill/` with a `vitest.skill.config.ts`) and keep
+them outside your default unit-test glob so `npm test` / `pnpm test` neither writes record files
+nor slows down regular unit tests. Point `proof.run` at them (e.g. `npx vitest run skill.test` or
+`npx vitest run -c vitest.skill.config.ts`), optionally set `proof.units: ./node_modules/.cache/skillunit`,
+and run `npx skillunit proof` in CI.
 
 ### The type-check first
 
@@ -739,12 +782,14 @@ A file of the skill, declared with `setup()`:
 }
 ```
 
-For a target marker, include `"target": "README.md"` on the unit record, including
-when the test fails. Omit `setup` and `order`. The `when` field is optional. The
-`value` field can hold multiple paragraphs for a generated block or a single line for an
-inline `<!-- su:id -->` slot (`"scalar": true` when set from a numeric/boolean scalar).
-Table-column and list slots record `"items": [...]` (plus optional `"ordered": true`), and
-assertion-only behavior blocks record `"check": true`.
+For a target section or marker, include `"target": "SKILL.md#section"` (or `"target": "README.md"`
+for markers) on the unit record, including when the test fails. Omit `setup` and `order`. The
+`when` field is optional. A `#heading` target that verified prose via `u.section` records
+`"verified": true`, and structured in-place sync helpers record `"sync": [...]` (`code-block`,
+`table`, `table-column`, or `list` operations). The `value` field can hold multiple paragraphs for
+a generated block or a single line for an inline `<!-- su:id -->` slot (`"scalar": true` when set
+from a numeric/boolean scalar). Table-column and list slots record `"items": [...]` (plus optional
+`"ordered": true`).
 
 A whole-file unit, with the id of the `setup()` it belongs to in `setup` and its place among the units of
 that file, from 0, in `order`:

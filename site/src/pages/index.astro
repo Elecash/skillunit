@@ -13,7 +13,7 @@ const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL || 'https://cloud.umami
 
 const title = 'SkillUnit — Catch Outdated Agent Instructions Before They Reach Your Users';
 const description =
-  'Keep marked blocks in your existing SKILL.md or generate the whole skill from your unit tests, and test skills and MCP servers with a decision model in CI.';
+  'Keep existing SKILL.md files in sync with zero HTML comments or generate whole skills from your unit tests, and test skills and MCP servers with a decision model in CI.';
 
 const faqs = [
   {
@@ -22,7 +22,7 @@ const faqs = [
   },
   {
     q: 'Do I have to rewrite my existing SKILL.md from scratch?',
-    a: 'No. Mark only the code-backed pieces inside a SKILL.md or README.md you already maintain: inline `<!-- su:id -->value<!-- /su -->` slots (`u.value()`), table-column or list `<!-- su:id -->` markers (`u.items()`), or `<!-- su:start id -->` / `<!-- skillunit:start id -->` blocks (`unit(id, { target })`). `npx skillunit proof --write` updates inline slots and generated blocks without duplicating or touching surrounding prose. When you want to generate whole files, declare them with `setup()` (including nested two-level indexes via `index`).',
+    a: 'No. Target any heading in a SKILL.md or README.md you already maintain (`target: "./SKILL.md#section-slug"`) with zero HTML comments: verify hand-written prose through `u.section`, and auto-sync code-derived tables (whole or single keyed columns), fenced code blocks, and lists with `u.syncTable()`, `u.syncCodeBlock()`, and `u.syncList()`. Under Vitest it runs with zero config (`vitest run` fails on drift; `vitest run -u` or `skillunit proof --write` updates in place). Optional inline `<!-- su:id -->value<!-- /su -->` slots and whole-file `setup()` generation are also supported.',
   },
   {
     q: 'Why generate SKILL.md from unit tests instead of writing everything by hand?',

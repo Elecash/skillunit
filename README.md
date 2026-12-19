@@ -53,27 +53,34 @@ To set a project up by hand, see [Setting up by hand](https://github.com/Elecash
 
 ## Keep an existing document
 
-Mark only the values, table columns, or lists backed by code — keep all human prose in Markdown.
+Target any Markdown heading (`target: './SKILL.md#export-formats'`) with **zero HTML comments** in your skill or README — keep all human prose in Markdown.
 
 ```md
-Supports <!-- su:format-count -->4<!-- /su --> export formats:
+## Export formats
 
-| Format <!-- su:formats --> | Notes |
-| --- | --- |
-| `csv` | Tabular spreadsheet output |
-| `json` | Machine-readable records |
+Every command defaults to `json` output unless `--format` is passed.
+
+| Format | Default extension | Notes |
+| --- | --- | --- |
+| `csv` | `.csv` | Tabular spreadsheet output |
+| `json` | `.json` | Machine-readable records |
 ```
 
-Match those ids in a test. Here `formats` comes from the CLI's export registry.
+Check prose with `u.section`, and sync code-derived columns, tables, lists, or code blocks in place without touching human descriptions:
 
 ```ts
-unit('format-count', { target: './README.md' }, (u) => u.value(formats.length));
-unit('formats', { target: './README.md' }, (u) => u.items(formats));
+import { unit } from 'skillunit/vitest';
+import { expect } from 'vitest';
+import { DEFAULT_FORMAT, EXPORT_FORMATS, FORMAT_EXT } from './src/export.js';
+
+unit('export-formats', { target: './SKILL.md#export-formats' }, (u) => {
+  expect(u.section.codes()).toContain(DEFAULT_FORMAT);
+  expect(u.section.table().column('Format').codes()).toEqual(EXPORT_FORMATS);
+  u.syncTable({ keyColumn: 'Format', column: 'Default extension', values: FORMAT_EXT });
+});
 ```
 
-Run `npx skillunit proof --write` to update inline slots and generated blocks in place. Run `npx skillunit proof`
-in CI to catch drift. [Set up target markers](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#update-one-block)
-without a model key, a `setup()` declaration or a separate `SKILL.md`.
+With Vitest, this runs with **zero config** (no `skillunit.yaml` needed): `npx vitest run` fails on drift, and `npx vitest run -u` (or `npx skillunit proof --write` with `skillunit.yaml`) updates synced tables, code blocks, and lists in place. [See target sections and optional inline slots](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#update-one-block) — no model key, `setup()`, or HTML comments required.
 
 ## How it works
 
