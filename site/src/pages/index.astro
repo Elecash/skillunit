@@ -437,7 +437,7 @@ const models = [
 <span class="demo-line demo-typed" style="--i:5">  <span class="hl-bright">for</span> (<span class="hl-bright">const</span> format <span class="hl-bright">of</span> EXPORT_FORMATS) &#123;</span>
 <span class="demo-line demo-typed" style="--i:6">    expect(() =&gt; exportRows([], &#123; format &#125;)).not.toThrow();</span>
 <span class="demo-line demo-typed" style="--i:7">  &#125;</span>
-<span class="demo-line demo-typed" style="--i:8">  u.value(<span class="hl-str">`\`--format\` accepts $&#123;EXPORT_FORMATS.map((f) =&gt; `\`$&#123;f&#125;\``).join(', ')&#125;.`</span>);</span>
+<span class="demo-line demo-typed" style="--i:8">  u.value(EXPORT_FORMATS.map((f) =&gt; <span class="hl-str">`\`$&#123;f&#125;\``</span>).join(<span class="hl-str">', '</span>));</span>
 <span class="demo-line demo-typed" style="--i:9">&#125;);<span class="demo-cursor" aria-hidden="true"></span></span></pre>
                 </div>
 
@@ -453,7 +453,7 @@ const models = [
                   <pre class="code-body demo-term-body"><span class="term-line term-cmd"><span class="muted">$</span> <span class="term-cmd-text">npx skillunit proof --write</span><span class="term-idle-cursor" aria-hidden="true"></span></span>
 <span class="term-line term-out-1"><span class="muted">RUN</span>  vitest run export.skill.test.ts</span>
 <span class="term-line term-out-2"><span class="accent"> ✓</span> export.skill.test.ts &gt; fact export-formats <span class="muted">12ms</span></span>
-<span class="term-line term-out-3"><span class="term-building muted">Compiling block export-formats into SKILL.md…</span><span class="term-done"><span class="accent">OK</span>  proof ok, wrote 1 file: SKILL.md</span></span></pre>
+<span class="term-line term-out-3"><span class="term-building muted">Syncing slot export-formats in SKILL.md…</span><span class="term-done"><span class="accent">OK</span>  proof ok, wrote 1 file: SKILL.md</span></span></pre>
                 </div>
               </div>
 
@@ -462,7 +462,7 @@ const models = [
                   <span>SKILL.md <span class="muted">· your existing file</span></span>
                   <span class="demo-badge demo-badge-md">
                     <span class="md-state-1-2">waiting for build</span>
-                    <span class="md-state-3 accent">✓ block updated in place</span>
+                    <span class="md-state-3 accent">✓ slot updated in place</span>
                   </span>
                 </div>
                 <pre class="code-body demo-md-body"><span class="hl-heading"># acme-cli</span>
@@ -471,8 +471,7 @@ Hand-written workflow notes and examples stay as you wrote them.
 
 <span class="hl-heading">## Exporting rows</span>
 
-<span class="demo-marker">&lt;!-- skillunit:start export-formats --&gt;</span>
-<span class="demo-slot"><span class="demo-slot-empty">(empty block before first build)</span><span class="demo-slot-filled"><span class="demo-diff-plus">+</span> `--format` accepts `json`, `csv`, `parquet`.</span></span><span class="demo-marker">&lt;!-- skillunit:end export-formats --&gt;</span>
+<span class="demo-slot"><span class="demo-slot-empty">`--format` accepts <span class="demo-marker">&lt;!-- su:export-formats --&gt;</span>`json`, `csv`<span class="demo-marker">&lt;!-- /su --&gt;</span>.</span><span class="demo-slot-filled"><span class="demo-diff-plus">+</span>`--format` accepts <span class="demo-marker">&lt;!-- su:export-formats --&gt;</span>`json`, `csv`, `parquet`<span class="demo-marker">&lt;!-- /su --&gt;</span>.</span></span>
 
 Pipe `--stdout` into `jq` when filtering large tables.</pre>
                 <div class="demo-md-footer">
