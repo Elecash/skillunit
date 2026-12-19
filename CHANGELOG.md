@@ -1,3 +1,18 @@
+## 0.7.3 (2026-12-19)
+
+### 🚀 Features
+
+- add su inline slots, table column/list slots (u.items), behavior target blocks, and tighten checkNumbers ([6207664](https://github.com/Elecash/skillunit/commit/6207664))
+- **mcp:** guide Fix & protect to use su inline slots, u.items(), and assertion-only blocks ([0ada200](https://github.com/Elecash/skillunit/commit/0ada200))
+
+### 🩹 Fixes
+
+- treat code-span columns and lists consistently when trailing prose items have no backticks ([a2c4c58](https://github.com/Elecash/skillunit/commit/a2c4c58))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.2 (2026-12-18)
 
 ### 🩹 Fixes
