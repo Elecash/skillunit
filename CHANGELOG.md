@@ -1,3 +1,14 @@
+## 0.7.5 (2026-12-19)
+
+### 🚀 Features
+
+- add u.syncRegion, u.syncMatch, and avoid target cache writes in direct Vitest runs ([921e9ea](https://github.com/Elecash/skillunit/commit/921e9ea))
+- **mcp:** guide Fix & protect to use u.syncRegion and u.syncMatch ([d3fa6eb](https://github.com/Elecash/skillunit/commit/d3fa6eb))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.4 (2026-12-19)
 
 ### 🚀 Features
