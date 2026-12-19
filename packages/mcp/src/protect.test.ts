@@ -81,7 +81,7 @@ describe('Protect the rest', () => {
     expect(listed(message, SKILL)).toBe(`   - \`${SKILL}\` (0 of 3 passages tied): 8-10, 12-15, 17`);
     expect(listed(message, API)).toBe(`   - \`${API}\` (0 of 1 passages tied): 3-4`);
     for (const command of QUICK_START_COMMANDS) expect(message).toContain(command);
-    PROTECT_ALL_METHOD.forEach((step, i) => expect(message).toContain(`   ${'abcde'[i]}. ${step}`));
+    PROTECT_ALL_METHOD.forEach((step, i) => expect(message).toContain(`   ${'abcdef'[i]}. ${step}`));
     for (const sentence of [...PROTECT_ALL_THEN, `\`${PROOF_COMMAND}\` has to pass. ${PROOF_IN_CI}`]) expect(message).toContain(sentence);
     expect(steps(message).at(-1)).toBe(`4. ${OWN_CHECKS} ${PROTECT_ALL_REPORT}`);
     expect(message).not.toContain(TOOL_NAMES.check);

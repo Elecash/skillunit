@@ -120,7 +120,7 @@ describe('review.md', () => {
       expect(api!.untied.map((p) => p.kind)).toEqual(['list-item', 'table']);
       expect(built).toMatchObject({ total: 2, tied: 2, built: true });
       u.value(
-        `A passage is a paragraph, a top-level list item with its nested items, a table or a code block, outside the front matter; headings, comments and markers are not passages. It is tied to a test when every line of it sits in one block of SkillUnit markers, or when its file starts with \`${BUILT_LINE}\`, under the front matter of \`SKILL.md\`: SkillUnit built the file from the tests. The server counts them itself, from the files it reads.`,
+        `A passage is a paragraph, a top-level list item with its nested items, a table or a code block, outside the front matter; headings, comments and markers are not passages. It is tied to a test when every line of it sits in one block of SkillUnit markers (\`<!-- skillunit:start/end -->\` or \`<!-- su:start/end -->\`), contains an inline \`<!-- su:id -->...<!-- /su -->\` slot, is a table or list marked with \`<!-- su:id -->\`, or when its file starts with \`${BUILT_LINE}\`, under the front matter of \`SKILL.md\`: SkillUnit built the file from the tests. The server counts them itself, from the files it reads.`,
       );
     },
   );

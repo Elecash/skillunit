@@ -267,18 +267,19 @@ export const formatRange = (c: { path: string; start: number; end: number }): st
  * tie to a test, in this order: the first that fits.
  */
 export const PROTECT_ALL_METHOD: readonly string[] = [
-  'A value, a name or a list the code holds: a unit whose body asserts it and builds the text from the code.',
+  'A value or short list inside a sentence: an inline slot (`<!-- su:id -->value<!-- /su -->`) and a unit calling `u.value()` from code so `proof --write` keeps it synced without duplicating surrounding prose.',
+  'A table column or Markdown list whose items come from code (with human descriptions): a column header (`| Col <!-- su:id --> |`) or list marker (`<!-- su:id -->`) and a unit calling `u.items()`, keeping descriptions in the Markdown.',
   "A code snippet: a file the project's type-check compiles, and a unit that shows it with `u.example()`.",
-  "Behaviour a test of the project already checks: turn that test into a `unit()` where it is, without weakening it. If the test checks less than the passage says, write the missing case, or treat the passage as the next case.",
-  'Behaviour no test checks: a unit with no body, so the proof reports it as declared, not proved. Write the test when it is short.',
+  'Behaviour the code can verify: wrap the passage in `<!-- su:start id -->` / `<!-- su:end id -->` and assert the invariant in the unit body without calling `u.markdown()`, pairing it with `ask` when prose drift matters (or turn an existing test into a `unit()` without weakening it).',
+  'Behaviour no test checks yet: a unit with no body, so the proof reports it as declared, not proved. Write the test when it is short.',
   'Advice, links, and facts about other tools: leave them untied. Add a question for the decision model only where an agent would choose wrong without that passage.',
 ];
 
 /** Protect the rest: how the units go into the skill and the project, after `PROTECT_ALL_METHOD`. */
 export const PROTECT_ALL_THEN: readonly string[] = [
-  "Keep the file's line breaks: `u.markdown()` for a passage of several lines.",
+  'Avoid duplicating human prose in tests: use inline slots (`<!-- su:id -->...<!-- /su -->`), `u.items()`, or assertion-only `<!-- su:start/end -->` blocks; reserve `u.markdown()` for blocks generated wholly from code.',
   TESTS_WHERE_CHECKED,
-  '`proof.run` runs only the test files that declare units, so the proof stays fast.',
+  'Keep SkillUnit tests outside the default unit-test glob and run them only from `proof.run`, so regular unit tests stay fast and decoupled.',
 ];
 
 /** The report Protect the rest asks for. */
@@ -393,7 +394,7 @@ export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice):
     lines.push(
       `3. Protect each fixed passage with SkillUnit, following the SkillUnit skill. ${INSTALL_SKILLUNIT}`,
       ...QUICK_START_COMMANDS.map((c) => `   \`${c}\``),
-      `   The value comes from the project's code, not from the Markdown. ${TESTS_WHERE_CHECKED}`,
+      `   The value comes from the project's code, not from the Markdown. Avoid duplicating human prose in tests: use inline \`<!-- su:id -->...<!-- /su -->\` slots with \`u.value()\`, table/list \`<!-- su:id -->\` markers with \`u.items()\`, or assertion-only \`<!-- su:start/end -->\` blocks. ${TESTS_WHERE_CHECKED}`,
       `   \`${PROOF_COMMAND}\` has to pass. ${PROOF_IN_CI} Say what you protected and what you could not.`,
     );
   }
