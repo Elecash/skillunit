@@ -130,7 +130,7 @@ export function runTests(cfg: ProofConfig, noRun: boolean): TestRun {
   if (noRun) return { run: { skipped: 'no-run' }, ended: null, output: [] };
   emptyRecords(cfg.units);
   const started = Date.now();
-  const done = spawnSync(cfg.run, { shell: true, cwd: cfg.cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const done = spawnSync(cfg.run, { shell: true, cwd: cfg.cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, SKILLUNIT_PROOF: '1' } });
   const run = { command: cfg.run, status: done.status, ms: Date.now() - started };
   let ended: string | null = null;
   if (done.error) ended = `did not run: ${done.error.message}`;

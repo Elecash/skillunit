@@ -92,14 +92,20 @@ describe('setup.md', () => {
     },
   );
 
+  unit('zero-config-target-tests', {
+    when: 'verifying or syncing an existing Markdown skill inside Vitest without `setup()` or decision-model questions.',
+    do: 'import `unit` from `skillunit/vitest` directly inside a normal Vitest test file with heading targets (`target: "skills/my-skill/SKILL.md#section"`): no `skillunit.yaml`, no separate Vitest config, and no cache files are needed. `vitest run` fails on drift and `vitest run -u` (or `SKILLUNIT_WRITE=1`) updates `u.syncCodeBlock()`, `u.syncTable()`, and `u.syncList()` in place.',
+    evenWhen: 'the repository has no `skillunit.yaml` yet: add `skillunit.yaml` only when you want whole-file `setup()` builds, cross-file `skillunit proof` reports, or decision-model `ask()` checks.',
+  });
+
   unit('isolate-skill-tests', {
-    when: 'adding SkillUnit tests to a repository that already has a default unit-test suite.',
-    do: 'keep SkillUnit test files outside the default test runner glob (for example, exclude `**/*.skill.test.*` in `vitest.config.ts` or place them under a dedicated `vitest.skill.config.ts` / `tests/skill/` folder) and run them from `proof.run`, so `npm test` / `pnpm test` neither depends on `skillunit` at runtime nor slows down regular unit tests.',
-    evenWhen: 'the repository already uses Vitest: keeping skill proofs opt-in lets maintainers run `skillunit proof` independently without coupling everyday unit tests to skill verification.',
+    when: 'adding `skillunit.yaml` (`setup()`, `ask()`, or `skillunit proof`) to a repository that already has a default unit-test suite.',
+    do: 'keep SkillUnit config-driven test files outside the default test runner glob (for example, exclude `**/*.skill.test.*` in `vitest.config.ts` or place them under a dedicated `vitest.skill.config.ts` / `tests/skill/` folder) and run them from `proof.run` (optionally setting `proof.units: ./node_modules/.cache/skillunit` so `.gitignore` stays untouched).',
+    evenWhen: 'the repository already uses Vitest: keeping `setup()` / `ask()` skill proofs opt-in lets maintainers run `skillunit proof` independently without coupling everyday unit tests to whole-skill generation.',
     ask: {
       id: 'where-skill-tests-run',
-      scenario: 'A repository already runs `pnpm test` with Vitest on `src/**/*.test.ts`. The user asks to add SkillUnit tests for its CLI skill.',
-      question: 'Should `pnpm test` run the new SkillUnit tests by default?',
+      scenario: 'A repository already runs `pnpm test` with Vitest on `src/**/*.test.ts`. The user asks to add a `skillunit.yaml` proof suite generating a whole skill with `setup()`.',
+      question: 'Should `pnpm test` run the new `setup()` skill build tests by default?',
       expect: 'no',
     },
   });

@@ -85,7 +85,7 @@ describe('exportNames', () => {
   it('names the version it found when no `typescript` has the compiler API', () => {
     const load = () => ({ version: '7.0.2' }) as never;
     expect(() => loadTypeScript(['/project/src/index.ts', '/skillunit/dist/typescript.js'], load)).toThrow(
-      'exportNames needs the compiler API of `typescript`, and the one found, 7.0.2, does not export it from its main entry, as TypeScript 7 does not: install SkillUnit again so that it has its own `typescript`, or add `typescript@6` to the project',
+      'exportNames needs the compiler API of `typescript`, and the one found, 7.0.2, does not export it from its main entry, as TypeScript 7 does not: add `typescript@6` (or `typescript@5`) to the project',
     );
   });
 

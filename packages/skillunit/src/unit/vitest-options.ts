@@ -14,4 +14,9 @@ export const vitestOptions: Omit<CreateUnitOptions<TestContext>, 'write'> = {
   failure: (ctx) => (ctx.task.result?.state === 'fail' ? (ctx.task.result.errors?.[0]?.message ?? 'the test failed') : undefined),
   // The assertions of the global `expect`, and of the test context's own when the body used it.
   assertions: (ctx) => expect.getState().assertionCalls + (ctx.expect === expect ? 0 : ctx.expect.getState().assertionCalls),
+  // True when Vitest runs with `-u` / `--update` or the user presses `u` in watch mode.
+  isUpdate: (ctx) => {
+    const state = (ctx.expect ?? expect).getState() as { snapshotState?: { snapshotUpdateState?: string } };
+    return state.snapshotState?.snapshotUpdateState === 'all';
+  },
 };

@@ -71,7 +71,7 @@ export function loadTypeScript(from: string[], load: (place: string) => typeof T
     found ??= String((ts as { version?: unknown } | undefined)?.version ?? 'of no known version');
   }
   if (found !== undefined) {
-    throw new Error(`exportNames needs the compiler API of \`typescript\`, and the one found, ${found}, does not export it from its main entry, as TypeScript 7 does not: install SkillUnit again so that it has its own \`typescript\`, or add \`typescript@6\` to the project`);
+    throw new Error(`exportNames needs the compiler API of \`typescript\`, and the one found, ${found}, does not export it from its main entry, as TypeScript 7 does not: add \`typescript@6\` (or \`typescript@5\`) to the project`);
   }
   throw new Error('exportNames needs the package `typescript`, which is not installed: install it in the project, with `npm install --save-dev typescript`');
 }

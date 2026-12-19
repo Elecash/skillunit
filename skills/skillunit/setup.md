@@ -12,13 +12,21 @@ When: the project has no `skillunit.yaml` yet.
 
 Value: `skillunit init <skill folder>` writes `skillunit.yaml` in the current folder, with `skill` set to that folder. It refuses when the file is there already, and it writes no `SKILL.md`: the first `proof --write` builds it. In a folder with a `tsconfig.json`, the `proof.run` it suggests in a comment type-checks first: `npx tsc --noEmit && npx vitest run skill.test`. It reads the `devDependencies` of `package.json`: for the one runner with an entry it finds there, it prints the import of that entry and suggests a `proof.run` of that runner; with none or several, it prints the address of the list of entries. In a folder with no `package.json`, it also points at the JSON contract, which a test in another language writes.
 
+### rule: zero-config-target-tests
+
+When: verifying or syncing an existing Markdown skill inside Vitest without `setup()` or decision-model questions.
+
+Do: import `unit` from `skillunit/vitest` directly inside a normal Vitest test file with heading targets (`target: "skills/my-skill/SKILL.md#section"`): no `skillunit.yaml`, no separate Vitest config, and no cache files are needed. `vitest run` fails on drift and `vitest run -u` (or `SKILLUNIT_WRITE=1`) updates `u.syncCodeBlock()`, `u.syncTable()`, and `u.syncList()` in place.
+
+Even when: the repository has no `skillunit.yaml` yet: add `skillunit.yaml` only when you want whole-file `setup()` builds, cross-file `skillunit proof` reports, or decision-model `ask()` checks.
+
 ### rule: isolate-skill-tests
 
-When: adding SkillUnit tests to a repository that already has a default unit-test suite.
+When: adding `skillunit.yaml` (`setup()`, `ask()`, or `skillunit proof`) to a repository that already has a default unit-test suite.
 
-Do: keep SkillUnit test files outside the default test runner glob (for example, exclude `**/*.skill.test.*` in `vitest.config.ts` or place them under a dedicated `vitest.skill.config.ts` / `tests/skill/` folder) and run them from `proof.run`, so `npm test` / `pnpm test` neither depends on `skillunit` at runtime nor slows down regular unit tests.
+Do: keep SkillUnit config-driven test files outside the default test runner glob (for example, exclude `**/*.skill.test.*` in `vitest.config.ts` or place them under a dedicated `vitest.skill.config.ts` / `tests/skill/` folder) and run them from `proof.run` (optionally setting `proof.units: ./node_modules/.cache/skillunit` so `.gitignore` stays untouched).
 
-Even when: the repository already uses Vitest: keeping skill proofs opt-in lets maintainers run `skillunit proof` independently without coupling everyday unit tests to skill verification.
+Even when: the repository already uses Vitest: keeping `setup()` / `ask()` skill proofs opt-in lets maintainers run `skillunit proof` independently without coupling everyday unit tests to whole-skill generation.
 
 ### rule: state-only
 

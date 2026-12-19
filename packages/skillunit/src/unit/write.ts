@@ -3,14 +3,19 @@
  * `<proof.units>/<id>.<hash>.json` of the nearest `skillunit.yaml` above the working directory,
  * with `file` made relative to that file's folder.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { isUtf8 } from 'node:buffer';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { CONFIG_FILE, DEFAULT_PROOF_UNITS, loadConfig } from '../config.js';
-import type { UnitRecord } from './contract.js';
+import { proveSingleTargetUnit } from '../proof/targets.js';
+import { createSectionView, findSection, parseSections, type SectionView } from '../units/sections.js';
+import { parseTarget, type PassedUnit, type UnitRecord } from './contract.js';
 
 interface Target {
   /** Folder of `skillunit.yaml`. */
   root: string;
+  /** Folder of the skill (`skill` in `skillunit.yaml`). */
+  skill: string | false;
   /** Where units go. */
   units: string;
 }
@@ -19,7 +24,12 @@ const targets = new Map<string, Target>();
 
 /** Writes a record. `from` is the folder the search for `skillunit.yaml` starts at. */
 export function writeUnit(record: UnitRecord, key: string, from = process.cwd()): string {
-  const { root, units } = unitsTarget(from);
+  const found = findUnitsTarget(from);
+  if (!found) {
+    if ('target' in record && record.target) return '';
+    throw new Error(`unit: no ${CONFIG_FILE} in ${resolve(from)} or a folder above it; run the tests from the project that has one`);
+  }
+  const { root, units } = found;
   const file = isAbsolute(record.file) ? relative(root, record.file).split('\\').join('/') : record.file;
   mkdirSync(units, { recursive: true });
   const path = join(units, `${record.id}.${hash(key)}.json`);
@@ -29,24 +39,72 @@ export function writeUnit(record: UnitRecord, key: string, from = process.cwd())
 
 /** Deletes the file `writeUnit` writes for `record` and `key`, when it is there. */
 export function removeUnit(record: UnitRecord, key: string, from = process.cwd()): void {
-  rmSync(join(unitsTarget(from).units, `${record.id}.${hash(key)}.json`), { force: true });
+  const found = findUnitsTarget(from);
+  if (!found) {
+    if ('target' in record && record.target) return;
+    throw new Error(`unit: no ${CONFIG_FILE} in ${resolve(from)} or a folder above it; run the tests from the project that has one`);
+  }
+  rmSync(join(found.units, `${record.id}.${hash(key)}.json`), { force: true });
+}
+
+/** Finds the nearest `skillunit.yaml` at or above `from` (stopping at the git repository root), returning `undefined` when absent. */
+export function findUnitsTarget(from: string): Target | undefined {
+  const start = resolve(from);
+  if (targets.has(start)) return targets.get(start);
+  for (let dir = start; ; dir = dirname(dir)) {
+    const file = join(dir, CONFIG_FILE);
+    if (existsSync(file)) {
+      const cfg = loadConfig(file);
+      const target = { root: dir, skill: cfg.skill, units: cfg.proof?.units ?? resolve(dir, DEFAULT_PROOF_UNITS) };
+      targets.set(start, target);
+      return target;
+    }
+    if (existsSync(join(dir, '.git')) || dirname(dir) === dir) break;
+  }
+  return undefined;
 }
 
 /** The folder of the nearest `skillunit.yaml` at or above `from`, and its `proof.units`. */
 export function unitsTarget(from: string): Target {
-  const start = resolve(from);
-  const cached = targets.get(start);
-  if (cached) return cached;
-  for (let dir = start; ; dir = dirname(dir)) {
-    const file = join(dir, CONFIG_FILE);
-    if (existsSync(file)) {
-      const target = { root: dir, units: loadConfig(file).proof?.units ?? resolve(dir, DEFAULT_PROOF_UNITS) };
-      targets.set(start, target);
-      return target;
-    }
-    if (dirname(dir) === dir) break;
+  const found = findUnitsTarget(from);
+  if (found) return found;
+  throw new Error(`unit: no ${CONFIG_FILE} in ${resolve(from)} or a folder above it; run the tests from the project that has one`);
+}
+
+/** Reads and parses a `#heading` section from a target Markdown file under the skill folder (or `from` when no `skillunit.yaml` exists). */
+export function readTargetSection(target: string, from = process.cwd(), skillDir?: string): SectionView {
+  const { file, heading } = parseTarget(target);
+  if (heading === undefined) {
+    throw new Error(`u.section requires a heading target such as \`${file}#section-slug\``);
   }
-  throw new Error(`unit: no ${CONFIG_FILE} in ${start} or a folder above it; run the tests from the project that has one`);
+  const base = skillDir ?? findUnitsTarget(from)?.skill ?? resolve(from);
+  if (base === false) {
+    throw new Error(`cannot read ${target}: \`skill: false\` in ${CONFIG_FILE}`);
+  }
+  let full = base;
+  for (const part of file.split('/')) {
+    full = join(full, part);
+    if (lstatSync(full).isSymbolicLink()) throw new Error('target paths cannot contain symbolic links');
+  }
+  if (!lstatSync(full).isFile()) throw new Error(`expected a Markdown file at ${file}`);
+  const bytes = readFileSync(full);
+  if (!isUtf8(bytes)) throw new Error(`expected UTF-8 Markdown at ${file}`);
+  const lines = bytes.toString().split(/(?<=\n)/);
+  const section = findSection(parseSections(lines), heading, file);
+  return createSectionView(section, lines);
+}
+
+/**
+ * Verifies (or updates when `write` is true) a `target` unit directly inside a normal test run.
+ * Skipped when `SKILLUNIT_PROOF=1`, where `skillunit proof` validates and writes across all units.
+ */
+export function verifyTargetInline(record: PassedUnit, write: boolean, from = process.cwd()): void {
+  if (!record.target || process.env.SKILLUNIT_PROOF === '1') return;
+  const found = findUnitsTarget(from);
+  const base = found?.skill ?? resolve(from);
+  if (base === false) throw new Error(`cannot verify ${record.target}: \`skill: false\` in ${CONFIG_FILE}`);
+  const res = proveSingleTargetUnit(base, record, write, { hasConfig: Boolean(found) });
+  if (!res.ok) throw new Error(res.error ?? `target verification failed for ${record.target}`);
 }
 
 /** FNV-1a, 32 bits, as 8 hex digits: short, and the same on every machine. */

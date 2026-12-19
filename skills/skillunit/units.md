@@ -31,19 +31,14 @@ Value: `setup(id, spec)` declares a file of the skill; its spec takes `file`, `t
 
 When: the project already has a hand-written Markdown file.
 
-Value: use `target` relative to the skill folder. Put the unit id in a pair of HTML comments on separate lines (`<!-- skillunit:start id -->` / `<!-- skillunit:end id -->` or `<!-- su:start id -->` / `<!-- su:end id -->`), in an inline slot (`<!-- su:id -->value<!-- /su -->`), in a table column header (`| Col <!-- su:id --> |`), or on a line above a list (`<!-- su:id -->`). Omit `setup()` and optionally `when`. Use `u.value()` for text or scalars (which `--write` updates in place), `u.markdown()` or `u.example()` for generated blocks, `u.items()` for table columns and lists without duplicating descriptions, or assert behavior directly in the body without calling `u.value()` to keep human prose untouched (pair with `ask` to check the prose).
-
-```md
-Supports <!-- su:type-count -->29<!-- /su --> types.
-
-| Command <!-- su:cli-cmds --> | Purpose |
-| --- | --- |
-| `init` | Initialize |
-```
+Value: use `target` with a heading slug (`./SKILL.md#section-slug`, or `#parent/child` when headings repeat) so the Markdown needs no HTML comments. Omit `setup()` and optionally `when`. For hand-written prose, inspect the section with `u.section` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`) and assert against code — never copy human prose into tests. For structures derived wholly from code, sync them in place with `u.syncCodeBlock(lang, code, index?)`, `u.syncTable(`{ headers, rows }` or `{ keyColumn, column, values }` to update one column without touching other columns)`, or `u.syncList(items, index?)` — always target the most specific subheading (such as `#examples`) and never use `sync*` to mirror hand-written prose bullets. Marker targets (`<!-- su:id -->value<!-- /su -->` with `u.value()`, `| Col <!-- su:id --> |` / `<!-- su:id -->` with `u.items()`, and write-always `<!-- skillunit:start id -->` / `<!-- su:start id -->` blocks with `u.markdown()`) also work when you need inline slots; every target unit must read `u.section` or generate/sync output.
 
 ```ts
-unit('type-count', { target: './README.md' }, (u) => u.value(TYPES.length));
-unit('cli-cmds', { target: './README.md' }, (u) => u.items(CLI_COMMANDS));
+unit('examples', { target: './SKILL.md#examples' }, (u) => u.syncCodeBlock('sh', CLI_EXAMPLE));
+unit('formats', { target: './SKILL.md#formats' }, (u) => {
+  const keys = u.section.table('Format');
+  u.syncTable({ keyColumn: 'Format', column: 'Mime', values: Object.fromEntries(keys.map((k) => [k, MIME[k]])) });
+});
 ```
 
 ### fact: units-belong
@@ -108,7 +103,7 @@ Value: an id is kebab-case, such as `retry-delay`. Files and units share one spa
 
 When: the body of a unit makes no assertion.
 
-Value: `skillunit/vitest`, `skillunit/jest` and `skillunit/cypress` count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls `u.value`, or calls `u.items`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. `skillunit/node-test`, `skillunit/mocha`, `skillunit/jasmine`, `skillunit/bun` and `skillunit/playwright` count nothing, and neither does `createUnit(it)` without the option `assertions`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.
+Value: `skillunit/vitest`, `skillunit/jest` and `skillunit/cypress` count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls `u.value`, `u.items`, `u.syncCodeBlock`, `u.syncTable`, or `u.syncList`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. `skillunit/node-test`, `skillunit/mocha`, `skillunit/jasmine`, `skillunit/bun` and `skillunit/playwright` count nothing, and neither does `createUnit(it)` without the option `assertions`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.
 
 ### fact: no-body
 
@@ -173,7 +168,7 @@ Value: its test fails and leaves no unit. The proof reports the test with its er
 
 When: a sentence names what a TypeScript file exports.
 
-Value: `exportNames(entry)` from `skillunit/typescript` gives the names a TypeScript file exports, as the compiler sees them, `values` and `types` apart: a class exported with `export type` is a type, and `export *` brings the names of its module. It takes a path or a `file:` URL, and resolves modules with the `tsconfig.json` above the file, its `paths` included. It uses the project's `typescript` when that package has the compiler API, and SkillUnit's own when it does not, as with TypeScript 7, which exports only its version from `typescript`: nothing to install.
+Value: `exportNames(entry)` from `skillunit/typescript` gives the names a TypeScript file exports, as the compiler sees them, `values` and `types` apart: a class exported with `export type` is a type, and `export *` brings the names of its module. It takes a path or a `file:` URL, and resolves modules with the `tsconfig.json` above the file, its `paths` included. `typescript` is an optional peer dependency: `exportNames` loads any installed `typescript` that exposes the compiler API (passing over TypeScript 7, which exports only its version).
 
 ### fact: key
 

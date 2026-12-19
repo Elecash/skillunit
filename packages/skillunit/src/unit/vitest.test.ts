@@ -4,7 +4,7 @@
  * project's `proof.units` folder and not to this repository's.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -261,5 +261,72 @@ question('which-file', { file: 'features/index.md', scenario: 's.', question: 'W
     expect(r.byId('never-disable-timeout')).toEqual([expect.objectContaining({ status: 'passed', body: false, line: 11, ask: [expect.objectContaining({ id: 'upload-timeout' })] })]);
     expect(r.byId('which-file')).toEqual([expect.objectContaining({ status: 'passed', kind: 'question', line: 12, skillFile: 'features/index.md', ask: [expect.objectContaining({ id: 'which-file' })] })]);
     expect(r.output).toContain('`expect` is "shorter", which is not an option (use one of: right, longer, none)');
+  });
+
+  it('works with zero skillunit.yaml directly under vitest run and updates drifted Markdown on vitest run -u', () => {
+    const root = mkdtempSync(join(tmpdir(), 'skillunit-zero-config-'));
+    roots.push(root);
+    writeFileSync(join(root, 'vitest.config.mjs'), 'export default { test: { include: ["tests/**/*.test.ts"] } };\n');
+    const skill = [
+      '# Demo Skill',
+      '',
+      '## Examples',
+      '',
+      '```sh',
+      'demo --old',
+      '```',
+      '',
+      '## Components',
+      '',
+      '| Icon | Component | Slug |',
+      '|---|---|---|',
+      '| <img src="old.svg" /> | Lambda | `aws-lambda` |',
+      '',
+    ].join('\n');
+    writeFileSync(join(root, 'SKILL.md'), skill);
+    mkdirSync(join(root, 'tests'), { recursive: true });
+    writeFileSync(
+      join(root, 'tests/skill.test.ts'),
+      [
+        `import { expect } from ${JSON.stringify(API)};`,
+        `import { unit } from ${JSON.stringify(ENTRY)};`,
+        `unit('examples', { target: 'SKILL.md#examples' }, (u) => {`,
+        `  u.syncCodeBlock('sh', 'demo --new');`,
+        `});`,
+        `unit('components', { target: 'SKILL.md#components' }, (u) => {`,
+        `  expect(u.section.table('Slug')).toEqual(['aws-lambda']);`,
+        `  u.syncTable({ keyColumn: 'Slug', column: 'Icon', values: { 'aws-lambda': '<img src="new.svg" />' } });`,
+        `});`,
+      ].join('\n'),
+    );
+
+    const runVitest = (args: string[]) =>
+      spawnSync(process.execPath, [VITEST, ...args], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', SKILLUNIT_PROOF: undefined, SKILLUNIT_WRITE: undefined },
+      });
+
+    // 1. Plain `vitest run` fails on drift and leaves SKILL.md untouched (and creates no tmp/ or sidecar files).
+    const drifted = runVitest(['run']);
+    expect(drifted.status, drifted.stdout + drifted.stderr).toBe(1);
+    expect(drifted.stdout + drifted.stderr).toContain('vitest run -u');
+    expect(readFileSync(join(root, 'SKILL.md'), 'utf8')).toBe(skill);
+    expect(existsSync(join(root, 'tmp'))).toBe(false);
+    expect(existsSync(join(root, 'node_modules/.cache/skillunit'))).toBe(false);
+
+    // 2. `vitest run -u` auto-updates both the fenced code block and the keyed table column in place.
+    const updated = runVitest(['run', '-u']);
+    expect(updated.status, updated.stdout + updated.stderr).toBe(0);
+    const after = readFileSync(join(root, 'SKILL.md'), 'utf8');
+    expect(after).toContain('demo --new');
+    expect(after).toContain('| <img src="new.svg" /> | Lambda | `aws-lambda` |');
+    expect(after).not.toContain('<!--');
+    expect(existsSync(join(root, 'tmp'))).toBe(false);
+    expect(existsSync(join(root, 'node_modules/.cache/skillunit'))).toBe(false);
+
+    // 3. Subsequent `vitest run` passes cleanly.
+    const clean = runVitest(['run']);
+    expect(clean.status, clean.stdout + clean.stderr).toBe(0);
   });
 });

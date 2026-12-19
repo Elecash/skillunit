@@ -24,19 +24,28 @@
  * This module imports nothing from Node at load time: a runner that cannot write files passes
  * its own `write`, and the default one is loaded only when a unit is written.
  */
-import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, normalizeSkillPath, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, UnitSpecError, type AskedQuestion, type AskSpec, type PassedFile, type PassedQuestion, type PassedUnit, type SetupSpec, type UnitExample, type UnitKind, type UnitRecord, type UnitSpec } from './contract.js';
+import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, normalizeTarget, parseTarget, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, UnitSpecError, type AskedQuestion, type AskSpec, type PassedFile, type PassedQuestion, type PassedUnit, type SectionSyncOp, type SetupSpec, type SyncTableSpec, type UnitExample, type UnitKind, type UnitRecord, type UnitSpec } from './contract.js';
+import type { SectionView } from '../units/sections.js';
 import { frameOf } from './frame.js';
 
 /** What the body of a unit gets, besides the runner's own context. */
 export interface UnitContext {
   /** Sets the `Value` of a fact (or inline `<!-- su:id -->` slot) from code. Accepts a string, finite number, or boolean. */
   value(text: string | number | boolean): void;
-  /** Writes a Markdown fragment in a target block, preserving line breaks. */
+  /** Writes a Markdown fragment in a target block or heading section, preserving line breaks. */
   markdown(text: string): void;
   /** Declares the items a table column (`| Col <!-- su:id --> |`) or list (`<!-- su:id -->`) in a `target` file must match. */
   items(values: readonly (string | number)[], options?: { ordered?: boolean }): void;
   /** Adds a block the body produced: an output, a config, a table of outcomes. */
   example(lang: string, text: string): void;
+  /** Read-only view of the targeted `#heading` Markdown section (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`). */
+  readonly section: SectionView;
+  /** Checks and auto-updates (`--write`) the `index`-th fenced code block matching `lang` (use `""` for untagged fences) inside a `#heading` target. */
+  syncCodeBlock(lang: string, code: string, index?: number): void;
+  /** Checks and auto-updates (`--write`) a full table or a keyed column (preserving all other columns verbatim) inside a `#heading` target. */
+  syncTable(spec: SyncTableSpec): void;
+  /** Checks and auto-updates (`--write`) the `index`-th Markdown list inside a `#heading` target, preserving existing bullet or numbering style. */
+  syncList(items: readonly (string | number)[], index?: number): void;
 }
 
 export type UnitBody<Ctx> = (u: UnitContext, ctx: Ctx) => unknown;
@@ -105,6 +114,15 @@ export interface CreateUnitOptions<Ctx> {
    * Without it, nothing is counted.
    */
   assertions?: (ctx: Ctx) => number | undefined;
+  /**
+   * Reads a `#heading` target section for `u.section`. Defaults to reading from the `skill`
+   * folder of the nearest `skillunit.yaml` (or `process.cwd()` without one) with Node's `fs`.
+   */
+  readSection?: (target: string) => SectionView | Promise<SectionView>;
+  /** Whether the test runner is in update mode (e.g. `vitest run -u`). */
+  isUpdate?: (ctx: Ctx) => boolean;
+  /** Verifies or updates a `target` unit directly inside a normal test run (when not under `skillunit proof`). */
+  verifyTarget?: (record: PassedUnit, write: boolean) => void | Promise<void>;
 }
 
 export type UnitFn<Ctx> = (id: string, spec: UnitSpec, body?: UnitBody<Ctx>, ...rest: any[]) => void;
@@ -129,6 +147,8 @@ ownFile(import.meta.url);
 export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnitOptions<Ctx> = {}): { unit: Unit<Ctx>; ask: Ask; setup: Setup } {
   const write = options.write ?? defaultWrite;
   const remove = options.remove ?? (options.write ? undefined : defaultRemove);
+  const readSection = options.readSection ?? defaultReadSection;
+  const verifyTarget = options.verifyTarget ?? (options.write ? undefined : defaultVerifyTarget);
   /** Declarations of each id at each place, so a loop that declares one id twice gets two keys. */
   const seen = new Map<string, number>();
   /** The id of each question declared so far, and what declared it. */
@@ -205,7 +225,9 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
       }
       const title = kind ? `${kind} ${id}: ${sentence(kind, spec)}` : `unit ${String(id)}`;
       const key = keyOf('', id, place);
-      const belongs = validTarget(spec?.target) ? { target: normalizeSkillPath(spec.target) } : placed(place, true);
+      const targetSpec = validTarget(spec?.target) ? normalizeTarget(spec.target) : undefined;
+      const targetHeading = targetSpec ? parseTarget(targetSpec).heading : undefined;
+      const belongs = targetSpec ? { target: targetSpec } : placed(place, true);
 
       const steps = (ctx: Ctx): UnitSteps => {
         const at = options.locate?.(ctx) ?? place ?? { file: '', line: 0 };
@@ -226,9 +248,13 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
         };
         let value = problem ? undefined : spec.value;
         let scalar = false;
-        let checkOnly = false;
+        let verified = false;
+        let sectionRead = false;
+        let loadedSection: SectionView | undefined;
+        let sectionLoadError: unknown;
         let items: string[] | undefined;
         let itemsOrdered = false;
+        const syncOps: SectionSyncOp[] = [];
         const examples: UnitExample[] = [];
         /** No test proves the unit: it has no body, or its body only showed blocks. */
         let declared = !body;
@@ -249,6 +275,7 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
           value(val) {
             if (kind !== 'fact') throw new Error(`unit \`${id}\`: \`u.value\` sets the Value of a fact, and this is a ${kind}`);
             if (items !== undefined) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.value()\` and \`u.items()\``);
+            if (syncOps.length) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.value()\` / \`u.markdown()\` with \`u.syncCodeBlock()\`, \`u.syncTable()\` or \`u.syncList()\``);
             if (typeof val === 'number') {
               if (!Number.isFinite(val)) throw new Error(`unit \`${id}\`: \`u.value\` takes a finite number; got ${String(val)}`);
               value = String(val);
@@ -274,6 +301,9 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
           },
           items(list, opts) {
             if (!spec.target) throw new UnitSpecError('`u.items` requires `target`');
+            if (targetHeading !== undefined) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.items()\` is for marker column/list slots; on a heading target like \`${targetSpec}\`, verify with \`u.section.table()\` or \`u.section.listItems()\``);
+            }
             if (kind !== 'fact') throw new Error(`unit \`${id}\`: \`u.items\` is for a target fact, and this is a ${kind}`);
             if (value !== undefined || examples.length) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.items()\` with \`u.value()\`, \`u.markdown()\` or \`u.example()\``);
             if (!Array.isArray(list) || !list.length) throw new UnitSpecError(`unit \`${id}\`: \`u.items\` takes a non-empty array of strings or numbers`);
@@ -294,29 +324,171 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
           },
           example(lang, text) {
             if (items !== undefined) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.example()\` and \`u.items()\``);
+            if (syncOps.length) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.example()\` with \`u.syncCodeBlock()\`, \`u.syncTable()\` or \`u.syncList()\``);
             if (kind === 'decision') throw new Error(`unit \`${id}\`: a decision shows its examples in its paths, from the regions \`skill:${id}.<path>\`; \`u.example\` is for a rule or a fact`);
             if (typeof lang !== 'string' || !FENCE_LANG.test(lang)) throw new Error(`unit \`${id}\`: \`u.example\` takes a fence language first, such as \`text\` or \`json\`; got ${JSON.stringify(lang)}`);
             if (typeof text !== 'string') throw new Error(`unit \`${id}\`: \`u.example\` takes the block's text as a string`);
             examples.push({ lang, text });
+          },
+          syncCodeBlock(lang, code, index = 0) {
+            if (!targetSpec || targetHeading === undefined) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncCodeBlock\` requires a heading target such as \`target: "SKILL.md#section-slug"\``);
+            }
+            if (kind !== 'fact') throw new Error(`unit \`${id}\`: \`u.syncCodeBlock\` is for a target fact, and this is a ${kind}`);
+            if (value !== undefined || items !== undefined || examples.length) {
+              throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.syncCodeBlock()\` with \`u.value()\`, \`u.markdown()\`, \`u.items()\` or \`u.example()\``);
+            }
+            if (typeof lang !== 'string' || (lang !== '' && !FENCE_LANG.test(lang))) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncCodeBlock\` takes a fence language (or \`""\` for untagged blocks); got ${JSON.stringify(lang)}`);
+            }
+            if (typeof code !== 'string') {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncCodeBlock\` takes the code block text as a string`);
+            }
+            if (!Number.isInteger(index) || index < 0) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncCodeBlock\` index must be a non-negative integer; got ${String(index)}`);
+            }
+            const normalized = code.replace(/\r\n/g, '\n').replace(/\n$/, '');
+            syncOps.push({ kind: 'code-block', lang: lang.toLowerCase(), code: normalized, index });
+            built = true;
+          },
+          syncTable(tableSpec) {
+            if (!targetSpec || targetHeading === undefined) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` requires a heading target such as \`target: "SKILL.md#section-slug"\``);
+            }
+            if (kind !== 'fact') throw new Error(`unit \`${id}\`: \`u.syncTable\` is for a target fact, and this is a ${kind}`);
+            if (value !== undefined || items !== undefined || examples.length) {
+              throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.syncTable()\` with \`u.value()\`, \`u.markdown()\`, \`u.items()\` or \`u.example()\``);
+            }
+            if (!tableSpec || typeof tableSpec !== 'object') {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` takes a table spec object`);
+            }
+            const index = tableSpec.index ?? 0;
+            if (!Number.isInteger(index) || index < 0) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` index must be a non-negative integer; got ${String(index)}`);
+            }
+            if ('headers' in tableSpec) {
+              if (!Array.isArray(tableSpec.headers) || !tableSpec.headers.length || tableSpec.headers.some((h) => typeof h !== 'string' || !h.trim() || /[\r\n]/.test(h))) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` \`headers\` must be a non-empty array of single-line strings`);
+              }
+              if (!Array.isArray(tableSpec.rows)) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` \`rows\` must be an array of rows`);
+              }
+              const headers = tableSpec.headers.map((h) => h.trim());
+              const rows: string[][] = [];
+              for (const row of tableSpec.rows) {
+                if (!Array.isArray(row) || row.length !== headers.length) {
+                  throw new UnitSpecError(`unit \`${id}\`: every row in \`u.syncTable\` must have ${headers.length} cells to match \`headers\``);
+                }
+                const cells: string[] = [];
+                for (const cell of row) {
+                  if (typeof cell === 'number') {
+                    if (!Number.isFinite(cell)) throw new UnitSpecError(`unit \`${id}\`: table cell must be a single-line string or finite number`);
+                    cells.push(String(cell));
+                  } else if (typeof cell === 'string' && !/[\r\n]/.test(cell)) {
+                    cells.push(cell.trim());
+                  } else {
+                    throw new UnitSpecError(`unit \`${id}\`: table cell must be a single-line string or finite number`);
+                  }
+                }
+                rows.push(cells);
+              }
+              syncOps.push({ kind: 'table', headers, rows, index });
+              built = true;
+              return;
+            }
+            if ('keyColumn' in tableSpec && 'column' in tableSpec && 'values' in tableSpec) {
+              const validCol = (c: unknown): c is string | number =>
+                (typeof c === 'string' && c.trim().length > 0 && !/[\r\n]/.test(c)) || (typeof c === 'number' && Number.isInteger(c) && c >= 0);
+              if (!validCol(tableSpec.keyColumn)) throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` \`keyColumn\` must be a header name or non-negative integer`);
+              if (!validCol(tableSpec.column)) throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` \`column\` must be a header name or non-negative integer`);
+              if (!tableSpec.values || typeof tableSpec.values !== 'object' || Array.isArray(tableSpec.values) || !Object.keys(tableSpec.values).length) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` \`values\` must be a non-empty key-to-cell map`);
+              }
+              const values: Record<string, string> = {};
+              for (const [k, v] of Object.entries(tableSpec.values)) {
+                if (!k.trim() || /[\r\n]/.test(k)) throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` key must be a non-empty single-line string`);
+                if (typeof v === 'number') {
+                  if (!Number.isFinite(v)) throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` value for "${k}" must be a single-line string or finite number`);
+                  values[k.trim()] = String(v);
+                } else if (typeof v === 'string' && !/[\r\n]/.test(v)) {
+                  values[k.trim()] = v.trim();
+                } else {
+                  throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` value for "${k}" must be a single-line string or finite number`);
+                }
+              }
+              syncOps.push({ kind: 'table-column', keyColumn: tableSpec.keyColumn, column: tableSpec.column, values, index });
+              built = true;
+              return;
+            }
+            throw new UnitSpecError(`unit \`${id}\`: \`u.syncTable\` requires either \`{ headers, rows }\` or \`{ keyColumn, column, values }\``);
+          },
+          syncList(list, index = 0) {
+            if (!targetSpec || targetHeading === undefined) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncList\` requires a heading target such as \`target: "SKILL.md#section-slug"\``);
+            }
+            if (kind !== 'fact') throw new Error(`unit \`${id}\`: \`u.syncList\` is for a target fact, and this is a ${kind}`);
+            if (value !== undefined || items !== undefined || examples.length) {
+              throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.syncList()\` with \`u.value()\`, \`u.markdown()\`, \`u.items()\` or \`u.example()\``);
+            }
+            if (!Array.isArray(list) || !list.length) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncList\` takes a non-empty array of single-line strings or numbers`);
+            }
+            if (!Number.isInteger(index) || index < 0) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncList\` index must be a non-negative integer; got ${String(index)}`);
+            }
+            const parsed: string[] = [];
+            for (const entry of list) {
+              if (typeof entry === 'number') {
+                if (!Number.isFinite(entry)) throw new UnitSpecError(`unit \`${id}\`: each item of \`u.syncList\` must be a non-empty single-line string or finite number`);
+                parsed.push(String(entry));
+              } else if (typeof entry === 'string' && entry.trim() && !/[\r\n]/.test(entry)) {
+                parsed.push(entry.trim());
+              } else {
+                throw new UnitSpecError(`unit \`${id}\`: each item of \`u.syncList\` must be a non-empty single-line string or finite number`);
+              }
+            }
+            syncOps.push({ kind: 'list', items: parsed, index });
+            built = true;
+          },
+          get section(): SectionView {
+            if (!targetSpec || targetHeading === undefined) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.section\` requires a heading target such as \`target: "SKILL.md#section-slug"\``);
+            }
+            if (sectionLoadError !== undefined) throw sectionLoadError;
+            if (!loadedSection) {
+              throw new Error(`unit \`${id}\`: section \`${targetSpec}\` was not loaded`);
+            }
+            sectionRead = true;
+            return loadedSection;
           },
         };
         /** What a body that passed must have done. */
         const check = () => {
           const after = options.assertions?.(ctx);
           const hasAssertions = before !== undefined && after !== undefined ? after > before : true;
-          if (spec.target && kind === 'fact' && value === undefined && items === undefined && !examples.length) {
-            if (!hasAssertions) {
+          if (spec.target && kind === 'fact' && value === undefined && items === undefined && !syncOps.length && !examples.length) {
+            if (targetHeading === undefined) {
               throw new Error(
-                `unit \`${id}\`: the body made no assertion and set no value, items or example. Assert an invariant, call \`u.value()\` / \`u.items()\` / \`u.example()\`, or declare it with no body`,
+                `unit \`${id}\`: marker target \`${targetSpec}\` must generate output with \`u.value()\`, \`u.markdown()\`, \`u.items()\` or \`u.example()\`; to verify prose without HTML comments, target a heading like \`${targetSpec}#section-slug\` and read \`u.section\``,
               );
             }
-            checkOnly = true;
+            if (!sectionRead) {
+              throw new Error(
+                `unit \`${id}\`: target \`${targetSpec}\` was neither verified with \`u.section\` nor synced/generated with \`u.syncCodeBlock()\` / \`u.syncTable()\` / \`u.syncList()\` / \`u.markdown()\`. Read \`u.section\` to verify the Markdown, or sync/generate structured elements`,
+              );
+            }
+            if (!hasAssertions) {
+              throw new Error(
+                `unit \`${id}\`: the body read \`u.section\` but made no assertion. Assert what the section must match, or sync/generate it`,
+              );
+            }
+            verified = true;
             return;
           }
-          if (kind === 'fact' && value === undefined && items === undefined && !(spec.target && examples.length)) {
+          if (kind === 'fact' && value === undefined && items === undefined && !syncOps.length && !(spec.target && examples.length)) {
             throw new Error(`unit \`${id}\`: the fact has no Value; give \`value\` in its spec or call \`u.value(text)\` in its body`);
           }
-          if (!scalar && items === undefined) {
+          if (!scalar && items === undefined && !syncOps.length) {
             checkNumbers(id, { ...spec, value });
           } else if (scalar) {
             checkNumbers(id, { ...spec, value: undefined });
@@ -335,6 +507,13 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
           async start() {
             await failed(problem ?? UNFINISHED);
             if (problem) throw problem;
+            if (targetSpec && targetHeading !== undefined && body) {
+              try {
+                loadedSection = await readSection(targetSpec);
+              } catch (e) {
+                sectionLoadError = e;
+              }
+            }
           },
           body() {
             if (!body) return undefined;
@@ -371,12 +550,22 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
               kind: kind!,
               ...(declared ? { body: false as const } : {}),
               ...(scalar ? { scalar: true as const } : {}),
-              ...(checkOnly ? { check: true as const } : {}),
+              ...(verified ? { verified: true as const } : {}),
+              ...(syncOps.length ? { sync: syncOps } : {}),
               ...(items !== undefined ? { items, ...(itemsOrdered ? { ordered: true as const } : {}) } : {}),
               ...copySpec(spec, questions),
               examples,
             };
             if (value !== undefined) record.value = value;
+            if (record.target && verifyTarget) {
+              const shouldUpdate = options.isUpdate?.(ctx) === true || (typeof process !== 'undefined' && process.env?.SKILLUNIT_WRITE === '1');
+              try {
+                await verifyTarget(record, shouldUpdate);
+              } catch (e) {
+                await ended(e);
+                throw e;
+              }
+            }
             await write(record, key);
           },
         };
@@ -573,6 +762,14 @@ async function defaultWrite(record: UnitRecord, key: string): Promise<void> {
 async function defaultRemove(record: UnitRecord, key: string): Promise<void> {
   node ??= await import(/* webpackIgnore: true */ /* @vite-ignore */ './write.js');
   node.removeUnit(record, key);
+}
+async function defaultReadSection(target: string): Promise<SectionView> {
+  node ??= await import(/* webpackIgnore: true */ /* @vite-ignore */ './write.js');
+  return node.readTargetSection(target);
+}
+async function defaultVerifyTarget(record: PassedUnit, write: boolean): Promise<void> {
+  node ??= await import(/* webpackIgnore: true */ /* @vite-ignore */ './write.js');
+  node.verifyTargetInline(record, write);
 }
 
 /** Store exactly the value that another process will read from the record. */

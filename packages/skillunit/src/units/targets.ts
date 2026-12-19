@@ -3,8 +3,11 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ReadUnit, Records } from '../build/records.js';
 import type { Problem } from '../problems.js';
-import { normalizeSkillPath } from '../unit/contract.js';
+import { normalizeSkillPath, parseTarget } from '../unit/contract.js';
 import { markdownLines, type UnitHeading } from './headings.js';
+import { extractCodeSpans, findSection, parseSections, resolveItems, splitTableCells, type MarkdownSection } from './sections.js';
+
+export { extractCodeSpans } from './sections.js';
 
 export interface BlockMarker {
   kind: 'block';
@@ -57,6 +60,8 @@ export interface TargetDocument {
   units: ReadUnit[];
   lines: string[];
   markers: TargetMarker[];
+  sections: MarkdownSection[];
+  sectionTargets: Map<string, MarkdownSection>;
   problems: Problem[];
 }
 
@@ -101,92 +106,6 @@ function maskInlineCode(line: string): string {
     i = end;
   }
   return chars.join('');
-}
-
-/** Extracts inline CommonMark backticked code spans from a single line or cell. */
-export function extractCodeSpans(line: string): string[] {
-  const spans: string[] = [];
-  let i = 0;
-  while (i < line.length) {
-    if (line[i] !== '`') {
-      i++;
-      continue;
-    }
-    let len = 1;
-    while (i + len < line.length && line[i + len] === '`') len++;
-    let end = -1;
-    let j = i + len;
-    while (j < line.length) {
-      if (line[j] !== '`') {
-        j++;
-        continue;
-      }
-      let run = 1;
-      while (j + run < line.length && line[j + run] === '`') run++;
-      if (run === len) {
-        end = j;
-        break;
-      }
-      j += run;
-    }
-    if (end < 0) {
-      i += len;
-      continue;
-    }
-    let inner = line.slice(i + len, end);
-    if (inner.length >= 2 && inner.startsWith(' ') && inner.endsWith(' ') && inner.trim().length > 0) {
-      inner = inner.slice(1, -1);
-    }
-    spans.push(inner);
-    i = end + len;
-  }
-  return spans;
-}
-
-/** Splits a GFM table row into cells (respecting inline backticks and escaped `\|`), returning cell text and column span. */
-function splitTableCells(rawLine: string): Array<{ text: string; start: number; end: number }> {
-  const line = rawLine.replace(/\r?\n$/, '');
-  let start = 0;
-  let end = line.length;
-  while (start < end && (line[start] === ' ' || line[start] === '\t')) start++;
-  while (end > start && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--;
-  if (line[start] === '|') start++;
-  if (end > start && line[end - 1] === '|' && line[end - 2] !== '\\') end--;
-
-  const cells: Array<{ text: string; start: number; end: number }> = [];
-  let cellStart = start;
-  let i = start;
-  while (i < end) {
-    if (line[i] === '`') {
-      let len = 1;
-      while (i + len < end && line[i + len] === '`') len++;
-      const close = line.indexOf('`'.repeat(len), i + len);
-      if (close >= 0 && close < end) {
-        i = close + len;
-        continue;
-      }
-      i += len;
-      continue;
-    }
-    if (line[i] === '\\' && i + 1 < end && line[i + 1] === '|') {
-      i += 2;
-      continue;
-    }
-    if (line[i] === '|') {
-      cells.push({ text: line.slice(cellStart, i).replace(/\\\|/g, '|').trim(), start: cellStart, end: i });
-      cellStart = i + 1;
-    }
-    i++;
-  }
-  cells.push({ text: line.slice(cellStart, end).replace(/\\\|/g, '|').trim(), start: cellStart, end });
-  return cells;
-}
-
-/** Extracts expected items from a list/column: if any entry has backticks, extracts only backticked tokens; else plain trimmed text. */
-function resolveItems(entries: Array<{ codeSpans: string[]; plain: string }>): string[] {
-  const hasCode = entries.some((e) => e.codeSpans.length > 0);
-  if (hasCode) return entries.flatMap((e) => e.codeSpans);
-  return entries.map((e) => e.plain).filter(Boolean);
 }
 
 /** Extracts backticked tokens and plain fallback from a single table cell. */
@@ -392,8 +311,16 @@ export function readTargets(root: string, records: Records): TargetDocument[] {
   const full = new Set(records.files.flatMap((f) => (f.status === 'passed' ? [normalizeSkillPath(f.skillFile)] : [])));
   for (const unit of records.units) {
     if (!unit.target) continue;
-    const file = normalizeSkillPath(unit.target);
-    const doc: TargetDocument = documents.get(file) ?? { file, units: [], lines: [], markers: [], problems: [] };
+    const { file } = parseTarget(unit.target);
+    const doc: TargetDocument = documents.get(file) ?? {
+      file,
+      units: [],
+      lines: [],
+      markers: [],
+      sections: [],
+      sectionTargets: new Map(),
+      problems: [],
+    };
     doc.units.push(unit);
     documents.set(file, doc);
   }
@@ -407,17 +334,30 @@ export function readTargets(root: string, records: Records): TargetDocument[] {
     try {
       doc.lines = readDocument(root, file);
       doc.markers = parseTargets(doc.lines);
+      doc.sections = parseSections(doc.lines);
     } catch (e) {
       fail(`cannot use target ${file}: ${(e as Error).message}`);
       continue;
     }
-    for (const { id } of units) {
-      if (!doc.markers.some((m) => m.id === id)) {
-        fail(`missing marker for ${id} in ${file} (add <!-- su:${id} -->...<!-- /su -->, <!-- su:${id} --> on a table column/list, or <!-- skillunit:start ${id} -->...<!-- skillunit:end ${id} -->)`, 1, id);
+    const markerUnits = new Set<string>();
+    for (const unit of units) {
+      const { heading } = parseTarget(unit.target!);
+      if (heading !== undefined) {
+        try {
+          const section = findSection(doc.sections, heading, file);
+          doc.sectionTargets.set(unit.id, section);
+        } catch (e) {
+          fail((e as Error).message, 1, unit.id);
+        }
+      } else {
+        markerUnits.add(unit.id);
+        if (!doc.markers.some((m) => m.id === unit.id)) {
+          fail(`missing marker for ${unit.id} in ${file} (add <!-- su:${unit.id} -->...<!-- /su -->, <!-- su:${unit.id} --> on a table column/list, <!-- skillunit:start ${unit.id} -->...<!-- skillunit:end ${unit.id} -->, or target a heading with ${file}#heading-slug)`, 1, unit.id);
+        }
       }
     }
     for (const { id, start } of doc.markers) {
-      if (!units.some((u) => u.id === id))
+      if (!markerUnits.has(id))
         fail(`no unit targets ${id} in ${file}. Check for skipped tests or remove the marker by hand.`, start + 1, id);
     }
   }
@@ -426,8 +366,14 @@ export function readTargets(root: string, records: Records): TargetDocument[] {
 
 export function targetHeadings(doc: TargetDocument): UnitHeading[] {
   if (doc.problems.length) return [];
-  return doc.markers.flatMap(({ id, start }) => {
+  const out: UnitHeading[] = [];
+  for (const { id, start } of doc.markers) {
     const u = doc.units.find((u) => u.id === id);
-    return u?.status === 'passed' ? [{ id, file: doc.file, kind: u.kind, line: start + 1 }] : [];
-  });
+    if (u?.status === 'passed') out.push({ id, file: doc.file, kind: u.kind, line: start + 1 });
+  }
+  for (const [id, section] of doc.sectionTargets) {
+    const u = doc.units.find((u) => u.id === id);
+    if (u?.status === 'passed') out.push({ id, file: doc.file, kind: u.kind, line: section.headingLine + 1 });
+  }
+  return out;
 }

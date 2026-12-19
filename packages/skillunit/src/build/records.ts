@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, type FailedUnit, type PassedFile, type PassedQuestion, type PassedUnit, type UnitExample } from '../unit/contract.js';
+import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, parseTarget, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, type FailedUnit, type PassedFile, type PassedQuestion, type PassedUnit, type SectionSyncOp, type UnitExample } from '../unit/contract.js';
 
 /** A record, with the absolute path of its test file and of the record itself. */
 export type ReadUnit = (PassedUnit | FailedUnit) & { path: string; abs: string };
@@ -97,20 +97,25 @@ export function checkRecord(raw: unknown): string | undefined {
   if (file && (r.setup !== undefined || r.order !== undefined)) return 'a file has no `setup` and no `order`';
   if (r.target !== undefined) {
     if (file || question || r.setup !== undefined || r.order !== undefined) return '`target` belongs to a unit without `setup` or `order`';
-    if (!validTarget(r.target)) return '`target` must be a relative .md path inside the skill folder without a fragment';
+    if (!validTarget(r.target)) return '`target` must be a relative .md path inside the skill folder (optionally with `#heading-slug`)';
   }
   if (r.status === 'failed') return typeof r.error === 'string' ? undefined : '`error` must be the message of what failed';
   if (r.status !== 'passed') return `\`status\` must be "passed" or "failed"; got ${JSON.stringify(r.status)}`;
   if (question) return checkQuestionRecord(r);
   if (file) return checkFileRecord(r);
 
-  const { skillunit: _v, status: _s, id, kind, file: _f, line: _l, test: _t, setup: _p, order: _o, examples, error: _e, body, scalar, check, items, ordered, ...spec } = r;
+  const { skillunit: _v, status: _s, id, kind, file: _f, line: _l, test: _t, setup: _p, order: _o, examples, error: _e, body, scalar, verified, sync, items, ordered, ...spec } = r;
   if (body !== undefined && body !== false) return '`body` is `false` for a unit declared with no body, and absent otherwise';
   if (scalar !== undefined && scalar !== true) return '`scalar` must be `true` when present';
-  if (check !== undefined && check !== true) return '`check` must be `true` when present';
-  if (check === true && !spec.target) return '`check` belongs to a `target` unit';
+  if (verified !== undefined && verified !== true) return '`verified` must be `true` when present';
+  if (verified === true && (!spec.target || parseTarget(spec.target as string).heading === undefined)) return '`verified` belongs to a heading `target` unit (`file.md#heading`)';
+  if (sync !== undefined) {
+    if (!spec.target || parseTarget(spec.target as string).heading === undefined) return '`sync` belongs to a heading `target` unit (`file.md#heading`)';
+    const syncErr = checkSyncOps(sync);
+    if (syncErr) return syncErr;
+  }
   if (items !== undefined) {
-    if (!spec.target) return '`items` belongs to a `target` unit';
+    if (!spec.target || parseTarget(spec.target as string).heading !== undefined) return '`items` belongs to a marker `target` unit (without `#heading`)';
     if (!Array.isArray(items) || !items.length || items.some((x) => typeof x !== 'string' || !x.trim() || /[\r\n]/.test(x))) {
       return '`items` must be a non-empty array of single-line strings';
     }
@@ -123,11 +128,11 @@ export function checkRecord(raw: unknown): string | undefined {
     return (e as Error).message;
   }
   if (kind !== found) return `\`kind\` is ${JSON.stringify(kind)}, and the keys make it a ${found}`;
-  if (found === 'fact' && spec.value === undefined && items === undefined && check !== true && !(spec.target && Array.isArray(examples) && examples.length)) {
+  if (found === 'fact' && spec.value === undefined && items === undefined && verified !== true && sync === undefined && !(spec.target && Array.isArray(examples) && examples.length)) {
     return 'a fact needs `value`';
   }
   // As `unit()` checks it: a unit a test proves has no number its `values` does not have.
-  if (body !== false && items === undefined) {
+  if (body !== false && items === undefined && sync === undefined) {
     try {
       checkNumbers(id as string, (scalar === true ? { ...spec, value: undefined } : spec) as Parameters<typeof checkNumbers>[1]);
     } catch (e) {
@@ -141,6 +146,43 @@ export function checkRecord(raw: unknown): string | undefined {
   const lang = (examples as UnitExample[]).find((x) => !FENCE_LANG.test(x.lang))?.lang;
   if (lang !== undefined) return `each example has a fence language in \`lang\`, such as \`sh\` or \`yaml\`; got ${JSON.stringify(lang)}`;
   if (found === 'decision' && examples.length) return 'a decision shows its examples in its paths, from the regions `skill:<id>.<path>`, and has no `examples`';
+  return undefined;
+}
+
+function checkSyncOps(raw: unknown): string | undefined {
+  if (!Array.isArray(raw) || !raw.length) return '`sync` must be a non-empty array of sync operations';
+  const validCol = (c: unknown) =>
+    (typeof c === 'string' && c.trim().length > 0 && !/[\r\n]/.test(c)) || (typeof c === 'number' && Number.isInteger(c) && c >= 0);
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return 'each `sync` entry must be an object';
+    const op = item as Partial<SectionSyncOp>;
+    if (typeof op.index !== 'number' || !Number.isInteger(op.index) || op.index < 0) return '`sync[].index` must be a non-negative integer';
+    if (op.kind === 'code-block') {
+      if (typeof op.lang !== 'string' || (op.lang !== '' && !FENCE_LANG.test(op.lang))) return '`sync[].lang` must be a fence language or empty string';
+      if (typeof op.code !== 'string') return '`sync[].code` must be a string';
+    } else if (op.kind === 'table') {
+      if (!Array.isArray(op.headers) || !op.headers.length || op.headers.some((h) => typeof h !== 'string' || !h.trim() || /[\r\n]/.test(h))) {
+        return '`sync[].headers` must be a non-empty array of single-line strings';
+      }
+      if (!Array.isArray(op.rows) || op.rows.some((row) => !Array.isArray(row) || row.length !== op.headers!.length || row.some((c) => typeof c !== 'string' || /[\r\n]/.test(c)))) {
+        return '`sync[].rows` must match the header width with single-line string cells';
+      }
+    } else if (op.kind === 'table-column') {
+      if (!validCol(op.keyColumn) || !validCol(op.column)) return '`sync[].keyColumn` and `column` must be header names or column indices';
+      if (!op.values || typeof op.values !== 'object' || Array.isArray(op.values) || !Object.keys(op.values).length) {
+        return '`sync[].values` must be a non-empty key-to-string map';
+      }
+      if (Object.entries(op.values).some(([k, v]) => !k.trim() || /[\r\n]/.test(k) || typeof v !== 'string' || /[\r\n]/.test(v))) {
+        return '`sync[].values` keys and values must be single-line strings';
+      }
+    } else if (op.kind === 'list') {
+      if (!Array.isArray(op.items) || !op.items.length || op.items.some((x) => typeof x !== 'string' || !x.trim() || /[\r\n]/.test(x))) {
+        return '`sync[].items` must be a non-empty array of single-line strings';
+      }
+    } else {
+      return `unknown \`sync[].kind\` ${JSON.stringify(op.kind)}`;
+    }
+  }
   return undefined;
 }
 

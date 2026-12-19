@@ -10,7 +10,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import type { ReadQuestion, ReadUnit } from '../build/records.js';
-import { checkQuestions, leavesFolder, type AskedQuestion, type PassedQuestion, type PassedUnit } from '../unit/contract.js';
+import { checkQuestions, leavesFolder, parseTarget, type AskedQuestion, type PassedQuestion, type PassedUnit } from '../unit/contract.js';
 
 /** One question, as the reader asks it. */
 export interface TestCase {
@@ -134,7 +134,7 @@ export function collectQuestions(units: ReadUnit[], asked: ReadQuestion[], skill
     const file = inSkill.get(u.id);
     const list = checked(u.id, u.ask, declared, u.id);
     if (!list) continue;
-    if (file === undefined || (u.target && file !== norm(u.target))) {
+    if (file === undefined || (u.target && file !== norm(parseTarget(u.target).file))) {
       for (const q of list) {
         problems.push({ id: q.id, unit: u.id, declared, message: u.target ? `cannot ask about missing or invalid target block ${u.id} in ${u.target}` : `the skill folder has no unit \`${u.id}\`, which this question is about: build it with \`skillunit proof --write\`` });
       }

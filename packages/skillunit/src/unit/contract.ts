@@ -165,6 +165,68 @@ interface Placed {
   order?: number;
 }
 
+export interface SyncCodeBlockOp {
+  kind: 'code-block';
+  /** Lowercased fence language tag (or `""` for untagged fences). */
+  lang: string;
+  /** Desired code body inside the fence (normalized LF, no trailing newline). */
+  code: string;
+  /** 0-based index among matching fenced code blocks in the heading section. */
+  index: number;
+}
+
+export interface SyncTableFullOp {
+  kind: 'table';
+  /** Column headers for the full table. */
+  headers: string[];
+  /** Body rows (same width as `headers`). */
+  rows: string[][];
+  /** 0-based table index in the heading section. */
+  index: number;
+}
+
+export interface SyncTableColumnOp {
+  kind: 'table-column';
+  /** Header name (case-insensitive) or 0-based column index used to match rows. */
+  keyColumn: string | number;
+  /** Header name (case-insensitive) or 0-based column index whose cells are synced. */
+  column: string | number;
+  /** Map from row key (backtick-stripped or trimmed) to the desired raw Markdown cell text. */
+  values: Record<string, string>;
+  /** 0-based table index in the heading section. */
+  index: number;
+}
+
+export interface SyncListOp {
+  kind: 'list';
+  /** Desired list item texts (without leading `- ` or `1. `; existing list style is preserved). */
+  items: string[];
+  /** 0-based list index in the heading section. */
+  index: number;
+}
+
+export type SectionSyncOp = SyncCodeBlockOp | SyncTableFullOp | SyncTableColumnOp | SyncListOp;
+
+export type SyncTableSpec =
+  | {
+      /** Column headers for a full-table sync. */
+      headers: readonly string[];
+      /** Body rows for a full-table sync. */
+      rows: readonly (readonly (string | number)[])[];
+      /** 0-based table index in the heading section (default `0`). */
+      index?: number;
+    }
+  | {
+      /** Header name or 0-based index of the column used to match existing rows. */
+      keyColumn: string | number;
+      /** Header name or 0-based index of the column to sync in place without touching other columns. */
+      column: string | number;
+      /** Map from row key to the desired raw Markdown cell text. */
+      values: Record<string, string | number>;
+      /** 0-based table index in the heading section (default `0`). */
+      index?: number;
+    };
+
 export interface PassedUnit extends RecordBase, Placed {
   target?: string;
   status: 'passed';
@@ -173,8 +235,10 @@ export interface PassedUnit extends RecordBase, Placed {
   body?: false;
   /** `true` when `u.value()` received a numeric or boolean scalar directly from code. */
   scalar?: true;
-  /** `true` when a `target` unit proved an invariant in its body without replacing the Markdown block. */
-  check?: true;
+  /** `true` when a heading `target` unit verified the Markdown section via `u.section` without replacing it. */
+  verified?: true;
+  /** Structured elements to check and auto-update (`--write`) inside a `#heading` target without HTML comments. */
+  sync?: SectionSyncOp[];
   /** Expected items for a table-column (`| Col <!-- su:id --> |`) or list (`<!-- su:id -->`) target slot. */
   items?: string[];
   /** Whether `items` must appear in the exact order given. */
@@ -259,9 +323,30 @@ export class UnitSpecError extends Error {
   override name = 'UnitSpecError';
 }
 
-/** A block is selected by unit id, never by a fragment in the path. */
+const TARGET_HEADING = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+
+/** Splits a `target` value (`SKILL.md` or `SKILL.md#section-slug`) into its normalized file path and optional heading slug. */
+export function parseTarget(target: string): { file: string; heading?: string } {
+  const hash = target.indexOf('#');
+  if (hash < 0) return { file: normalizeSkillPath(target) };
+  return { file: normalizeSkillPath(target.slice(0, hash)), heading: target.slice(hash + 1).toLowerCase() };
+}
+
+/** Normalizes a `target` value, preserving its `#heading` slug when present. */
+export function normalizeTarget(target: string): string {
+  const { file, heading } = parseTarget(target);
+  return heading === undefined ? file : `${file}#${heading}`;
+}
+
+/** A relative `.md` path inside the skill folder, optionally with `#heading-slug` or `#parent/child`. */
 export function validTarget(value: unknown): value is string {
-  return typeof value === 'string' && !/[#\0\r\n]/.test(value) && /\.md$/i.test(value) && !leavesFolder(value);
+  if (typeof value !== 'string' || /[\0\r\n]/.test(value)) return false;
+  const hash = value.indexOf('#');
+  const filePart = hash < 0 ? value : value.slice(0, hash);
+  if (!/\.md$/i.test(filePart) || leavesFolder(filePart)) return false;
+  if (hash < 0) return true;
+  const headingPart = value.slice(hash + 1);
+  return !headingPart.includes('#') && TARGET_HEADING.test(headingPart.toLowerCase());
 }
 
 /** The kind of a spec after checking every key. */
@@ -283,7 +368,7 @@ export function checkSpec(id: unknown, spec: unknown): UnitKind {
     if (typeof v !== 'string' || !v.trim()) fail(`\`${key}\` must be text that is not empty`);
     if (!(s.target && key === 'value') && /\n\s*\n/.test(v as string)) fail(`\`${key}\` has a blank line; a label is one paragraph`);
   }
-  if (s.target !== undefined && !validTarget(s.target)) fail('`target` must be a relative .md path inside the skill folder without a fragment');
+  if (s.target !== undefined && !validTarget(s.target)) fail('`target` must be a relative .md path inside the skill folder (optionally with `#heading-slug`)');
   if (s.when === undefined && s.target === undefined) fail('`when` is missing: a unit without `target` says when it applies');
 
   const kinds = (['do', 'value', 'decide', 'paths'] as const).filter((k) => s[k] !== undefined);

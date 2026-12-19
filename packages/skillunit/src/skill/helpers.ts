@@ -17,7 +17,8 @@ import { key } from '../unit/key.js';
 import type { DecisionAnswer, DecisionModel, DecisionRequest } from '../models/index.js';
 import type { Question } from '../test/questions.js';
 import type { UnitRecord } from '../unit/contract.js';
-import { createUnit, type RunnerIt } from '../unit/create.js';
+import { createUnit, type CreateUnitOptions, type RunnerIt } from '../unit/create.js';
+import { readTargetSection } from '../unit/write.js';
 
 const folders: string[] = [];
 /** A new folder for one test. `cleanUp` takes them all away. */
@@ -33,12 +34,12 @@ export const cleanUp = () => folders.splice(0).forEach((d) => rmSync(d, { recurs
  * skill of this repository does not get them: `run` runs what they registered and gives each
  * test's error, or `ok`; `records` is what they left.
  */
-export function runner() {
+export function runner(opts: Pick<CreateUnitOptions<unknown>, 'readSection'> = {}) {
   const tests: { fn: (ctx: unknown) => unknown }[] = [];
   const { records, write } = memoryWriter();
   const add = (_name: string, fn: (ctx: unknown) => unknown) => void tests.push({ fn });
   const it = Object.assign(add, { skip: () => {}, only: add }) as unknown as RunnerIt<unknown>;
-  const { unit, ask, setup } = createUnit(it, { write });
+  const { unit, ask, setup } = createUnit(it, { write, ...opts });
   const run = async () => {
     const out: string[] = [];
     for (const t of tests.splice(0)) {
@@ -188,15 +189,17 @@ export async function project(
   write(CONFIG_FILE, options.settings ?? 'skill: ./skill\nproof: {}\n');
   write(TEST_FILE, options.test ?? '');
   for (const [file, text] of Object.entries(options.files ?? {})) write(file, text);
-  const r = runner();
+  const configFile = join(root, CONFIG_FILE);
+  const loaded = loadConfig(configFile);
+  const skillDir = loaded.skill === false ? join(root, 'skill') : loaded.skill;
+  const r = runner({ readSection: (target) => readTargetSection(target, root, skillDir) });
   declare(r);
   await r.run();
   r.records.forEach((record, i) => write(`tmp/skill-units/${i}-${record.id}.json`, `${JSON.stringify({ ...record, file: TEST_FILE }, null, 2)}\n`));
-  const configFile = join(root, CONFIG_FILE);
   return {
     root,
-    skill: join(root, 'skill'),
-    proof: (o = {}) => runProof({ skill: join(root, 'skill'), config: loadConfig(configFile).proof!, configFile, write: o.write ?? false, noRun: o.noRun ?? false }).result,
+    skill: skillDir,
+    proof: (o = {}) => runProof({ skill: skillDir, config: loadConfig(configFile).proof!, configFile, write: o.write ?? false, noRun: o.noRun ?? false }).result,
     read: (file) => readFileSync(join(root, file), 'utf8'),
     write,
   };

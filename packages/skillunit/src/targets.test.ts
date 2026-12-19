@@ -27,9 +27,11 @@ it('uses the unit id and records no setup or implicit when', async () => {
   expect(checkRecord(record)).toBeUndefined();
   expect(checkRecord({ ...record, setup: 'demo' })).toContain('target');
   expect(checkRecord({ ...record, target: undefined })).toContain('when');
-  for (const bad of ['', '/file.md', 'a.md#x', '../file.md', 'C:\\file.md', 'a/../../file.md', 'test.ts', false, null]) {
+  for (const bad of ['', '/file.md', 'a.md#', 'a.md#bad space', 'a.md#a#b', '../file.md', 'C:\\file.md', 'a/../../file.md', 'test.ts', false, null]) {
     expect(() => checkSpec('frame', { target: bad })).toThrow('target');
   }
+  expect(checkSpec('frame', { target: 'README.md#delivery-formats' })).toBe('fact');
+  expect(checkSpec('frame', { target: 'README.md#url-pattern/examples' })).toBe('fact');
 });
 
 it('preserves prose, BOM, mixed line endings, fenced markers and final newline style across two writes', async () => {
@@ -296,26 +298,358 @@ it('verifies table column slots and list slots with u.items() while keeping huma
   expect(drifted.read(file)).toBe(original);
 });
 
-it('supports behavior-check target blocks without duplicating prose in TS and accepts su:start/end', async () => {
+it('verifies heading-anchored sections via u.section with zero HTML comments in Markdown', async () => {
   const original = [
-    '# Caveats',
+    '# Demo Skill',
     '',
-    '<!-- su:start wall-door-caveat -->',
-    '`wall-door` fails with `Unknown wallId`; use `IfcCreator` instead.',
-    '<!-- su:end wall-door-caveat -->',
+    '## Delivery Formats',
+    '',
+    'Use `import { Github } from "@thesvg/react"` or fetch from https://cdn.jsdelivr.net/gh/demo/github.svg.',
+    '',
+    '```tsx',
+    'import { Github } from "@thesvg/react";',
+    '```',
+    '',
+    '## Architecture Components',
+    '',
+    '| Icon | Component | Slug |',
+    '| --- | --- | --- |',
+    '| <img src="https://cdn.jsdelivr.net/gh/demo/aws-lambda.svg" /> | Lambda | `aws-lambda` |',
+    '| <img src="https://cdn.jsdelivr.net/gh/demo/aws-s3.svg" /> | S3 | `aws-s3` |',
+    '',
+    '## Security Rules',
+    '',
+    '- Never hardcode secrets in config.',
+    '- Store tokens in `~/.demo/.env`.',
     '',
   ].join('\n');
+
   const p = await project(
     ({ unit }) => {
-      unit('wall-door-caveat', { target, ask }, () => {
-        expect('Unknown wallId').toContain('Unknown wallId');
+      unit('delivery-formats', { target: `${target}#delivery-formats`, ask }, (u) => {
+        expect(u.section.heading).toBe('Delivery Formats');
+        expect(u.section.codes()).toContain('import { Github } from "@thesvg/react"');
+        expect(u.section.urls()).toEqual(['https://cdn.jsdelivr.net/gh/demo/github.svg']);
+        expect(u.section.codeBlocks('tsx')).toEqual([{ lang: 'tsx', code: 'import { Github } from "@thesvg/react";' }]);
+      });
+      unit('aws-components', { target: `${target}#architecture-components` }, (u) => {
+        expect(u.section.table('Slug')).toEqual(['aws-lambda', 'aws-s3']);
+        expect(u.section.urls()).toEqual([
+          'https://cdn.jsdelivr.net/gh/demo/aws-lambda.svg',
+          'https://cdn.jsdelivr.net/gh/demo/aws-s3.svg',
+        ]);
+      });
+      unit('security-rules', { target: `${target}#security-rules` }, (u) => {
+        expect(u.section.listItems()).toHaveLength(2);
+        expect(u.section.codes()).toContain('~/.demo/.env');
+      });
+      // Multiple units may read and verify the same heading section.
+      unit('security-env', { target: `${target}#security-rules` }, (u) => {
+        expect(u.section.text).toContain('~/.demo/.env');
       });
     },
     { files: { [file]: original } },
   );
-  expect(p.proof().ok).toBe(true);
+  const res = p.proof();
+  expect(res.ok, JSON.stringify(res.problems)).toBe(true);
   expect(p.proof({ write: true }).ok).toBe(true);
   expect(p.read(file)).toBe(original);
+  expect(p.read(file)).not.toContain('<!--');
+});
+
+it('regenerates write-always heading sections with u.markdown() and zero HTML comments', async () => {
+  const original = [
+    '# CLI',
+    '',
+    '## Examples',
+    '',
+    '```sh',
+    'old-cmd --wrong',
+    '```',
+    '',
+    '## Notes',
+    '',
+    'Hand-written notes stay untouched.',
+    '',
+  ].join('\n');
+  const p = await project(
+    ({ unit }) => {
+      unit('cli-examples', { target: `${target}#examples` }, (u) => {
+        u.example('sh', 'new-cmd --right');
+      });
+    },
+    { files: { [file]: original } },
+  );
+  const drift = p.proof();
+  expect(drift.ok).toBe(false);
+  expect(drift.problems[0]?.message).toContain('section #examples differs');
+  expect(p.read(file)).toBe(original);
+
+  const written = p.proof({ write: true });
+  expect(written.ok, JSON.stringify(written.problems)).toBe(true);
+  expect(p.read(file)).toBe(
+    [
+      '# CLI',
+      '',
+      '## Examples',
+      '',
+      '```sh',
+      'new-cmd --right',
+      '```',
+      '',
+      '## Notes',
+      '',
+      'Hand-written notes stay untouched.',
+      '',
+    ].join('\n'),
+  );
+  expect(p.proof().ok).toBe(true);
+});
+
+it('disambiguates repeated subsections via #parent/child and rejects ambiguous or unbound targets', async () => {
+  const doc = [
+    '# Guide',
+    '',
+    '## Alpha',
+    '',
+    '### Examples',
+    '',
+    'Alpha `a-cmd`.',
+    '',
+    '## Beta',
+    '',
+    '### Examples',
+    '',
+    'Beta `b-cmd`.',
+    '',
+  ].join('\n');
+
+  const ok = await project(
+    ({ unit }) => {
+      unit('alpha-ex', { target: `${target}#alpha/examples` }, (u) => {
+        expect(u.section.codes()).toEqual(['a-cmd']);
+      });
+      unit('beta-ex', { target: `${target}#beta/examples` }, (u) => {
+        expect(u.section.codes()).toEqual(['b-cmd']);
+      });
+    },
+    { files: { [file]: doc } },
+  );
+  expect(ok.proof().ok, JSON.stringify(ok.proof().problems)).toBe(true);
+
+  // Ambiguous #examples without parent fails cleanly.
+  const ambig = await project(
+    ({ unit }) => {
+      unit('ex', { target: `${target}#examples` }, (u) => {
+        expect(u.section.text).toBeTruthy();
+      });
+    },
+    { files: { [file]: doc } },
+  );
+  expect(ambig.proof().ok).toBe(false);
+  expect(ambig.proof().problems[0]?.message).toContain('ambiguous');
+
+  // Unbound assertion-only units (both marker blocks and heading targets) are rejected.
+  const unboundHeading = await project(
+    ({ unit }) => {
+      unit('lazy', { target: `${target}#alpha/examples` }, () => {
+        expect(1 + 1).toBe(2);
+      });
+    },
+    { files: { [file]: doc } },
+  );
+  expect(unboundHeading.proof().ok).toBe(false);
+  expect(unboundHeading.proof().problems[0]?.message).toContain('neither verified with `u.section` nor synced/generated');
+
+  const unboundMarker = await project(
+    ({ unit }) => {
+      unit('lazy-marker', { target }, () => {
+        expect(1 + 1).toBe(2);
+      });
+    },
+    { files: { [file]: '<!-- su:start lazy-marker -->\nProse\n<!-- su:end lazy-marker -->\n' } },
+  );
+  expect(unboundMarker.proof().ok).toBe(false);
+  expect(unboundMarker.proof().problems[0]?.message).toContain('must generate output');
+});
+
+it('auto-syncs code blocks, full tables, keyed table columns, and lists under #heading with --write and zero HTML comments', async () => {
+  const original = [
+    '# API Guide',
+    '',
+    '## Examples',
+    '',
+    'Intro prose stays untouched.',
+    '',
+    '```',
+    'https://old.example/a.svg',
+    '```',
+    '',
+    '~~~tsx',
+    'import { Old } from "@demo/react";',
+    '~~~',
+    '',
+    '## Delivery',
+    '',
+    '| Context | Snippet | Notes |',
+    '|---|---|---|',
+    '| Markdown | `![Old](https://old.example/a.svg)` | Keep this human note |',
+    '| React | `import { Old } from "@demo/react"` | Also keep untouched |',
+    '',
+    '## Summary Table',
+    '',
+    '| Mode | Flag |',
+    '|---|---|',
+    '| Old | `--old` |',
+    '',
+    '## Integrations',
+    '',
+    'Install any of these:',
+    '',
+    '- **Figma**: `old-id`',
+    '- **VS Code**: `old.ext`',
+    '',
+    'Numbered order:',
+    '',
+    '1. First old',
+    '2. Second old',
+    '',
+  ].join('\n');
+
+  const p = await project(
+    ({ unit }) => {
+      unit('examples', { target: `${target}#examples` }, (u) => {
+        u.syncCodeBlock('', 'https://new.example/a.svg\nhttps://new.example/b.svg');
+        u.syncCodeBlock('tsx', 'import { New } from "@demo/react";');
+      });
+      unit('delivery-snippets', { target: `${target}#delivery` }, (u) => {
+        u.syncTable({
+          keyColumn: 'Context',
+          column: 'Snippet',
+          values: {
+            Markdown: '`![New](https://new.example/a.svg)`',
+            React: '`import { New } from "@demo/react"`',
+          },
+        });
+      });
+      unit('summary-table', { target: `${target}#summary-table` }, (u) => {
+        u.syncTable({
+          headers: ['Mode', 'Flag'],
+          rows: [
+            ['Code', '`--code`'],
+            ['Personal', '`--personal`'],
+          ],
+        });
+      });
+      unit('integrations', { target: `${target}#integrations` }, (u) => {
+        u.syncList(['**Figma**: `new-id`', '**VS Code**: `new.ext`'], 0);
+        u.syncList(['First new', 'Second new', 'Third new'], 1);
+      });
+    },
+    { files: { [file]: original } },
+  );
+
+  const drift = p.proof();
+  expect(drift.ok).toBe(false);
+  expect(drift.problems.length).toBe(7);
+  expect(p.read(file)).toBe(original);
+
+  const written = p.proof({ write: true });
+  expect(written.ok, JSON.stringify(written.problems)).toBe(true);
+  expect(p.read(file)).toBe(
+    [
+      '# API Guide',
+      '',
+      '## Examples',
+      '',
+      'Intro prose stays untouched.',
+      '',
+      '```',
+      'https://new.example/a.svg',
+      'https://new.example/b.svg',
+      '```',
+      '',
+      '~~~tsx',
+      'import { New } from "@demo/react";',
+      '~~~',
+      '',
+      '## Delivery',
+      '',
+      '| Context | Snippet | Notes |',
+      '|---|---|---|',
+      '| Markdown | `![New](https://new.example/a.svg)` | Keep this human note |',
+      '| React | `import { New } from "@demo/react"` | Also keep untouched |',
+      '',
+      '## Summary Table',
+      '',
+      '| Mode | Flag |',
+      '|---|---|',
+      '| Code | `--code` |',
+      '| Personal | `--personal` |',
+      '',
+      '## Integrations',
+      '',
+      'Install any of these:',
+      '',
+      '- **Figma**: `new-id`',
+      '- **VS Code**: `new.ext`',
+      '',
+      'Numbered order:',
+      '',
+      '1. First new',
+      '2. Second new',
+      '3. Third new',
+      '',
+    ].join('\n'),
+  );
+  expect(p.read(file)).not.toContain('<!--');
+  expect(p.proof().ok).toBe(true);
+  expect(p.proof({ write: true }).files[0]?.state).toBe('same');
+});
+
+it('matches backticked table keys in keyed syncTable and reports missing keys or overlaps cleanly', async () => {
+  const original = [
+    '# AWS',
+    '',
+    '## Components',
+    '',
+    '| Icon | Component | Slug |',
+    '|---|---|---|',
+    '| <img src="old" /> | Lambda | `aws-lambda` |',
+    '',
+  ].join('\n');
+
+  const ok = await project(
+    ({ unit }) => {
+      unit('aws', { target: `${target}#components` }, (u) => {
+        const slugs = u.section.table('Slug');
+        expect(slugs).toEqual(['aws-lambda']);
+        u.syncTable({
+          keyColumn: 'Slug',
+          column: 'Icon',
+          values: { 'aws-lambda': '<img src="new" />' },
+        });
+      });
+    },
+    { files: { [file]: original } },
+  );
+  expect(ok.proof({ write: true }).ok).toBe(true);
+  expect(ok.read(file)).toContain('| <img src="new" /> | Lambda | `aws-lambda` |');
+
+  const missingKey = await project(
+    ({ unit }) => {
+      unit('aws', { target: `${target}#components` }, (u) => {
+        u.syncTable({
+          keyColumn: 'Slug',
+          column: 'Icon',
+          values: { 'aws-s3': '<img src="s3" />' },
+        });
+      });
+    },
+    { files: { [file]: original } },
+  );
+  expect(missingKey.proof().ok).toBe(false);
+  expect(missingKey.proof().problems[0]?.message).toContain('has no row for key: aws-s3');
 });
 
 it.each([

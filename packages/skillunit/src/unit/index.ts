@@ -4,6 +4,7 @@
  */
 export { key } from './key.js';
 export { and, code, or } from './text.js';
+export type { CodeBlock, SectionView } from '../units/sections.js';
 export { createUnit, type Ask, type AskFn, type CreateUnitOptions, type RunnerIt, type Setup, type SetupFn, type Unit, type UnitBody, type UnitContext, type UnitFn, type UnitPlace, type UnitSteps } from './create.js';
 export {
   BUILT_LINE,
@@ -15,7 +16,13 @@ export {
   type PassedFile,
   type PassedQuestion,
   type PassedUnit,
+  type SectionSyncOp,
   type SetupSpec,
+  type SyncCodeBlockOp,
+  type SyncListOp,
+  type SyncTableColumnOp,
+  type SyncTableFullOp,
+  type SyncTableSpec,
   type UnitExample,
   type UnitKind,
   type UnitPath,

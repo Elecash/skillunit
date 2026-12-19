@@ -135,22 +135,43 @@ describe('units.md', () => {
   });
 
   unit('target-blocks', { when: 'the project already has a hand-written Markdown file.' }, async (u) => {
-    const start = '<!-- skillunit:start formats -->';
-    const end = '<!-- skillunit:end formats -->';
+    const md = [
+      '# Guide',
+      '',
+      '## Examples',
+      '',
+      '```sh',
+      'old-cmd',
+      '```',
+      '',
+      '## Formats',
+      '',
+      '| Format | Mime | Notes |',
+      '|---|---|---|',
+      '| `json` | `old` | Human note stays untouched |',
+      '',
+    ].join('\n');
     const p = await project(
       ({ unit }) => {
-        unit('formats', { target: './README.md' }, (block) => block.value('CSV and JSON.'));
+        unit('examples', { target: './README.md#examples' }, (block) => {
+          block.syncCodeBlock('sh', 'new-cmd');
+        });
+        unit('formats', { target: './README.md#formats' }, (block) => {
+          expect(block.section.table('Format')).toEqual(['json']);
+          block.syncTable({ keyColumn: 'Format', column: 'Mime', values: { json: '`application/json`' } });
+        });
       },
-      { files: { 'skill/README.md': `Manual text.\n${start}\n${end}\n` } },
+      { files: { 'skill/README.md': md } },
     );
     expect(p.proof({ write: true }).ok).toBe(true);
-    expect(p.read('skill/README.md')).toBe(`Manual text.\n${start}\nCSV and JSON.\n${end}\n`);
+    expect(p.read('skill/README.md')).toContain('new-cmd');
+    expect(p.read('skill/README.md')).toContain('| `json` | `application/json` | Human note stays untouched |');
+    expect(p.read('skill/README.md')).not.toContain('<!--');
     expect(p.proof().ok).toBe(true);
     u.value(
-      `use \`${spec('target')}\` relative to the skill folder. Put the unit id in a pair of HTML comments on separate lines (\`<!-- skillunit:start id -->\` / \`<!-- skillunit:end id -->\` or \`<!-- su:start id -->\` / \`<!-- su:end id -->\`), in an inline slot (\`<!-- su:id -->value<!-- /su -->\`), in a table column header (\`| Col <!-- su:id --> |\`), or on a line above a list (\`<!-- su:id -->\`). Omit \`setup()\` and optionally \`when\`. Use \`u.${ctx('value')}()\` for text or scalars (which \`--write\` updates in place), \`u.${ctx('markdown')}()\` or \`u.${ctx('example')}()\` for generated blocks, \`u.${ctx('items')}()\` for table columns and lists without duplicating descriptions, or assert behavior directly in the body without calling \`u.value()\` to keep human prose untouched (pair with \`ask\` to check the prose).`,
+      `use \`${spec('target')}\` with a heading slug (\`./SKILL.md#section-slug\`, or \`#parent/child\` when headings repeat) so the Markdown needs no HTML comments. Omit \`setup()\` and optionally \`when\`. For hand-written prose, inspect the section with \`u.${ctx('section')}\` (\`text\`, \`codes()\`, \`urls()\`, \`codeBlocks()\`, \`table()\`, \`listItems()\`) and assert against code — never copy human prose into tests. For structures derived wholly from code, sync them in place with \`u.${ctx('syncCodeBlock')}(lang, code, index?)\`, \`u.${ctx('syncTable')}(\`{ headers, rows }\` or \`{ keyColumn, column, values }\` to update one column without touching other columns)\`, or \`u.${ctx('syncList')}(items, index?)\` — always target the most specific subheading (such as \`#examples\`) and never use \`sync*\` to mirror hand-written prose bullets. Marker targets (\`<!-- su:id -->value<!-- /su -->\` with \`u.${ctx('value')}()\`, \`| Col <!-- su:id --> |\` / \`<!-- su:id -->\` with \`u.${ctx('items')}()\`, and write-always \`<!-- skillunit:start id -->\` / \`<!-- su:start id -->\` blocks with \`u.${ctx('markdown')}()\`) also work when you need inline slots; every target unit must read \`u.${ctx('section')}\` or generate/sync output.`,
     );
-    u.example('md', 'Supports <!-- su:type-count -->29<!-- /su --> types.\n\n| Command <!-- su:cli-cmds --> | Purpose |\n| --- | --- |\n| `init` | Initialize |');
-    u.example('ts', "unit('type-count', { target: './README.md' }, (u) => u.value(TYPES.length));\nunit('cli-cmds', { target: './README.md' }, (u) => u.items(CLI_COMMANDS));");
+    u.example('ts', "unit('examples', { target: './SKILL.md#examples' }, (u) => u.syncCodeBlock('sh', CLI_EXAMPLE));\nunit('formats', { target: './SKILL.md#formats' }, (u) => {\n  const keys = u.section.table('Format');\n  u.syncTable({ keyColumn: 'Format', column: 'Mime', values: Object.fromEntries(keys.map((k) => [k, MIME[k]])) });\n});");
   });
 
   unit(
@@ -419,7 +440,7 @@ describe('units.md', () => {
     'body-asserts',
     {
       when: `the body of a unit makes no assertion.`,
-      value: `${and(RUNNERS.filter((r) => r.counts).map((r) => `\`${entryOf(r)}\``))} count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls \`u.${ctx('value')}\`, or calls \`u.${ctx('items')}\`. A body that only calls \`u.${ctx('example')}\` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. ${and(RUNNERS.filter((r) => !r.counts).map((r) => `\`${entryOf(r)}\``))} count nothing, and neither does \`${createUnit.name}(it)\` without the option \`${unitOption('assertions')}\`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.`,
+      value: `${and(RUNNERS.filter((r) => r.counts).map((r) => `\`${entryOf(r)}\``))} count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls \`u.${ctx('value')}\`, \`u.${ctx('items')}\`, \`u.${ctx('syncCodeBlock')}\`, \`u.${ctx('syncTable')}\`, or \`u.${ctx('syncList')}\`. A body that only calls \`u.${ctx('example')}\` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. ${and(RUNNERS.filter((r) => !r.counts).map((r) => `\`${entryOf(r)}\``))} count nothing, and neither does \`${createUnit.name}(it)\` without the option \`${unitOption('assertions')}\`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.`,
     },
     async (_u, outer) => {
       const made = counted();
@@ -729,7 +750,7 @@ describe('units.md', () => {
     expect(used.version).toBe((require('typescript') as { version: string }).version);
     const field = key<ExportNames>;
     u.value(
-      `\`${exportNames.name}(entry)\` from \`${TYPESCRIPT}\` gives the names a TypeScript file exports, as the compiler sees them, \`${field('values')}\` and \`${field('types')}\` apart: a class exported with \`export type\` is a type, and \`export *\` brings the names of its module. It takes a path or a \`file:\` URL, and resolves modules with the \`tsconfig.json\` above the file, its \`paths\` included. It uses the project's \`typescript\` when that package has the compiler API, and SkillUnit's own when it does not, as with TypeScript ${SEVEN}, which exports only its version from \`typescript\`: nothing to install.`,
+      `\`${exportNames.name}(entry)\` from \`${TYPESCRIPT}\` gives the names a TypeScript file exports, as the compiler sees them, \`${field('values')}\` and \`${field('types')}\` apart: a class exported with \`export type\` is a type, and \`export *\` brings the names of its module. It takes a path or a \`file:\` URL, and resolves modules with the \`tsconfig.json\` above the file, its \`paths\` included. \`typescript\` is an optional peer dependency: \`${exportNames.name}\` loads any installed \`typescript\` that exposes the compiler API (passing over TypeScript ${SEVEN}, which exports only its version).`,
     );
   });
 
