@@ -182,25 +182,32 @@ function splitTableCells(rawLine: string): Array<{ text: string; start: number; 
   return cells;
 }
 
-/** Extracts expected items from a single table cell: backticked code spans if present, else trimmed plain text. */
-function cellItems(cell: string): string[] {
-  const spans = extractCodeSpans(cell).map((s) => s.trim()).filter(Boolean);
-  if (spans.length > 0) return spans;
-  const trimmed = cell.trim();
-  return trimmed ? [trimmed] : [];
+/** Extracts expected items from a list/column: if any entry has backticks, extracts only backticked tokens; else plain trimmed text. */
+function resolveItems(entries: Array<{ codeSpans: string[]; plain: string }>): string[] {
+  const hasCode = entries.some((e) => e.codeSpans.length > 0);
+  if (hasCode) return entries.flatMap((e) => e.codeSpans);
+  return entries.map((e) => e.plain).filter(Boolean);
 }
 
-/** Extracts expected items from a list item: prefers code spans before a description separator (` — `, ` - `, `: `). */
-function listItemValues(text: string): string[] {
+/** Extracts backticked tokens and plain fallback from a single table cell. */
+function cellEntry(cell: string): { codeSpans: string[]; plain: string } {
+  return {
+    codeSpans: extractCodeSpans(cell).map((s) => s.trim()).filter(Boolean),
+    plain: cell.trim(),
+  };
+}
+
+/** Extracts backticked tokens (preferring those before a description separator) and plain fallback from a list item. */
+function listItemEntry(text: string): { codeSpans: string[]; plain: string } {
   const sep = /\s+—\s+|\s+-\s+|:\s+/.exec(text);
   if (sep) {
     const leadSpans = extractCodeSpans(text.slice(0, sep.index)).map((s) => s.trim()).filter(Boolean);
-    if (leadSpans.length > 0) return leadSpans;
+    if (leadSpans.length > 0) return { codeSpans: leadSpans, plain: text.trim() };
   }
-  const allSpans = extractCodeSpans(text).map((s) => s.trim()).filter(Boolean);
-  if (allSpans.length > 0) return allSpans;
-  const trimmed = text.trim();
-  return trimmed ? [trimmed] : [];
+  return {
+    codeSpans: extractCodeSpans(text).map((s) => s.trim()).filter(Boolean),
+    plain: text.trim(),
+  };
 }
 
 /** Retain each line ending, including the absence of one on the last line. */
@@ -288,16 +295,16 @@ export function parseTargets(lines: string[]): TargetMarker[] {
         const col = headerCells.findIndex((c) => tok.start >= c.start && tok.end <= c.end);
         if (col < 0) throw new Error(`marker ${id} on line ${i + 1} must sit inside a table header cell`);
         const header = headerCells[col]!.text.replace(SU_COMMENT, '').trim();
-        const items: string[] = [];
+        const entries: Array<{ codeSpans: string[]; plain: string }> = [];
         let lastRow = i + 1;
         for (let r = i + 2; r < lines.length && validLines.has(r); r++) {
           const row = lines[r]!;
           if (row.trim() === '' || !row.includes('|') || ATX_HEADING.test(row) || MARKER_PREFIX.test(row.trim())) break;
           const cells = splitTableCells(row);
-          items.push(...cellItems(cells[col]?.text ?? ''));
+          entries.push(cellEntry(cells[col]?.text ?? ''));
           lastRow = r;
         }
-        markers.push({ kind: 'column', id, start: i, end: lastRow, column: col, header, items });
+        markers.push({ kind: 'column', id, start: i, end: lastRow, column: col, header, items: resolveItems(entries) });
         t += 1;
         continue;
       }
@@ -307,12 +314,12 @@ export function parseTargets(lines: string[]): TargetMarker[] {
       const nextClean = i + 1 < lines.length ? lines[i + 1]!.replace(/\r?\n$/, '') : '';
       if (standalone && i + 1 < lines.length && validLines.has(i + 1) && !THEMATIC_BREAK.test(nextClean) && LIST_ITEM.test(nextClean)) {
         claimId(id, i + 1);
-        const items: string[] = [];
+        const entries: Array<{ codeSpans: string[]; plain: string }> = [];
         let current: { text: string; indent: number } | null = null;
         let lastLine = i;
         const flush = () => {
           if (!current) return;
-          items.push(...listItemValues(current.text));
+          entries.push(listItemEntry(current.text));
           current = null;
         };
         for (let r = i + 1; r < lines.length && validLines.has(r); r++) {
@@ -350,7 +357,7 @@ export function parseTargets(lines: string[]): TargetMarker[] {
           break;
         }
         flush();
-        markers.push({ kind: 'list', id, start: i, end: lastLine, items });
+        markers.push({ kind: 'list', id, start: i, end: lastLine, items: resolveItems(entries) });
         t += 1;
         continue;
       }

@@ -265,6 +265,7 @@ it('verifies table column slots and list slots with u.items() while keeping huma
     '<!-- su:discovery-order -->',
     '1. `model_list` / `model_info` — inspect loaded models',
     '2. `schema_describe` — inspect IFC schema',
+    '3. Then query or export as needed.',
     '',
   ].join('\n');
   const p = await project(
