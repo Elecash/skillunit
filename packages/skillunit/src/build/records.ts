@@ -155,11 +155,34 @@ function checkSyncOps(raw: unknown): string | undefined {
     (typeof c === 'string' && c.trim().length > 0 && !/[\r\n]/.test(c)) || (typeof c === 'number' && Number.isInteger(c) && c >= 0);
   for (const item of raw) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return 'each `sync` entry must be an object';
-    const op = item as Partial<SectionSyncOp>;
+    const op = item as Partial<SectionSyncOp> & { index?: unknown };
+    if (op.kind === 'match') {
+      if (typeof op.pattern !== 'string' || !op.pattern) return '`sync[].pattern` must be a non-empty regular expression string';
+      if (op.flags !== undefined && (typeof op.flags !== 'string' || !/^[iuv]*$/.test(op.flags))) {
+        return '`sync[].flags` must contain only `i`, `u`, or `v`';
+      }
+      try {
+        new RegExp(op.pattern, (op.flags ?? '') + 'g');
+      } catch {
+        return `\`sync[].pattern\` is not a valid regular expression: ${JSON.stringify(op.pattern)}`;
+      }
+      if (typeof op.replacement !== 'string' || /[\r\n]/.test(op.replacement)) {
+        return '`sync[].replacement` must be a single-line string';
+      }
+      if (op.all !== undefined && op.all !== true) return '`sync[].all` must be `true` when present';
+      continue;
+    }
     if (typeof op.index !== 'number' || !Number.isInteger(op.index) || op.index < 0) return '`sync[].index` must be a non-negative integer';
     if (op.kind === 'code-block') {
       if (typeof op.lang !== 'string' || (op.lang !== '' && !FENCE_LANG.test(op.lang))) return '`sync[].lang` must be a fence language or empty string';
       if (typeof op.code !== 'string') return '`sync[].code` must be a string';
+    } else if (op.kind === 'region') {
+      if (typeof op.region !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[A-Za-z0-9_-]+)?$/.test(op.region)) {
+        return '`sync[].region` must be a valid region id such as `my-unit` or `my-unit.example`';
+      }
+      if (op.lang !== undefined && (typeof op.lang !== 'string' || (op.lang !== '' && !FENCE_LANG.test(op.lang)))) {
+        return '`sync[].lang` must be a fence language or empty string when present';
+      }
     } else if (op.kind === 'table') {
       if (!Array.isArray(op.headers) || !op.headers.length || op.headers.some((h) => typeof h !== 'string' || !h.trim() || /[\r\n]/.test(h))) {
         return '`sync[].headers` must be a non-empty array of single-line strings';

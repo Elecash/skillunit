@@ -272,8 +272,14 @@ question('which-file', { file: 'features/index.md', scenario: 's.', question: 'W
       '',
       '## Examples',
       '',
+      'Supports 10 widgets out of the box.',
+      '',
       '```sh',
       'demo --old',
+      '```',
+      '',
+      '```ts',
+      'const value = oldCall();',
       '```',
       '',
       '## Components',
@@ -290,8 +296,15 @@ question('which-file', { file: 'features/index.md', scenario: 's.', question: 'W
       [
         `import { expect } from ${JSON.stringify(API)};`,
         `import { unit } from ${JSON.stringify(ENTRY)};`,
+        `const greet = (name: string) => \`hello \${name}\`;`,
         `unit('examples', { target: 'SKILL.md#examples' }, (u) => {`,
+        `  // #region skill:examples`,
+        `  const greeting = greet('world');`,
+        `  // #endregion`,
+        `  expect(greeting).toBe('hello world');`,
+        `  u.syncMatch(/\\b\\d+ widgets\\b/, '42 widgets');`,
         `  u.syncCodeBlock('sh', 'demo --new');`,
+        `  u.syncRegion({ lang: 'ts' });`,
         `});`,
         `unit('components', { target: 'SKILL.md#components' }, (u) => {`,
         `  expect(u.section.table('Slug')).toEqual(['aws-lambda']);`,
@@ -315,11 +328,13 @@ question('which-file', { file: 'features/index.md', scenario: 's.', question: 'W
     expect(existsSync(join(root, 'tmp'))).toBe(false);
     expect(existsSync(join(root, 'node_modules/.cache/skillunit'))).toBe(false);
 
-    // 2. `vitest run -u` auto-updates both the fenced code block and the keyed table column in place.
+    // 2. `vitest run -u` auto-updates inline match, fenced code blocks (including #region), and keyed table column in place.
     const updated = runVitest(['run', '-u']);
     expect(updated.status, updated.stdout + updated.stderr).toBe(0);
     const after = readFileSync(join(root, 'SKILL.md'), 'utf8');
+    expect(after).toContain('Supports 42 widgets out of the box.');
     expect(after).toContain('demo --new');
+    expect(after).toContain("const greeting = greet('world');");
     expect(after).toContain('| <img src="new.svg" /> | Lambda | `aws-lambda` |');
     expect(after).not.toContain('<!--');
     expect(existsSync(join(root, 'tmp'))).toBe(false);
@@ -328,5 +343,11 @@ question('which-file', { file: 'features/index.md', scenario: 's.', question: 'W
     // 3. Subsequent `vitest run` passes cleanly.
     const clean = runVitest(['run']);
     expect(clean.status, clean.stdout + clean.stderr).toBe(0);
+
+    // 4. Even when `skillunit.yaml` is present, normal `vitest run` on target units writes no cache files.
+    writeFileSync(join(root, 'skillunit.yaml'), 'skill: .\nproof:\n  units: ./tmp/skill-units\n');
+    const withConfig = runVitest(['run']);
+    expect(withConfig.status, withConfig.stdout + withConfig.stderr).toBe(0);
+    expect(existsSync(join(root, 'tmp'))).toBe(false);
   });
 });

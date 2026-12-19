@@ -31,13 +31,16 @@ Value: `setup(id, spec)` declares a file of the skill; its spec takes `file`, `t
 
 When: the project already has a hand-written Markdown file.
 
-Value: use `target` with a heading slug (`./SKILL.md#section-slug`, or `#parent/child` when headings repeat) so the Markdown needs no HTML comments. Omit `setup()` and optionally `when`. For hand-written prose, inspect the section with `u.section` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`) and assert against code — never copy human prose into tests. For structures derived wholly from code, sync them in place with `u.syncCodeBlock(lang, code, index?)`, `u.syncTable(`{ headers, rows }` or `{ keyColumn, column, values }` to update one column without touching other columns)`, or `u.syncList(items, index?)` — always target the most specific subheading (such as `#examples`) and never use `sync*` to mirror hand-written prose bullets. Marker targets (`<!-- su:id -->value<!-- /su -->` with `u.value()`, `| Col <!-- su:id --> |` / `<!-- su:id -->` with `u.items()`, and write-always `<!-- skillunit:start id -->` / `<!-- su:start id -->` blocks with `u.markdown()`) also work when you need inline slots; every target unit must read `u.section` or generate/sync output.
+Value: use `target` with a heading slug (`./SKILL.md#section-slug`, or `#parent/child` when headings repeat) so the Markdown needs no HTML comments. Omit `setup()` and optionally `when`. For executable, type-checked code examples, wrap real code in `#region skill:<id>` inside the test and call `u.syncRegion()` (or `{ region, lang, index }`) so the example compiles, runs, and updates the fenced block in place. For inline counts, defaults, or tokens inside a sentence without HTML comments, call `u.syncMatch(pattern, replacement, { all? })`. For tables, lists, or non-executable blocks derived wholly from code, call `u.syncTable(`{ headers, rows }` or `{ keyColumn, column, values }` to update one column without touching other columns)`, `u.syncList(items, index?)`, or `u.syncCodeBlock(lang, code, index?)` — always target the most specific subheading (such as `#examples`) and never use `sync*` to mirror hand-written prose bullets. For hand-written prose that has nothing to rewrite, inspect the section with `u.section` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`) and assert against code. Marker targets (`<!-- su:id -->value<!-- /su -->` with `u.value()`, `| Col <!-- su:id --> |` / `<!-- su:id -->` with `u.items()`, and write-always `<!-- skillunit:start id -->` / `<!-- su:start id -->` blocks with `u.markdown()`) also work; every target unit must read `u.section` or generate/sync output.
 
 ```ts
-unit('examples', { target: './SKILL.md#examples' }, (u) => u.syncCodeBlock('sh', CLI_EXAMPLE));
-unit('formats', { target: './SKILL.md#formats' }, (u) => {
-  const keys = u.section.table('Format');
-  u.syncTable({ keyColumn: 'Format', column: 'Mime', values: Object.fromEntries(keys.map((k) => [k, MIME[k]])) });
+unit('examples', { target: './SKILL.md#examples' }, (u) => {
+  // #region skill:examples
+  const out = format({ type: 'json' });
+  // #endregion
+  expect(out).toBeDefined();
+  u.syncMatch(/\b\d+ formats\b/, `${FORMATS.length} formats`);
+  u.syncRegion({ lang: 'ts' });
 });
 ```
 

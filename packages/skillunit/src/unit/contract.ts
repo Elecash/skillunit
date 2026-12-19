@@ -205,7 +205,43 @@ export interface SyncListOp {
   index: number;
 }
 
-export type SectionSyncOp = SyncCodeBlockOp | SyncTableFullOp | SyncTableColumnOp | SyncListOp;
+export interface SyncRegionOp {
+  kind: 'region';
+  /** `#region skill:<region>` id to read from the test file (`<unit-id>` or `<unit-id>.<suffix>`). */
+  region: string;
+  /** Optional lowercased fence language filter (when omitted, matches any fence language). */
+  lang?: string;
+  /** 0-based index among matching fenced code blocks in the heading section. */
+  index: number;
+}
+
+export interface SyncRegionOptions {
+  /** Optional suffix for `#region skill:<unit-id>.<region>`; omit to use `#region skill:<unit-id>`. */
+  region?: string;
+  /** Optional fence language filter (e.g. `'ts'`, `'tsx'`, `'js'`). Omit to match any fence language. */
+  lang?: string;
+  /** 0-based index among matching fenced code blocks in the heading section (default `0`). */
+  index?: number;
+}
+
+export interface SyncMatchOp {
+  kind: 'match';
+  /** Regular expression source matched within each line of the targeted `#heading` section. */
+  pattern: string;
+  /** Optional regex flags (`i`, `u`, `v`). */
+  flags?: string;
+  /** Exact single-line replacement text the matched span must equal. */
+  replacement: string;
+  /** When `true`, matches and syncs every occurrence in the section instead of requiring a single unique match. */
+  all?: true;
+}
+
+export interface SyncMatchOptions {
+  /** Match and sync every occurrence in the section instead of requiring a single unique match (default `false`). */
+  all?: boolean;
+}
+
+export type SectionSyncOp = SyncCodeBlockOp | SyncTableFullOp | SyncTableColumnOp | SyncListOp | SyncRegionOp | SyncMatchOp;
 
 export type SyncTableSpec =
   | {

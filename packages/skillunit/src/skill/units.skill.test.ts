@@ -140,6 +140,8 @@ describe('units.md', () => {
       '',
       '## Examples',
       '',
+      'Supports 1 format:',
+      '',
       '```sh',
       'old-cmd',
       '```',
@@ -154,6 +156,7 @@ describe('units.md', () => {
     const p = await project(
       ({ unit }) => {
         unit('examples', { target: './README.md#examples' }, (block) => {
+          block.syncMatch(/\b\d+ formats?\b/, '2 formats');
           block.syncCodeBlock('sh', 'new-cmd');
         });
         unit('formats', { target: './README.md#formats' }, (block) => {
@@ -164,14 +167,15 @@ describe('units.md', () => {
       { files: { 'skill/README.md': md } },
     );
     expect(p.proof({ write: true }).ok).toBe(true);
+    expect(p.read('skill/README.md')).toContain('Supports 2 formats:');
     expect(p.read('skill/README.md')).toContain('new-cmd');
     expect(p.read('skill/README.md')).toContain('| `json` | `application/json` | Human note stays untouched |');
     expect(p.read('skill/README.md')).not.toContain('<!--');
     expect(p.proof().ok).toBe(true);
     u.value(
-      `use \`${spec('target')}\` with a heading slug (\`./SKILL.md#section-slug\`, or \`#parent/child\` when headings repeat) so the Markdown needs no HTML comments. Omit \`setup()\` and optionally \`when\`. For hand-written prose, inspect the section with \`u.${ctx('section')}\` (\`text\`, \`codes()\`, \`urls()\`, \`codeBlocks()\`, \`table()\`, \`listItems()\`) and assert against code — never copy human prose into tests. For structures derived wholly from code, sync them in place with \`u.${ctx('syncCodeBlock')}(lang, code, index?)\`, \`u.${ctx('syncTable')}(\`{ headers, rows }\` or \`{ keyColumn, column, values }\` to update one column without touching other columns)\`, or \`u.${ctx('syncList')}(items, index?)\` — always target the most specific subheading (such as \`#examples\`) and never use \`sync*\` to mirror hand-written prose bullets. Marker targets (\`<!-- su:id -->value<!-- /su -->\` with \`u.${ctx('value')}()\`, \`| Col <!-- su:id --> |\` / \`<!-- su:id -->\` with \`u.${ctx('items')}()\`, and write-always \`<!-- skillunit:start id -->\` / \`<!-- su:start id -->\` blocks with \`u.${ctx('markdown')}()\`) also work when you need inline slots; every target unit must read \`u.${ctx('section')}\` or generate/sync output.`,
+      `use \`${spec('target')}\` with a heading slug (\`./SKILL.md#section-slug\`, or \`#parent/child\` when headings repeat) so the Markdown needs no HTML comments. Omit \`setup()\` and optionally \`when\`. For executable, type-checked code examples, wrap real code in \`#region skill:<id>\` inside the test and call \`u.${ctx('syncRegion')}()\` (or \`{ region, lang, index }\`) so the example compiles, runs, and updates the fenced block in place. For inline counts, defaults, or tokens inside a sentence without HTML comments, call \`u.${ctx('syncMatch')}(pattern, replacement, { all? })\`. For tables, lists, or non-executable blocks derived wholly from code, call \`u.${ctx('syncTable')}(\`{ headers, rows }\` or \`{ keyColumn, column, values }\` to update one column without touching other columns)\`, \`u.${ctx('syncList')}(items, index?)\`, or \`u.${ctx('syncCodeBlock')}(lang, code, index?)\` — always target the most specific subheading (such as \`#examples\`) and never use \`sync*\` to mirror hand-written prose bullets. For hand-written prose that has nothing to rewrite, inspect the section with \`u.${ctx('section')}\` (\`text\`, \`codes()\`, \`urls()\`, \`codeBlocks()\`, \`table()\`, \`listItems()\`) and assert against code. Marker targets (\`<!-- su:id -->value<!-- /su -->\` with \`u.${ctx('value')}()\`, \`| Col <!-- su:id --> |\` / \`<!-- su:id -->\` with \`u.${ctx('items')}()\`, and write-always \`<!-- skillunit:start id -->\` / \`<!-- su:start id -->\` blocks with \`u.${ctx('markdown')}()\`) also work; every target unit must read \`u.${ctx('section')}\` or generate/sync output.`,
     );
-    u.example('ts', "unit('examples', { target: './SKILL.md#examples' }, (u) => u.syncCodeBlock('sh', CLI_EXAMPLE));\nunit('formats', { target: './SKILL.md#formats' }, (u) => {\n  const keys = u.section.table('Format');\n  u.syncTable({ keyColumn: 'Format', column: 'Mime', values: Object.fromEntries(keys.map((k) => [k, MIME[k]])) });\n});");
+    u.example('ts', "unit('examples', { target: './SKILL.md#examples' }, (u) => {\n  // #region skill:examples\n  const out = format({ type: 'json' });\n  // #endregion\n  expect(out).toBeDefined();\n  u.syncMatch(/\\b\\d+ formats\\b/, `${FORMATS.length} formats`);\n  u.syncRegion({ lang: 'ts' });\n});");
   });
 
   unit(

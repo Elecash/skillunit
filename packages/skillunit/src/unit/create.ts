@@ -24,7 +24,7 @@
  * This module imports nothing from Node at load time: a runner that cannot write files passes
  * its own `write`, and the default one is loaded only when a unit is written.
  */
-import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, normalizeTarget, parseTarget, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, UnitSpecError, type AskedQuestion, type AskSpec, type PassedFile, type PassedQuestion, type PassedUnit, type SectionSyncOp, type SetupSpec, type SyncTableSpec, type UnitExample, type UnitKind, type UnitRecord, type UnitSpec } from './contract.js';
+import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, normalizeTarget, parseTarget, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, UnitSpecError, type AskedQuestion, type AskSpec, type PassedFile, type PassedQuestion, type PassedUnit, type SectionSyncOp, type SetupSpec, type SyncMatchOptions, type SyncRegionOptions, type SyncTableSpec, type UnitExample, type UnitKind, type UnitRecord, type UnitSpec } from './contract.js';
 import type { SectionView } from '../units/sections.js';
 import { frameOf } from './frame.js';
 
@@ -42,10 +42,14 @@ export interface UnitContext {
   readonly section: SectionView;
   /** Checks and auto-updates (`--write`) the `index`-th fenced code block matching `lang` (use `""` for untagged fences) inside a `#heading` target. */
   syncCodeBlock(lang: string, code: string, index?: number): void;
+  /** Checks and auto-updates (`--write`) a fenced code block inside a `#heading` target directly from this test's executable, type-checked `#region skill:<id>` block. */
+  syncRegion(optionsOrIndex?: number | SyncRegionOptions): void;
   /** Checks and auto-updates (`--write`) a full table or a keyed column (preserving all other columns verbatim) inside a `#heading` target. */
   syncTable(spec: SyncTableSpec): void;
   /** Checks and auto-updates (`--write`) the `index`-th Markdown list inside a `#heading` target, preserving existing bullet or numbering style. */
   syncList(items: readonly (string | number)[], index?: number): void;
+  /** Checks and auto-updates (`--write`) an inline pattern match inside a `#heading` target with zero HTML comments (requires a single unique match unless `{ all: true }`). */
+  syncMatch(pattern: RegExp | string, replacement: string | number, options?: SyncMatchOptions): void;
 }
 
 export type UnitBody<Ctx> = (u: UnitContext, ctx: Ctx) => unknown;
@@ -450,6 +454,83 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
             syncOps.push({ kind: 'list', items: parsed, index });
             built = true;
           },
+          syncRegion(optionsOrIndex?: number | SyncRegionOptions) {
+            if (!targetSpec || targetHeading === undefined) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncRegion\` requires a heading target such as \`target: "SKILL.md#section-slug"\``);
+            }
+            if (kind !== 'fact') throw new Error(`unit \`${id}\`: \`u.syncRegion\` is for a target fact, and this is a ${kind}`);
+            if (value !== undefined || items !== undefined || examples.length) {
+              throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.syncRegion()\` with \`u.value()\`, \`u.markdown()\`, \`u.items()\` or \`u.example()\``);
+            }
+            const opts: SyncRegionOptions = typeof optionsOrIndex === 'number' ? { index: optionsOrIndex } : optionsOrIndex ?? {};
+            if (typeof opts !== 'object' || opts === null || Array.isArray(opts)) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncRegion\` takes an index or options object \`{ region?, lang?, index? }\``);
+            }
+            const index = opts.index ?? 0;
+            if (!Number.isInteger(index) || index < 0) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncRegion\` index must be a non-negative integer; got ${String(index)}`);
+            }
+            let regionId = id;
+            if (opts.region !== undefined) {
+              if (typeof opts.region !== 'string' || !/^[A-Za-z0-9_-]+$/.test(opts.region)) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.syncRegion\` \`region\` suffix must be letters, digits, \`-\` or \`_\`; got ${JSON.stringify(opts.region)}`);
+              }
+              regionId = `${id}.${opts.region}`;
+            }
+            let lang: string | undefined;
+            if (opts.lang !== undefined) {
+              if (typeof opts.lang !== 'string' || (opts.lang !== '' && !FENCE_LANG.test(opts.lang))) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.syncRegion\` \`lang\` must be a fence language such as \`ts\` or \`""\`; got ${JSON.stringify(opts.lang)}`);
+              }
+              lang = opts.lang.toLowerCase();
+            }
+            syncOps.push({ kind: 'region', region: regionId, ...(lang !== undefined ? { lang } : {}), index });
+            built = true;
+          },
+          syncMatch(pattern, replacement, matchOpts) {
+            if (!targetSpec || targetHeading === undefined) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncMatch\` requires a heading target such as \`target: "SKILL.md#section-slug"\``);
+            }
+            if (kind !== 'fact') throw new Error(`unit \`${id}\`: \`u.syncMatch\` is for a target fact, and this is a ${kind}`);
+            if (value !== undefined || items !== undefined || examples.length) {
+              throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.syncMatch()\` with \`u.value()\`, \`u.markdown()\`, \`u.items()\` or \`u.example()\``);
+            }
+            let source: string;
+            let flags = '';
+            if (typeof pattern === 'string') {
+              if (!pattern || /[\r\n]/.test(pattern)) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.syncMatch\` string pattern must be non-empty and single-line`);
+              }
+              source = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            } else if (pattern instanceof RegExp) {
+              source = pattern.source;
+              flags = pattern.flags.replace(/[gymds]/g, '');
+            } else {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncMatch\` pattern must be a RegExp or non-empty string`);
+            }
+            let text: string;
+            if (typeof replacement === 'number') {
+              if (!Number.isFinite(replacement)) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.syncMatch\` replacement must be a single-line string or finite number`);
+              }
+              text = String(replacement);
+            } else if (typeof replacement === 'string' && !/[\r\n]/.test(replacement)) {
+              text = replacement;
+            } else {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncMatch\` replacement must be a single-line string or finite number`);
+            }
+            if (matchOpts !== undefined && (typeof matchOpts !== 'object' || matchOpts === null || Array.isArray(matchOpts))) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.syncMatch\` options must be an object such as \`{ all: true }\``);
+            }
+            syncOps.push({
+              kind: 'match',
+              pattern: source,
+              ...(flags ? { flags } : {}),
+              replacement: text,
+              ...(matchOpts?.all ? { all: true } : {}),
+            });
+            built = true;
+          },
           get section(): SectionView {
             if (!targetSpec || targetHeading === undefined) {
               throw new UnitSpecError(`unit \`${id}\`: \`u.section\` requires a heading target such as \`target: "SKILL.md#section-slug"\``);
@@ -474,7 +555,7 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
             }
             if (!sectionRead) {
               throw new Error(
-                `unit \`${id}\`: target \`${targetSpec}\` was neither verified with \`u.section\` nor synced/generated with \`u.syncCodeBlock()\` / \`u.syncTable()\` / \`u.syncList()\` / \`u.markdown()\`. Read \`u.section\` to verify the Markdown, or sync/generate structured elements`,
+                `unit \`${id}\`: target \`${targetSpec}\` was neither verified with \`u.section\` nor synced/generated with \`u.syncCodeBlock()\` / \`u.syncRegion()\` / \`u.syncTable()\` / \`u.syncList()\` / \`u.syncMatch()\` / \`u.markdown()\`. Read \`u.section\` to verify the Markdown, or sync/generate structured elements`,
               );
             }
             if (!hasAssertions) {

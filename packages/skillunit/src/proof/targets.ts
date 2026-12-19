@@ -1,6 +1,6 @@
 import { isUtf8 } from 'node:buffer';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { ownRegions } from '../build/from-records.js';
 import { renderUnit } from '../build/render.js';
 import type { Origin, Problem } from '../problems.js';
@@ -17,7 +17,7 @@ import {
 } from '../units/sections.js';
 import { parseTargets, type BlockMarker, type InlineSlot, type TargetDocument } from '../units/targets.js';
 import type { FileProof, UnitProof } from './layer.js';
-import type { Regions } from './regions.js';
+import { collectRegions, type Regions } from './regions.js';
 
 const FORBIDDEN_INLINE = /<!--\s*(?:\/?su\b|skillunit:)/;
 
@@ -79,9 +79,8 @@ interface RangeReplacement {
   text: string;
 }
 
-interface CellEdit {
+interface SpanEdit {
   id: string;
-  col: number;
   start: number;
   end: number;
   replacement: string;
@@ -178,9 +177,9 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
       }
     }
 
-    // 3. Collect all line-range replacements (block markers, heading sections, structured syncs) and in-place table cell edits.
+    // 3. Collect all line-range replacements (block markers, heading sections, structured syncs) and in-place inline/cell span edits.
     const replacements: RangeReplacement[] = [];
-    const cellEditsByLine = new Map<number, CellEdit[]>();
+    const spanEditsByLine = new Map<number, SpanEdit[]>();
 
     const blocks = markers.filter((m): m is BlockMarker => m.kind === 'block');
     for (const { id, start, end } of blocks) {
@@ -278,6 +277,137 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
               });
               const text = newBodyLines.map((l) => l + eol).join('');
               replacements.push({ id, start: block.openLine + 1, end: block.closeLine, text });
+            }
+            continue;
+          }
+
+          if (op.kind === 'region') {
+            const region = regions.regions.get(op.region);
+            if (!region) {
+              problems.push({
+                file,
+                line: section.headingLine + 1,
+                unit: id,
+                severity: 'error',
+                origin,
+                message: `region \`skill:${op.region}\` not found in ${fromSkill(u.abs)} — wrap the example in \`#region skill:${op.region}\` ... \`#endregion\``,
+              });
+              continue;
+            }
+            const matching = op.lang !== undefined ? sectionCodeBlocks.filter((b) => b.lang === op.lang) : sectionCodeBlocks;
+            const block = matching[op.index];
+            if (!block) {
+              const label = op.lang !== undefined ? (op.lang || 'untagged') : 'any language';
+              problems.push({
+                file,
+                line: section.headingLine + 1,
+                unit: id,
+                severity: 'error',
+                origin,
+                message: `code block #${op.index} (${label}) not found under #${section.slug} (found ${matching.length})`,
+              });
+              continue;
+            }
+            if (block.code !== region.code) {
+              const eol = nextLines[block.openLine]!.endsWith('\r\n') ? '\r\n' : '\n';
+              const oldBodyLines = block.code === '' ? [] : block.code.split('\n');
+              const newBodyLines = region.code === '' ? [] : region.code.split('\n');
+              let i = 0;
+              while (i < oldBodyLines.length && i < newBodyLines.length && oldBodyLines[i] === newBodyLines[i]) i++;
+              differences.push({
+                file,
+                line: block.openLine + 2 + i,
+                unit: id,
+                severity: 'error',
+                origin,
+                message: `code block #${op.index} (${block.lang || 'plain'}) in #${section.slug} differs from region \`skill:${op.region}\`. Run \`skillunit proof --write\` to update it.`,
+                lines: { build: newBodyLines[i] ?? null, skill: oldBodyLines[i] ?? null },
+              });
+              const text = newBodyLines.map((l) => l + eol).join('');
+              replacements.push({ id, start: block.openLine + 1, end: block.closeLine, text });
+            }
+            continue;
+          }
+
+          if (op.kind === 'match') {
+            let re: RegExp;
+            try {
+              re = new RegExp(op.pattern, (op.flags ?? '') + 'g');
+            } catch (e) {
+              problems.push({
+                file,
+                line: section.headingLine + 1,
+                unit: id,
+                severity: 'error',
+                origin,
+                message: `invalid syncMatch pattern /${op.pattern}/${op.flags ?? ''}: ${(e as Error).message}`,
+              });
+              continue;
+            }
+            const found: Array<{ line: number; start: number; end: number; matched: string }> = [];
+            let emptyMatch = false;
+            for (let lineIdx = section.start; lineIdx < section.end; lineIdx++) {
+              const rawLine = nextLines[lineIdx]!.replace(/\r?\n$/, '');
+              re.lastIndex = 0;
+              let m: RegExpExecArray | null;
+              while ((m = re.exec(rawLine)) !== null) {
+                if (m[0].length === 0) {
+                  emptyMatch = true;
+                  break;
+                }
+                found.push({ line: lineIdx, start: m.index, end: m.index + m[0].length, matched: m[0] });
+              }
+              if (emptyMatch) break;
+            }
+            const label = `/${op.pattern}/${op.flags ?? ''}`;
+            if (emptyMatch) {
+              problems.push({
+                file,
+                line: section.headingLine + 1,
+                unit: id,
+                severity: 'error',
+                origin,
+                message: `syncMatch pattern ${label} matched an empty string under #${section.slug}`,
+              });
+              continue;
+            }
+            if (!found.length) {
+              problems.push({
+                file,
+                line: section.headingLine + 1,
+                unit: id,
+                severity: 'error',
+                origin,
+                message: `syncMatch pattern ${label} matched nothing under #${section.slug}`,
+              });
+              continue;
+            }
+            if (found.length > 1 && !op.all) {
+              problems.push({
+                file,
+                line: found[0]!.line + 1,
+                unit: id,
+                severity: 'error',
+                origin,
+                message: `syncMatch pattern ${label} matched ${found.length} times under #${section.slug}; narrow the pattern, target a subheading, or pass \`{ all: true }\``,
+              });
+              continue;
+            }
+            for (const hit of found) {
+              if (hit.matched !== op.replacement) {
+                differences.push({
+                  file,
+                  line: hit.line + 1,
+                  unit: id,
+                  severity: 'error',
+                  origin,
+                  message: `text matching ${label} in #${section.slug} differs from its test. Run \`skillunit proof --write\` to update it.`,
+                  lines: { build: op.replacement, skill: hit.matched },
+                });
+                const list = spanEditsByLine.get(hit.line) ?? [];
+                list.push({ id, start: hit.start, end: hit.end, replacement: op.replacement });
+                spanEditsByLine.set(hit.line, list);
+              }
             }
             continue;
           }
@@ -384,9 +514,9 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
                   message: `table column "${table.headers[targetCol]}" for "${matchedKey}" in #${section.slug} differs from its test. Run \`skillunit proof --write\` to update it.`,
                   lines: { build: desired, skill: targetCell.text },
                 });
-                const list = cellEditsByLine.get(row.line) ?? [];
-                list.push({ id, col: targetCol, start: targetCell.start, end: targetCell.end, replacement: formatted });
-                cellEditsByLine.set(row.line, list);
+                const list = spanEditsByLine.get(row.line) ?? [];
+                list.push({ id, start: targetCell.start, end: targetCell.end, replacement: formatted });
+                spanEditsByLine.set(row.line, list);
               }
             }
             const missingKeys = Object.keys(op.values).filter((k) => !matchedKeys.has(k));
@@ -473,21 +603,20 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
       replacements.push({ id, start: section.start, end: section.end, text: expectedLines.join('') });
     }
 
-    // 5. Reject overlapping cell edits or range replacements, then apply cell edits and range replacements.
-    for (const [lineIdx, edits] of cellEditsByLine) {
-      const seenCols = new Map<number, string>();
-      for (const edit of edits) {
-        const prev = seenCols.get(edit.col);
-        if (prev) {
+    // 5. Reject overlapping inline/cell span edits or range replacements, then apply them.
+    for (const [lineIdx, edits] of spanEditsByLine) {
+      const ordered = [...edits].sort((a, b) => a.start - b.start || a.end - b.end);
+      for (let i = 1; i < ordered.length; i++) {
+        const prev = ordered[i - 1]!;
+        const curr = ordered[i]!;
+        if (prev.end > curr.start) {
           problems.push({
             file,
             line: lineIdx + 1,
-            unit: edit.id,
+            unit: curr.id,
             severity: 'error',
-            message: `overlapping table cell writes from ${prev} and ${edit.id} on line ${lineIdx + 1}`,
+            message: `overlapping inline writes from ${prev.id} and ${curr.id} on line ${lineIdx + 1}`,
           });
-        } else {
-          seenCols.set(edit.col, edit.id);
         }
       }
       for (const rep of replacements) {
@@ -519,7 +648,7 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
     }
 
     if (!problems.length) {
-      for (const [lineIdx, edits] of cellEditsByLine) {
+      for (const [lineIdx, edits] of spanEditsByLine) {
         let line = nextLines[lineIdx]!;
         for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
           line = line.slice(0, edit.start) + edit.replacement + line.slice(edit.end);
@@ -623,9 +752,22 @@ export function proveSingleTargetUnit(
     return { ok: false, written: false, error: (e as Error).message };
   }
 
+  let regions: Regions = { regions: new Map(), problems: [] };
+  if (unit.sync?.some((op) => op.kind === 'region')) {
+    const testAbs = resolve(unit.file);
+    try {
+      regions = collectRegions([{ file: testAbs, text: readFileSync(testAbs, 'utf8') }]);
+    } catch (e) {
+      return { ok: false, written: false, error: `cannot read test file ${unit.file} for u.syncRegion(): ${(e as Error).message}` };
+    }
+    if (regions.problems.length) {
+      return { ok: false, written: false, error: regions.problems.map((p) => `${p.file}:${p.line}: ${p.message}`).join('\n') };
+    }
+  }
+
   const readUnit = { ...unit, path: '', abs: unit.file };
   const doc: TargetDocument = { file, units: [readUnit], lines, markers, sections, sectionTargets, problems: [] };
-  const res = proveTarget(doc, root, { regions: new Map(), problems: [] }, (p) => p, write, false);
+  const res = proveTarget(doc, root, regions, (p) => p, write, false);
   if (!res.problems.length) {
     return { ok: true, written: res.file.state === 'written' };
   }

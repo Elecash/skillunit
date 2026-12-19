@@ -652,6 +652,183 @@ it('matches backticked table keys in keyed syncTable and reports missing keys or
   expect(missingKey.proof().problems[0]?.message).toContain('has no row for key: aws-s3');
 });
 
+it('syncs inline matches under #heading targets with u.syncMatch (single, all, and error guards)', async () => {
+  const original = [
+    '# Toolkit',
+    '',
+    '## Create',
+    '',
+    'Supports 28 element types across 28 templates (default limit: 10).',
+    '',
+    '| Category | Types |',
+    '|---|---|',
+    '| Walls | `wall` |',
+    '',
+  ].join('\n');
+
+  const p = await project(
+    ({ unit }) => {
+      unit('create', { target: `${target}#create` }, (u) => {
+        u.syncMatch(/\b\d+ element types\b/, '29 element types');
+        u.syncMatch(/default limit: \d+/, 'default limit: 20');
+        u.syncTable({ keyColumn: 'Category', column: 'Types', values: { Walls: '`wall`, `curtain-wall`' } });
+      });
+    },
+    { files: { [file]: original } },
+  );
+
+  const check = p.proof();
+  expect(check.ok).toBe(false);
+  expect(check.problems.map((x) => x.message)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('text matching /\\b\\d+ element types\\b/ in #create differs'),
+      expect.stringContaining('text matching /default limit: \\d+/ in #create differs'),
+      expect.stringContaining('table column "Types" for "Walls" in #create differs'),
+    ]),
+  );
+
+  const written = p.proof({ write: true });
+  expect(written.ok).toBe(true);
+  expect(p.read(file)).toBe(
+    [
+      '# Toolkit',
+      '',
+      '## Create',
+      '',
+      'Supports 29 element types across 28 templates (default limit: 20).',
+      '',
+      '| Category | Types |',
+      '|---|---|',
+      '| Walls | `wall`, `curtain-wall` |',
+      '',
+    ].join('\n'),
+  );
+  expect(p.read(file)).not.toContain('<!--');
+  expect(p.proof().ok).toBe(true);
+
+  // Ambiguous match fails without `{ all: true }`, succeeds with `{ all: true }`.
+  const ambiguous = await project(
+    ({ unit }) => unit('dup', { target: `${target}#create` }, (u) => u.syncMatch(/\b28\b/, '29')),
+    { files: { [file]: original } },
+  );
+  expect(ambiguous.proof().ok).toBe(false);
+  expect(ambiguous.proof().problems[0]?.message).toContain('matched 2 times under #create');
+
+  const syncAll = await project(
+    ({ unit }) => unit('dup', { target: `${target}#create` }, (u) => u.syncMatch(/\b28\b/, '29', { all: true })),
+    { files: { [file]: original } },
+  );
+  expect(syncAll.proof({ write: true }).ok).toBe(true);
+  expect(syncAll.read(file)).toContain('Supports 29 element types across 29 templates');
+
+  // Missing match and overlapping inline writes fail cleanly without mutating the file.
+  const missing = await project(
+    ({ unit }) => unit('nope', { target: `${target}#create` }, (u) => u.syncMatch(/nonexistent/, 'x')),
+    { files: { [file]: original } },
+  );
+  expect(missing.proof({ write: true }).ok).toBe(false);
+  expect(missing.proof().problems[0]?.message).toContain('matched nothing under #create');
+  expect(missing.read(file)).toBe(original);
+
+  const overlap = await project(
+    ({ unit }) =>
+      unit('overlap', { target: `${target}#create` }, (u) => {
+        u.syncMatch(/28 element/, '29 element');
+        u.syncMatch(/element types/, 'element kinds');
+      }),
+    { files: { [file]: original } },
+  );
+  expect(overlap.proof({ write: true }).ok).toBe(false);
+  expect(overlap.proof().problems[0]?.message).toContain('overlapping inline writes');
+  expect(overlap.read(file)).toBe(original);
+});
+
+it('syncs fenced code blocks from executable #region skill:<id> blocks with u.syncRegion', async () => {
+  const original = [
+    '# Client',
+    '',
+    '## Usage',
+    '',
+    'Call the helper directly:',
+    '',
+    '```ts',
+    'const old = callOld();',
+    '```',
+    '',
+    'And with options:',
+    '',
+    '```tsx',
+    'const stale = callStale();',
+    '```',
+    '',
+  ].join('\n');
+
+  const testSource = [
+    'import { unit } from "skillunit/vitest";',
+    'unit("usage", { target: "README.md#usage" }, (u) => {',
+    '  // #region skill:usage',
+    '  const result = callNew();',
+    '  // #endregion',
+    '  // #region skill:usage.opts',
+    '  const custom = callNew({ retries: 3 });',
+    '  // #endregion',
+    '  u.syncRegion();',
+    '  u.syncRegion({ region: "opts", lang: "tsx", index: 0 });',
+    '});',
+    '',
+  ].join('\n');
+
+  const p = await project(
+    ({ unit }) => {
+      unit('usage', { target: `${target}#usage` }, (u) => {
+        u.syncRegion();
+        u.syncRegion({ region: 'opts', lang: 'tsx', index: 0 });
+      });
+    },
+    { files: { [file]: original }, test: testSource },
+  );
+
+  const check = p.proof();
+  expect(check.ok).toBe(false);
+  expect(check.problems.map((x) => x.message)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('differs from region `skill:usage`'),
+      expect.stringContaining('differs from region `skill:usage.opts`'),
+    ]),
+  );
+
+  expect(p.proof({ write: true }).ok).toBe(true);
+  expect(p.read(file)).toBe(
+    [
+      '# Client',
+      '',
+      '## Usage',
+      '',
+      'Call the helper directly:',
+      '',
+      '```ts',
+      'const result = callNew();',
+      '```',
+      '',
+      'And with options:',
+      '',
+      '```tsx',
+      'const custom = callNew({ retries: 3 });',
+      '```',
+      '',
+    ].join('\n'),
+  );
+  expect(p.read(file)).not.toContain('<!--');
+  expect(p.proof().ok).toBe(true);
+
+  const missingRegion = await project(
+    ({ unit }) => unit('missing-reg', { target: `${target}#usage` }, (u) => u.syncRegion()),
+    { files: { [file]: original }, test: '// no regions here\n' },
+  );
+  expect(missingRegion.proof().ok).toBe(false);
+  expect(missingRegion.proof().problems[0]?.message).toContain('region `skill:missing-reg` not found');
+});
+
 it.each([
   'Unclosed <!-- su:frame --> inline',
   'Stray <!-- /su --> closing',
