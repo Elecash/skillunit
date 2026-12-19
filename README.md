@@ -66,7 +66,7 @@ Every command defaults to `json` output unless `--format` is passed.
 | `json` | `.json` | Machine-readable records |
 ```
 
-Check prose with `u.section`, and sync code-derived columns, tables, lists, or code blocks in place without touching human descriptions:
+Check prose with `u.section`, sync inline counts/defaults with `u.syncMatch`, keep code examples executable & type-checked with `u.syncRegion`, and sync code-derived columns, tables, lists, or code blocks in place without touching human descriptions:
 
 ```ts
 import { unit } from 'skillunit/vitest';
@@ -74,7 +74,7 @@ import { expect } from 'vitest';
 import { DEFAULT_FORMAT, EXPORT_FORMATS, FORMAT_EXT } from './src/export.js';
 
 unit('export-formats', { target: './SKILL.md#export-formats' }, (u) => {
-  expect(u.section.codes()).toContain(DEFAULT_FORMAT);
+  u.syncMatch(/defaults to `[a-z]+`/, `defaults to \`${DEFAULT_FORMAT}\``);
   expect(u.section.table().column('Format').codes()).toEqual(EXPORT_FORMATS);
   u.syncTable({ keyColumn: 'Format', column: 'Default extension', values: FORMAT_EXT });
 });

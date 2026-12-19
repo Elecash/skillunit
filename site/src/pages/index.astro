@@ -22,7 +22,7 @@ const faqs = [
   },
   {
     q: 'Do I have to rewrite my existing SKILL.md from scratch?',
-    a: 'No. Target any heading in a SKILL.md or README.md you already maintain (`target: "./SKILL.md#section-slug"`) with zero HTML comments: verify hand-written prose through `u.section`, and auto-sync code-derived tables (whole or single keyed columns), fenced code blocks, and lists with `u.syncTable()`, `u.syncCodeBlock()`, and `u.syncList()`. Under Vitest it runs with zero config (`vitest run` fails on drift; `vitest run -u` or `skillunit proof --write` updates in place). Optional inline `<!-- su:id -->value<!-- /su -->` slots and whole-file `setup()` generation are also supported.',
+    a: 'No. Target any heading in a SKILL.md or README.md you already maintain (`target: "./SKILL.md#section-slug"`) with zero HTML comments: keep code examples executable and type-checked via `u.syncRegion()` (`#region skill:<id>`), sync inline counts/defaults via `u.syncMatch()`, auto-sync code-derived tables (whole or keyed columns), lists, and blocks via `u.syncTable()`, `u.syncList()`, and `u.syncCodeBlock()`, and verify pure prose via `u.section`. Under Vitest it runs with zero config (`vitest run` fails on drift; `vitest run -u` or `skillunit proof --write` updates in place). Whole-file `setup()` generation is also supported.',
   },
   {
     q: 'Why generate SKILL.md from unit tests instead of writing everything by hand?',

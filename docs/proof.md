@@ -101,16 +101,24 @@ Run `npx skillunit proof --write` to update synced structures and generated bloc
   `.column(nameOrIndex)` with `.cells()` / `.codes()` / `.urls()`), and `u.section.listItems(index?)`
   (`.texts()`, `.codes()`, `.urls()`).
 - **Structured in-place sync** (`vitest run -u` / `SKILLUNIT_WRITE=1` / `skillunit proof --write`):
-  - `u.syncCodeBlock(lang, code, index?)`: keeps a fenced code block in sync.
+  - `u.syncRegion(index? | { region?, lang?, index? })`: syncs a fenced code block directly from an
+    executable, type-checked `// #region skill:<id>` (or `skill:<id>.<region>`) block inside the
+    test — prefer this over string literals for every TS/JS code example.
+  - `u.syncMatch(pattern, replacement, { all? })`: checks and auto-updates a single-line inline
+    pattern match inside the section (counts like `29 element types`, defaults, versions) with zero
+    HTML comments. Requires a single unique match unless `{ all: true }` is passed.
+  - `u.syncCodeBlock(lang, code, index?)`: keeps a non-executable fenced code block (URLs, CLI
+    commands, JSON) in sync.
   - `u.syncTable({ headers, rows, index? })`: keeps a whole table in sync; or keyed
     `u.syncTable({ keyColumn, column, values, index? })`: updates only `column` for each row matched
-    by `keyColumn`, preserving every other human-authored column verbatim.
+    by `keyColumn`, preserving every other human-authored column and unmentioned row verbatim.
   - `u.syncList(items, index?)`: keeps a Markdown bullet list in sync.
-- **Golden rule for `sync*`**: use `u.syncCodeBlock`, `u.syncTable`, and `u.syncList` **only** for
-  100% code-derived data structures (URLs, schemas, generated tables, keyed columns, flag lists),
-  and always target the most specific subheading (`#cli-example` rather than positional index `2`
-  under a parent). Never mirror hand-written prose bullets in `sync*` — verify human prose with
-  `u.section` assertions so copy-editing is never overwritten.
+- **Golden rule for `sync*`**: derive every code example from executable `#region` tests via
+  `u.syncRegion()`, use `u.syncMatch()` for inline counts/defaults, and use `u.syncTable()` /
+  `u.syncList()` / `u.syncCodeBlock()` **only** for 100% code-derived structures targeting the most
+  specific subheading (`#cli-example` rather than positional index `2` under a parent). Never mirror
+  hand-written prose bullets in `sync*` — verify pure prose with `u.section` assertions so
+  copy-editing is never overwritten.
 - A `#heading` target must read `u.section`, call a `sync*` helper, or emit a generated value
   (`u.value`/`u.markdown`/`u.example`). A test that never touches the targeted section fails so
   disconnected assertions cannot pass silently.
@@ -288,7 +296,7 @@ each is declared once across the tests.
 The body gets a context, and the runner's own context after it:
 
 - `u.section` reads the Markdown section named by a `#heading` `target` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table(index?)`, `listItems(index?)`);
-- `u.syncCodeBlock(lang, code, index?)`, `u.syncTable(spec)`, and `u.syncList(items, index?)` verify and (under `vitest run -u` / `SKILLUNIT_WRITE=1` / `skillunit proof --write`) update code-derived blocks, tables (whole or keyed single-column), and lists inside a `#heading` target with zero HTML comments;
+- `u.syncRegion(opts?)`, `u.syncMatch(pattern, replacement, opts?)`, `u.syncCodeBlock(lang, code, index?)`, `u.syncTable(spec)`, and `u.syncList(items, index?)` verify and (under `vitest run -u` / `SKILLUNIT_WRITE=1` / `skillunit proof --write`) update executable `#region` examples, inline pattern matches, fenced blocks, tables (whole or keyed single-column), and lists inside a `#heading` target with zero HTML comments;
 - `u.value(text | number | boolean)` sets the `Value` of a fact (or inline `<!-- su:id -->` slot). Passing a finite number or boolean directly skips the prose number rule;
 - `u.markdown(text)` sets a multi-line Markdown value inside a generated `target` block;
 - `u.items(values, { ordered? })` checks a table column (`| Col <!-- su:id --> |`) or list (`<!-- su:id -->`) in a `target` file without duplicating human descriptions;
@@ -533,8 +541,8 @@ right after a letter, a digit, `_`, `.`, or a letter-hyphen identifier (`route-5
 Markdown ordered-list prefixes (`1. `, `2) `), ordinals (`1st`–`4th`), and non-quantity tokens
 (`2D`, `3D`, `3dm`, `4K`) are ignored, while `300 ms`, `10_000`, `2x` and `5xx` are checked;
 `10_000` and `10000` are the same number. Passing a number directly to `u.value(n)` or using
-`u.items(...)`, `u.syncCodeBlock(...)`, `u.syncTable(...)`, or `u.syncList(...)` is exempt since
-the value comes straight from code. Any other number fails the
+`u.items(...)` or any `u.sync*()` helper (`syncRegion`, `syncMatch`, `syncCodeBlock`, `syncTable`,
+`syncList`) is exempt since the value comes straight from code. Any other number fails the
 test of the unit, which leaves a failed record:
 
 ```text
@@ -785,8 +793,8 @@ A file of the skill, declared with `setup()`:
 For a target section or marker, include `"target": "SKILL.md#section"` (or `"target": "README.md"`
 for markers) on the unit record, including when the test fails. Omit `setup` and `order`. The
 `when` field is optional. A `#heading` target that verified prose via `u.section` records
-`"verified": true`, and structured in-place sync helpers record `"sync": [...]` (`code-block`,
-`table`, `table-column`, or `list` operations). The `value` field can hold multiple paragraphs for
+`"verified": true`, and structured in-place sync helpers record `"sync": [...]` (`region`, `match`,
+`code-block`, `table`, `table-column`, or `list` operations). The `value` field can hold multiple paragraphs for
 a generated block or a single line for an inline `<!-- su:id -->` slot (`"scalar": true` when set
 from a numeric/boolean scalar). Table-column and list slots record `"items": [...]` (plus optional
 `"ordered": true`).
