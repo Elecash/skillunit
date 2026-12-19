@@ -30,18 +30,29 @@ How to choose the units and what their bodies check is in the [style guide](styl
 
 ## Update one block
 
-Suppose your CLI declares its arguments in `frame.args`. Put the following comments
-on separate lines in an existing `README.md`. Keep writing the rest of the file by hand.
+Keep existing hand-written Markdown in sync with code without duplicating human prose in your tests.
+Mark only the pieces backed by code using `<!-- su:... -->` slots or `<!-- su:start/end -->` (or `<!-- skillunit:start/end -->`) blocks:
 
 ```md
 ## Creating a frame
+
+Supports <!-- su:type-count -->29<!-- /su --> element types.
+
+| Command <!-- su:cli-cmds --> | Purpose |
+| --- | --- |
+| `init` | Initialize a project |
+| `build` | Build the bundle |
+
+<!-- su:start wall-door-caveat -->
+`wall-door` requires an existing model; use `IfcCreator` for hosted doors.
+<!-- su:end wall-door-caveat -->
 
 <!-- skillunit:start frame-options -->
 <!-- skillunit:end frame-options -->
 ```
 
 In `skillunit.yaml`, set `skill` to the directory containing the document. For a README
-next to your config, use `.`. Run the tests that declare the blocks.
+next to your config, use `.`. Run only the tests that declare the skill.
 
 ```yaml
 skill: .
@@ -49,13 +60,29 @@ proof:
   run: npx vitest run frame.skill.test.ts
 ```
 
-In `frame.skill.test.ts`, import your command definition and use the same id as the comments.
+In `frame.skill.test.ts`, import your code directly and match each marker id:
 
 ```ts
 import { unit } from 'skillunit/vitest';
 import { expect } from 'vitest';
-import frame from './src/commands/frame.js';
+import frame, { CLI_COMMANDS, ELEMENT_TYPES } from './src/commands/frame.js';
 
+// 1. Inline slot — `proof --write` updates only the value in place
+unit('type-count', { target: './README.md' }, (u) => {
+  u.value(ELEMENT_TYPES.length);
+});
+
+// 2. Table column or list slot — keeps human descriptions strictly in Markdown
+unit('cli-cmds', { target: './README.md' }, (u) => {
+  u.items(CLI_COMMANDS);
+});
+
+// 3. Behavior block — code proves the caveat; optional `ask` verifies the prose
+unit('wall-door-caveat', { target: './README.md', ask: { /* ... */ } }, () => {
+  expect(() => frame.run(['create', 'wall-door'])).toThrow(/Unknown wallId/);
+});
+
+// 4. Generated block — `proof --write` rewrites the whole block
 unit('frame-options', { target: './README.md' }, (u) => {
   const required = Object.entries(frame.args)
     .filter(([, arg]) => arg.required)
@@ -65,24 +92,26 @@ unit('frame-options', { target: './README.md' }, (u) => {
 });
 ```
 
-Run `npx skillunit proof --write` to fill the block. Commit the document and test.
+Run `npx skillunit proof --write` to update inline slots and generated blocks. Commit the document and test.
 Run `npx skillunit proof` in CI. Both commands work without a model key.
 
 - `target` is a relative path to an existing UTF-8 Markdown file inside `skill`.
-  Use the unit id to name the block. Leave fragments out of the path.
+  Use the unit id to name the marker. Leave fragments out of the path.
 - Omit `setup()` for that document. A project with only targets needs no `SKILL.md`.
-  `when` is optional and adds a `When:` paragraph when supplied.
-- `u.value()` inserts text directly. `u.markdown()` sets the same value and preserves
-  paragraphs, lists and tables. `u.example()` appends a fenced code block and can
-  also stand alone. The usual [number checks](#no-value-typed-twice) still apply.
-- Use one unit per block. A document can contain several blocks. Markers in fenced
-  examples and YAML frontmatter are ignored. Missing, duplicate, nested or mismatched
-  markers fail the check. A failed unit leaves its entire document untouched.
-- `proof --write` preserves the text outside the blocks, including line endings.
+  `when` is optional and adds a `When:` paragraph when supplied on a generated block.
+- **Inline slots** (`<!-- su:id -->value<!-- /su -->`): single-line values set with `u.value(string | number | boolean)`.
+  Multiple inline slots can appear on the same line, and `proof --write` updates each slot in place without touching surrounding prose.
+- **Table column & list slots** (`| Col <!-- su:id --> |` or `<!-- su:id -->` on its own line above a Markdown list):
+  use `u.items(values, { ordered? })`. SkillUnit extracts backticked tokens (or plain text if none are backticked) and checks parity without overwriting human descriptions.
+- **Behavior-check blocks** (`<!-- su:start id -->...<!-- su:end id -->` or `<!-- skillunit:start/end -->`):
+  assert invariants in the body without calling `u.value()`, `u.markdown()`, `u.example()` or `u.items()`. `proof --write` leaves the human prose untouched; pair with `ask` to verify agents read it correctly.
+- **Generated blocks**: `u.value()` inserts text directly, `u.markdown()` preserves paragraphs/lists/tables, and `u.example()` appends a fenced code block (and can stand alone).
+- Use one unit per marker. Markers in fenced code blocks, inline backticks, and YAML frontmatter are ignored. Missing, duplicate, nested or mismatched markers fail the check. A failed unit leaves its entire document untouched.
+- `proof --write` preserves text outside inline slots and generated blocks, including line endings.
   `proof.format` only runs on whole files generated by `setup()`. Keep targets and
   whole-file declarations on separate paths.
 - With targets, SkillUnit visits the documents and generated files named by the tests.
-  It reports an unclaimed block in a visited document. If you remove the last unit
+  It reports an unclaimed marker in a visited document. If you remove the last unit
   for a document, remove its markers by hand. Unrelated files are left alone.
 - An optional [question](questions.md#a-question-in-its-unit) in `ask` reads the
   whole document on disk by default, including the hand-written context.
@@ -221,10 +250,9 @@ each is declared once across the tests.
 
 The body gets a context, and the runner's own context after it:
 
-- `u.value(text)` sets the `Value` of a fact whose body goes through a list of cases, such as
-  which failures are retried. The body writes what it expects of each case, asserts what it sees
-  against that, and builds the sentence from what it expects. Any other fact has its sentence in
-  `value`, and its body asserts what the sentence says;
+- `u.value(text | number | boolean)` sets the `Value` of a fact (or inline `<!-- su:id -->` slot). Passing a finite number or boolean directly skips the prose number rule;
+- `u.markdown(text)` sets a multi-line Markdown value inside a generated `target` block;
+- `u.items(values, { ordered? })` checks a table column (`| Col <!-- su:id --> |`) or list (`<!-- su:id -->`) in a `target` file without duplicating human descriptions;
 - `u.example(lang, text)` adds a block the body produced: a command, a config, an output.
 
 `and()`, `or()` and `code()`, from every entry next to `key`, list what the body read as a sentence does: `and(['a', 'b', 'c'])` is `a, b and c`, `or()` joins with
@@ -292,9 +320,9 @@ an assertion in a `beforeEach` does not count. `skillunit/vitest` counts those o
 | The body | The unit |
 | --- | --- |
 | makes an assertion, with or without `u.example()` | proved by a test |
-| calls `u.value()`, with or without an assertion | proved by a test |
-| calls `u.example()`, makes no assertion and calls no `u.value()` | built, and counted as declared: no test proves it |
-| does none of the three | its test fails, and the unit is not built |
+| calls `u.value()` or `u.items()`, with or without an assertion | proved by a test |
+| calls `u.example()`, makes no assertion and calls no `u.value()` / `u.items()` | built, and counted as declared: no test proves it |
+| does none of those | its test fails, and the unit is not built |
 
 A body that does none of the three leaves a record that says so:
 
@@ -459,11 +487,14 @@ own helper with `createUnit(it)` and no `assertions`.
   unit.
 
 `unit()` checks the part of this a tool can see. In a unit with a body, every number in `when`,
-`do`, `value`, `decide`, `evenWhen`, `unknown`, the `when` of each path, and the `Value` the body
-sets with `u.value()`, must be one of the unit's `values`: a value that is that number, or text
+`do`, `value`, `decide`, `evenWhen`, `unknown`, the `when` of each path, and a string `Value` set
+with `u.value()`, must be one of the unit's `values`: a value that is that number, or text
 that has it as a number of its own. A number is digits, with `_` groups and a decimal part, not
-right after a letter, a digit, `_` or `.`, so `300 ms`, `10_000`, `2x` and `5xx` have one and
-`utf8` and `sha256` do not; `10_000` and `10000` are the same number. Any other number fails the
+right after a letter, a digit, `_`, `.`, or a letter-hyphen identifier (`route-53`, `utf-8`);
+Markdown ordered-list prefixes (`1. `, `2) `), ordinals (`1st`–`4th`), and non-quantity tokens
+(`2D`, `3D`, `3dm`, `4K`) are ignored, while `300 ms`, `10_000`, `2x` and `5xx` are checked;
+`10_000` and `10000` are the same number. Passing a number directly to `u.value(n)` or using
+`u.items(...)` is exempt since the value comes straight from code. Any other number fails the
 test of the unit, which leaves a failed record:
 
 ```text
@@ -632,9 +663,11 @@ on SkillUnit's own package on 2026-11-27, on one machine, where Vitest runs the 
 | the whole suite | 331 | 4.2 s |
 | the 5 files that declare the skill | 63 | 3.9 s |
 
-Name those files `*.skill.test.ts` and point `proof.run` at the name: `npx vitest run skill.test`.
-A file name keeps the command current, since a new file of units is run as soon as it has the
-name.
+Name those files `*.skill.test.ts` (or put them in a dedicated folder such as `tests/skill/` with a
+`vitest.skill.config.ts`) and keep them outside your default unit-test glob so `npm test` / `pnpm test`
+neither imports `skillunit` at runtime nor slows down regular unit tests. Point `proof.run` at them
+(e.g. `npx vitest run skill.test` or `npx vitest run -c vitest.skill.config.ts`) and run
+`npx skillunit proof` in CI.
 
 ### The type-check first
 
@@ -706,9 +739,12 @@ A file of the skill, declared with `setup()`:
 }
 ```
 
-For a target block, include `"target": "README.md"` on the unit record, including
+For a target marker, include `"target": "README.md"` on the unit record, including
 when the test fails. Omit `setup` and `order`. The `when` field is optional. The
-`value` field can hold multiple paragraphs in this mode.
+`value` field can hold multiple paragraphs for a generated block or a single line for an
+inline `<!-- su:id -->` slot (`"scalar": true` when set from a numeric/boolean scalar).
+Table-column and list slots record `"items": [...]` (plus optional `"ordered": true`), and
+assertion-only behavior blocks record `"check": true`.
 
 A whole-file unit, with the id of the `setup()` it belongs to in `setup` and its place among the units of
 that file, from 0, in `order`:

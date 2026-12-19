@@ -419,7 +419,7 @@ describe('units.md', () => {
     'body-asserts',
     {
       when: `the body of a unit makes no assertion.`,
-      value: `${and(RUNNERS.filter((r) => r.counts).map((r) => `\`${entryOf(r)}\``))} count the assertions of their runner. With them, a body proves its unit when it makes an assertion or calls \`u.${ctx('value')}\`. A body that only calls \`u.${ctx('example')}\` builds its unit, counted as declared: no test proves it. A body that does none of the three fails its test, so its unit is not built. ${and(RUNNERS.filter((r) => !r.counts).map((r) => `\`${entryOf(r)}\``))} count nothing, and neither does \`${createUnit.name}(it)\` without the option \`${unitOption('assertions')}\`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.`,
+      value: `${and(RUNNERS.filter((r) => r.counts).map((r) => `\`${entryOf(r)}\``))} count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls \`u.${ctx('value')}\`, or calls \`u.${ctx('items')}\`. A body that only calls \`u.${ctx('example')}\` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. ${and(RUNNERS.filter((r) => !r.counts).map((r) => `\`${entryOf(r)}\``))} count nothing, and neither does \`${createUnit.name}(it)\` without the option \`${unitOption('assertions')}\`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.`,
     },
     async (_u, outer) => {
       const made = counted();
@@ -474,18 +474,39 @@ describe('units.md', () => {
   unit(
     'u-value',
     {
-      when: 'the body of a fact goes through a list of cases and says which did what.',
-      value: `\`u.${ctx('value')}(text)\` in a body sets the value of a fact, in place of \`${spec('value')}\` in the spec. A rule or a decision refuses it.`,
+      when: 'the body of a fact computes a text value, number or boolean from code.',
+      value: `\`u.${ctx('value')}(text | number | boolean)\` in a body sets the value of a fact (or inline \`<!-- su:id -->\` slot), in place of \`${spec('value')}\` in the spec. Passing a finite number or boolean directly skips the prose number rule. A rule or a decision refuses it.`,
     },
     async () => {
       const r = runner();
       r.unit('observed', { when: 'x.', value: 'typed.' }, (u) => u.value('observed.'));
+      r.unit('scalar-count', { target: './README.md' }, (u) => u.value(29));
       r.unit('a-rule', { when: 'x.', do: 'y.' }, (u) => u.value('observed.'));
       r.unit('a-decision', { when: 'x.', decide: 'y.', paths: [{ path: 'a', when: 'z.' }] }, (u) => u.value('observed.'));
-      const [, rule, decision] = await r.run();
+      const [, scalarRes, rule, decision] = await r.run();
+      expect(scalarRes).toBe('ok');
       expect(rule).toContain('sets the Value of a fact, and this is a rule');
       expect(decision).toContain('sets the Value of a fact, and this is a decision');
       expect(r.records[0]).toMatchObject({ id: 'observed', value: 'observed.' });
+      expect(r.records[1]).toMatchObject({ id: 'scalar-count', value: '29', scalar: true });
+    },
+  );
+
+  unit(
+    'u-items',
+    {
+      when: 'a table column or Markdown list in a `target` file enumerates items from code alongside human descriptions.',
+      value: `\`u.${ctx('items')}(values, { ordered? })\` requires \`${spec('target')}\` and checks the items extracted from a table column (\`| Col <!-- su:id --> |\`) or a Markdown list preceded by \`<!-- su:id -->\`. Human prose in other columns or after \` — \` / \`: \` stays untouched in Markdown, and \`proof --write\` never overwrites it. Order is ignored unless \`ordered: true\`.`,
+    },
+    async () => {
+      const md = '| Command <!-- su:cmds --> | Purpose |\n| --- | --- |\n| `init` | Initialize |\n| `build` | Build |\n';
+      const p = await project(
+        ({ unit }) => {
+          unit('cmds', { target: './CLI.md' }, (u) => u.items(['build', 'init']));
+        },
+        { files: { 'skill/CLI.md': md } },
+      );
+      expect(p.proof().ok).toBe(true);
     },
   );
 

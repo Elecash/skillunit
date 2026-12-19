@@ -108,7 +108,7 @@ Value: an id is kebab-case, such as `retry-delay`. Files and units share one spa
 
 When: the body of a unit makes no assertion.
 
-Value: `skillunit/vitest`, `skillunit/jest` and `skillunit/cypress` count the assertions of their runner. With them, a body proves its unit when it makes an assertion or calls `u.value`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of the three fails its test, so its unit is not built. `skillunit/node-test`, `skillunit/mocha`, `skillunit/jasmine`, `skillunit/bun` and `skillunit/playwright` count nothing, and neither does `createUnit(it)` without the option `assertions`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.
+Value: `skillunit/vitest`, `skillunit/jest` and `skillunit/cypress` count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls `u.value`, or calls `u.items`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. `skillunit/node-test`, `skillunit/mocha`, `skillunit/jasmine`, `skillunit/bun` and `skillunit/playwright` count nothing, and neither does `createUnit(it)` without the option `assertions`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.
 
 ### fact: no-body
 
@@ -118,9 +118,15 @@ Value: `unit(id, spec)` with no body declares a unit no test proves. The build w
 
 ### fact: u-value
 
-When: the body of a fact goes through a list of cases and says which did what.
+When: the body of a fact computes a text value, number or boolean from code.
 
-Value: `u.value(text)` in a body sets the value of a fact, in place of `value` in the spec. A rule or a decision refuses it.
+Value: `u.value(text | number | boolean)` in a body sets the value of a fact (or inline `<!-- su:id -->` slot), in place of `value` in the spec. Passing a finite number or boolean directly skips the prose number rule. A rule or a decision refuses it.
+
+### fact: u-items
+
+When: a table column or Markdown list in a `target` file enumerates items from code alongside human descriptions.
+
+Value: `u.items(values, { ordered? })` requires `target` and checks the items extracted from a table column (`| Col <!-- su:id --> |`) or a Markdown list preceded by `<!-- su:id -->`. Human prose in other columns or after ` — ` / `: ` stays untouched in Markdown, and `proof --write` never overwrites it. Order is ignored unless `ordered: true`.
 
 ### rule: sentence-and-assertion
 

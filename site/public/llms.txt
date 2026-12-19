@@ -3,7 +3,7 @@
 > SkillUnit keeps marked blocks in your existing SKILL.md or compiles the whole skill folder from your unit tests, and tests skills and MCP servers with a decision model in CI.
 
 SkillUnit works in two layers:
-- **Proof** covers your code: defaults, errors, API shapes, and code examples compiled from passing unit tests into whole Markdown files (`setup()`, with optional nested `index` files) or `<!-- skillunit:start id -->` blocks inside hand-written Markdown (`unit(id, { target })`). Runs locally and in CI with no API key.
+- **Proof** covers your code: defaults, errors, API shapes, and code examples compiled from passing unit tests into whole Markdown files (`setup()`, with optional nested `index` files) or synced into hand-written Markdown via `<!-- su:id -->...<!-- /su -->` inline slots, `<!-- su:id -->` table-column/list slots (`u.items()`), and `<!-- su:start/end -->` / `<!-- skillunit:start/end -->` blocks (`unit(id, { target })`). Runs locally and in CI with no API key.
 - **Test** covers guidelines, prose, and MCP servers: a decision model reads built Markdown or an in-memory JSON `state` snapshot (such as `inspectMcp` from `skillunit/inspect-mcp`, with optional `skill: false`) and answers closed questions with calibrated probabilities.
 
 SkillUnit does not check whether an agent follows the skill; it checks that the skill or MCP guidance itself is accurate and clear.

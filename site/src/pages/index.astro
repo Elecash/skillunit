@@ -22,7 +22,7 @@ const faqs = [
   },
   {
     q: 'Do I have to rewrite my existing SKILL.md from scratch?',
-    a: 'No. Add `<!-- skillunit:start id -->` and `<!-- skillunit:end id -->` comments around any list, flag table, or example in a SKILL.md or README.md you already maintain, then point `unit(id, { target })` at that file. `npx skillunit proof --write` updates only that block and preserves every surrounding line. When you want to generate whole files, declare them with `setup()` (including nested two-level indexes via `index`).',
+    a: 'No. Mark only the code-backed pieces inside a SKILL.md or README.md you already maintain: inline `<!-- su:id -->value<!-- /su -->` slots (`u.value()`), table-column or list `<!-- su:id -->` markers (`u.items()`), or `<!-- su:start id -->` / `<!-- skillunit:start id -->` blocks (`unit(id, { target })`). `npx skillunit proof --write` updates inline slots and generated blocks without duplicating or touching surrounding prose. When you want to generate whole files, declare them with `setup()` (including nested two-level indexes via `index`).',
   },
   {
     q: 'Why generate SKILL.md from unit tests instead of writing everything by hand?',

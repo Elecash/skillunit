@@ -53,23 +53,26 @@ To set a project up by hand, see [Setting up by hand](https://github.com/Elecash
 
 ## Keep an existing document
 
-Add two comments to the Markdown you already maintain.
+Mark only the values, table columns, or lists backed by code — keep all human prose in Markdown.
 
 ```md
-<!-- skillunit:start formats -->
-<!-- skillunit:end formats -->
+Supports <!-- su:format-count -->4<!-- /su --> export formats:
+
+| Format <!-- su:formats --> | Notes |
+| --- | --- |
+| `csv` | Tabular spreadsheet output |
+| `json` | Machine-readable records |
 ```
 
-Use their id in a test. Here `formats` comes from the CLI's export registry.
+Match those ids in a test. Here `formats` comes from the CLI's export registry.
 
 ```ts
-unit('formats', { target: './README.md' }, (u) => {
-  u.value('Export formats include ' + formats.join(', ') + '.');
-});
+unit('format-count', { target: './README.md' }, (u) => u.value(formats.length));
+unit('formats', { target: './README.md' }, (u) => u.items(formats));
 ```
 
-Run `npx skillunit proof --write` to update that block. Run `npx skillunit proof`
-in CI to catch changes. [Set up a target block](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#update-one-block)
+Run `npx skillunit proof --write` to update inline slots and generated blocks in place. Run `npx skillunit proof`
+in CI to catch drift. [Set up target markers](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#update-one-block)
 without a model key, a `setup()` declaration or a separate `SKILL.md`.
 
 ## How it works
