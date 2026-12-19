@@ -267,19 +267,19 @@ export const formatRange = (c: { path: string; start: number; end: number }): st
  * tie to a test, in this order: the first that fits.
  */
 export const PROTECT_ALL_METHOD: readonly string[] = [
-  'A value or short list inside a sentence: an inline slot (`<!-- su:id -->value<!-- /su -->`) and a unit calling `u.value()` from code so `proof --write` keeps it synced without duplicating surrounding prose.',
-  'A table column or Markdown list whose items come from code (with human descriptions): a column header (`| Col <!-- su:id --> |`) or list marker (`<!-- su:id -->`) and a unit calling `u.items()`, keeping descriptions in the Markdown.',
-  "A code snippet: a file the project's type-check compiles, and a unit that shows it with `u.example()`.",
-  'Behaviour the code can verify: wrap the passage in `<!-- su:start id -->` / `<!-- su:end id -->` and assert the invariant in the unit body without calling `u.markdown()`, pairing it with `ask` when prose drift matters (or turn an existing test into a `unit()` without weakening it).',
+  'A code-derived table, keyed column, fenced code block, or list under a Markdown heading: target the most specific subheading (`target: "./SKILL.md#section-slug"` or `#parent/child`, zero HTML comments) and use `u.syncTable()` (whole table or `{ keyColumn, column, values }` to keep human columns untouched), `u.syncCodeBlock()`, or `u.syncList()` — only for wholly code-derived structures, never to mirror hand-written prose.',
+  'Hand-written prose or behaviour that references code values, flags, URLs, or invariants: target its Markdown heading (`target: "./SKILL.md#section-slug"`, zero HTML comments), read the section through `u.section` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`), and assert against the real code (or turn an existing test into a `unit()` without weakening it). Pair with `ask` when prose clarity matters.',
+  'A single value or short list inside a sentence with no dedicated heading: an inline slot (`<!-- su:id -->value<!-- /su -->`) with `u.value()`, or a table/list marker (`<!-- su:id -->`) with `u.items()`, keeping surrounding prose in Markdown.',
+  "A code snippet that needs type-checking: a file the project's type-check compiles, and a unit that checks or syncs it with `u.syncCodeBlock()` or `u.example()`.",
   'Behaviour no test checks yet: a unit with no body, so the proof reports it as declared, not proved. Write the test when it is short.',
   'Advice, links, and facts about other tools: leave them untied. Add a question for the decision model only where an agent would choose wrong without that passage.',
 ];
 
 /** Protect the rest: how the units go into the skill and the project, after `PROTECT_ALL_METHOD`. */
 export const PROTECT_ALL_THEN: readonly string[] = [
-  'Avoid duplicating human prose in tests: use inline slots (`<!-- su:id -->...<!-- /su -->`), `u.items()`, or assertion-only `<!-- su:start/end -->` blocks; reserve `u.markdown()` for blocks generated wholly from code.',
+  'Prefer `#heading` targets (`target: "file.md#section-slug"`, zero HTML comments) over comment markers, and never mirror hand-written prose in `sync*` or `u.markdown()`.',
   TESTS_WHERE_CHECKED,
-  'Keep SkillUnit tests outside the default unit-test glob and run them only from `proof.run`, so regular unit tests stay fast and decoupled.',
+  'For Vitest repos using only `target` units, zero-config mode works directly with `vitest run` (`vitest run -u` updates synced structures in place) without `skillunit.yaml`; when using `skillunit.yaml` (`setup()`/`ask()`/`skillunit proof`), keep SkillUnit tests outside the default unit-test glob and run them from `proof.run`.',
 ];
 
 /** The report Protect the rest asks for. */
@@ -394,7 +394,7 @@ export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice):
     lines.push(
       `3. Protect each fixed passage with SkillUnit, following the SkillUnit skill. ${INSTALL_SKILLUNIT}`,
       ...QUICK_START_COMMANDS.map((c) => `   \`${c}\``),
-      `   The value comes from the project's code, not from the Markdown. Avoid duplicating human prose in tests: use inline \`<!-- su:id -->...<!-- /su -->\` slots with \`u.value()\`, table/list \`<!-- su:id -->\` markers with \`u.items()\`, or assertion-only \`<!-- su:start/end -->\` blocks. ${TESTS_WHERE_CHECKED}`,
+      `   The value comes from the project's code, not from the Markdown. Prefer zero-comment \`#heading\` targets (\`target: "file.md#section-slug"\`): use \`u.section\` assertions for hand-written prose and \`u.syncTable()\` / \`u.syncCodeBlock()\` / \`u.syncList()\` only for wholly code-derived structures targeting the most specific subheading (or inline \`<!-- su:id -->...<!-- /su -->\` slots when mid-sentence). Never use assertion-only \`<!-- su:start/end -->\` blocks or mirror hand-written prose in tests. ${TESTS_WHERE_CHECKED}`,
       `   \`${PROOF_COMMAND}\` has to pass. ${PROOF_IN_CI} Say what you protected and what you could not.`,
     );
   }
