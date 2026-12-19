@@ -104,8 +104,18 @@ export function checkRecord(raw: unknown): string | undefined {
   if (question) return checkQuestionRecord(r);
   if (file) return checkFileRecord(r);
 
-  const { skillunit: _v, status: _s, id, kind, file: _f, line: _l, test: _t, setup: _p, order: _o, examples, error: _e, body, ...spec } = r;
+  const { skillunit: _v, status: _s, id, kind, file: _f, line: _l, test: _t, setup: _p, order: _o, examples, error: _e, body, scalar, check, items, ordered, ...spec } = r;
   if (body !== undefined && body !== false) return '`body` is `false` for a unit declared with no body, and absent otherwise';
+  if (scalar !== undefined && scalar !== true) return '`scalar` must be `true` when present';
+  if (check !== undefined && check !== true) return '`check` must be `true` when present';
+  if (check === true && !spec.target) return '`check` belongs to a `target` unit';
+  if (items !== undefined) {
+    if (!spec.target) return '`items` belongs to a `target` unit';
+    if (!Array.isArray(items) || !items.length || items.some((x) => typeof x !== 'string' || !x.trim() || /[\r\n]/.test(x))) {
+      return '`items` must be a non-empty array of single-line strings';
+    }
+  }
+  if (ordered !== undefined && (ordered !== true || items === undefined)) return '`ordered` must be `true` and requires `items`';
   let found: string;
   try {
     found = checkSpec(id, spec);
@@ -113,11 +123,13 @@ export function checkRecord(raw: unknown): string | undefined {
     return (e as Error).message;
   }
   if (kind !== found) return `\`kind\` is ${JSON.stringify(kind)}, and the keys make it a ${found}`;
-  if (found === 'fact' && spec.value === undefined && !(spec.target && Array.isArray(examples) && examples.length)) return 'a fact needs `value`';
+  if (found === 'fact' && spec.value === undefined && items === undefined && check !== true && !(spec.target && Array.isArray(examples) && examples.length)) {
+    return 'a fact needs `value`';
+  }
   // As `unit()` checks it: a unit a test proves has no number its `values` does not have.
-  if (body !== false) {
+  if (body !== false && items === undefined) {
     try {
-      checkNumbers(id as string, spec as Parameters<typeof checkNumbers>[1]);
+      checkNumbers(id as string, (scalar === true ? { ...spec, value: undefined } : spec) as Parameters<typeof checkNumbers>[1]);
     } catch (e) {
       return (e as Error).message;
     }

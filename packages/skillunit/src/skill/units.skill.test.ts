@@ -147,10 +147,10 @@ describe('units.md', () => {
     expect(p.read('skill/README.md')).toBe(`Manual text.\n${start}\nCSV and JSON.\n${end}\n`);
     expect(p.proof().ok).toBe(true);
     u.value(
-      `use \`${spec('target')}\` relative to the skill folder. Put the unit id in a pair of HTML comments on separate lines. Omit \`setup()\` and optionally \`when\`. Only the block changes. Use \`u.${ctx('value')}()\` for text, \`u.${ctx('markdown')}()\` for Markdown or \`u.${ctx('example')}()\` for a fenced example. The unit's \`ask\` reads the entire file by default.`,
+      `use \`${spec('target')}\` relative to the skill folder. Put the unit id in a pair of HTML comments on separate lines (\`<!-- skillunit:start id -->\` / \`<!-- skillunit:end id -->\` or \`<!-- su:start id -->\` / \`<!-- su:end id -->\`), in an inline slot (\`<!-- su:id -->value<!-- /su -->\`), in a table column header (\`| Col <!-- su:id --> |\`), or on a line above a list (\`<!-- su:id -->\`). Omit \`setup()\` and optionally \`when\`. Use \`u.${ctx('value')}()\` for text or scalars (which \`--write\` updates in place), \`u.${ctx('markdown')}()\` or \`u.${ctx('example')}()\` for generated blocks, \`u.${ctx('items')}()\` for table columns and lists without duplicating descriptions, or assert behavior directly in the body without calling \`u.value()\` to keep human prose untouched (pair with \`ask\` to check the prose).`,
     );
-    u.example('md', `${start}\n${end}`);
-    u.example('ts', "unit('formats', { target: './README.md' }, (u) => u.value(formats.join(', ')));");
+    u.example('md', 'Supports <!-- su:type-count -->29<!-- /su --> types.\n\n| Command <!-- su:cli-cmds --> | Purpose |\n| --- | --- |\n| `init` | Initialize |');
+    u.example('ts', "unit('type-count', { target: './README.md' }, (u) => u.value(TYPES.length));\nunit('cli-cmds', { target: './README.md' }, (u) => u.items(CLI_COMMANDS));");
   });
 
   unit(
@@ -628,12 +628,12 @@ describe('units.md', () => {
     'number-rule',
     {
       when: 'the text of a unit with a body has a number.',
-      value: `a number in the text of a unit with a body must be one of its \`${spec('values')}\`, named in the spec, or its test fails; a unit with no body is not checked. A number is digits that do not follow a letter, a digit, \`_\` or \`.\`: \`utf8\` and \`h2\` have none, and \`2x\` has one.`,
+      value: `a number in the text of a unit with a body must be one of its \`${spec('values')}\`, named in the spec, or its test fails; a unit with no body is not checked. A number is digits that do not follow a letter, a digit, \`_\`, \`.\` or a letter-hyphen identifier: \`utf8\`, \`h2\`, \`3D\`, \`route-53\` and Markdown list numbers have none, and \`2x\` has one.`,
       // The words the sentence shows as examples, so the sentence states them whatever the rule counts in them.
       values: { example: '2x', letters: 'utf8', short: 'h2' },
     },
     async () => {
-      expect([numbersIn('utf8'), numbersIn('h2'), numbersIn('2x'), numbersIn('v1.5')]).toEqual([[], [], ['2'], []]);
+      expect([numbersIn('utf8'), numbersIn('h2'), numbersIn('3D'), numbersIn('route-53'), numbersIn('1. first\n2) second'), numbersIn('2x'), numbersIn('v1.5')]).toEqual([[], [], [], [], [], ['2'], []]);
       expect(() => checkNumbers('a', { when: 'x.', value: `waits ${DEFAULT_RETRY_DELAY} ms.` })).toThrow(`the number ${DEFAULT_RETRY_DELAY} in \`Value\` is none of the unit's \`values\``);
       expect(() => checkNumbers('a', { when: 'x.', value: `waits ${DEFAULT_RETRY_DELAY} ms.`, values: { delay: DEFAULT_RETRY_DELAY } })).not.toThrow();
       const r = runner();

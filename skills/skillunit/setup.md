@@ -12,6 +12,14 @@ When: the project has no `skillunit.yaml` yet.
 
 Value: `skillunit init <skill folder>` writes `skillunit.yaml` in the current folder, with `skill` set to that folder. It refuses when the file is there already, and it writes no `SKILL.md`: the first `proof --write` builds it. In a folder with a `tsconfig.json`, the `proof.run` it suggests in a comment type-checks first: `npx tsc --noEmit && npx vitest run skill.test`. It reads the `devDependencies` of `package.json`: for the one runner with an entry it finds there, it prints the import of that entry and suggests a `proof.run` of that runner; with none or several, it prints the address of the list of entries. In a folder with no `package.json`, it also points at the JSON contract, which a test in another language writes.
 
+### rule: isolate-skill-tests
+
+When: adding SkillUnit tests to a repository that already has a default unit-test suite.
+
+Do: keep SkillUnit test files outside the default test runner glob (for example, exclude `**/*.skill.test.*` in `vitest.config.ts` or place them under a dedicated `vitest.skill.config.ts` / `tests/skill/` folder) and run them from `proof.run`, so `npm test` / `pnpm test` neither depends on `skillunit` at runtime nor slows down regular unit tests.
+
+Even when: the repository already uses Vitest: keeping skill proofs opt-in lets maintainers run `skillunit proof` independently without coupling everyday unit tests to skill verification.
+
 ### rule: state-only
 
 When: a project checks instructions or tool output without building a skill folder.

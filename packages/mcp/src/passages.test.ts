@@ -2,7 +2,7 @@
 import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BUILT_LINE, FENCE, MARKER, MARKER_PREFIX, passageSummary, passagesOf, type Passage } from './passages.js';
+import { BUILT_LINE, FENCE, MARKER, MARKER_PREFIX, SU_COMMENT, passageSummary, passagesOf, type Passage } from './passages.js';
 import { cleanUp, fixture } from './testing/fixture.js';
 
 afterEach(cleanUp);
@@ -153,9 +153,41 @@ describe('the marker grammar', () => {
   // `@skillunit/mcp` does not depend on `skillunit`: the expressions are copied, and must stay the same.
   const core = (file: string) => readFileSync(new URL(`../../skillunit/src/units/${file}`, import.meta.url), 'utf8');
 
+  it('ties passages with su inline, table column, list, and su:start/end block markers', () => {
+    const md = [
+      '# CLI',
+      '',
+      'Supports <!-- su:count -->29<!-- /su --> types.',
+      '',
+      '| Command <!-- su:cmds --> | Purpose |',
+      '| --- | --- |',
+      '| `init` | Initialize |',
+      '',
+      '<!-- su:steps -->',
+      '1. `model_list` — list models',
+      '2. `model_info` — inspect model',
+      '',
+      '<!-- su:start caveat -->',
+      'Known limitation.',
+      '<!-- su:end caveat -->',
+      '',
+      'Untied prose.',
+    ];
+    const passages = passagesOf(md);
+    expect(passages.map((p) => [p.kind, p.tied])).toEqual([
+      ['prose', true],
+      ['table', true],
+      ['list-item', true],
+      ['list-item', true],
+      ['prose', true],
+      ['prose', false],
+    ]);
+  });
+
   it('is the core’s', () => {
     expect(core('targets.ts')).toContain(`const MARKER = ${MARKER};`);
-    expect(core('targets.ts')).toContain(`${MARKER_PREFIX}.test(line)`);
+    expect(core('targets.ts')).toContain(`const MARKER_PREFIX = ${MARKER_PREFIX};`);
+    expect(core('targets.ts')).toContain(`const SU_COMMENT = ${SU_COMMENT};`);
     expect(core('headings.ts')).toContain(`const FENCE = ${FENCE};`);
   });
 

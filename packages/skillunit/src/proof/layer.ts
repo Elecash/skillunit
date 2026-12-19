@@ -26,7 +26,7 @@ import { checkRecord, readRecords, type ReadFile, type ReadQuestion, type ReadUn
 import { FORMAT_FILE, type ProofConfig } from '../config.js';
 import { ConfigError, type Origin, type Problem } from '../problems.js';
 import { BUILT_LINE, type UnitKind } from '../unit/contract.js';
-import { parseBlocks, readTargets } from '../units/targets.js';
+import { parseTargets, readTargets } from '../units/targets.js';
 import { proveTarget } from './targets.js';
 import { collectRegions, type Regions } from './regions.js';
 import { output, quote } from './shell.js';
@@ -269,9 +269,9 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
     const takenOut = held ? found.map(gone).find((x) => x !== undefined) : undefined;
     if (options.write && !takenOut) {
       // A filtered run may have skipped every target declaration in this document.
-      if (haveText.includes('skillunit:')) {
+      if (haveText.includes('skillunit:') || haveText.includes('su:')) {
         try {
-          if (parseBlocks(haveText.split(/\r?\n/)).length) throw new Error('the document contains target blocks');
+          if (parseTargets(haveText.split(/\r?\n/)).length) throw new Error('the document contains target markers');
         } catch (error) {
           files.push({ file: f.file, state: 'broken' });
           add(f.file, 1, `cannot replace ${f.file} with a generated file: ${(error as Error).message}. Check setup() and target declarations.`);

@@ -92,6 +92,18 @@ describe('setup.md', () => {
     },
   );
 
+  unit('isolate-skill-tests', {
+    when: 'adding SkillUnit tests to a repository that already has a default unit-test suite.',
+    do: 'keep SkillUnit test files outside the default test runner glob (for example, exclude `**/*.skill.test.*` in `vitest.config.ts` or place them under a dedicated `vitest.skill.config.ts` / `tests/skill/` folder) and run them from `proof.run`, so `npm test` / `pnpm test` neither depends on `skillunit` at runtime nor slows down regular unit tests.',
+    evenWhen: 'the repository already uses Vitest: keeping skill proofs opt-in lets maintainers run `skillunit proof` independently without coupling everyday unit tests to skill verification.',
+    ask: {
+      id: 'where-skill-tests-run',
+      scenario: 'A repository already runs `pnpm test` with Vitest on `src/**/*.test.ts`. The user asks to add SkillUnit tests for its CLI skill.',
+      question: 'Should `pnpm test` run the new SkillUnit tests by default?',
+      expect: 'no',
+    },
+  });
+
   unit('state-only', {
     when: 'a project checks instructions or tool output without building a skill folder.',
     do: `set \`${setting('skill')}: false\` and run the tests with \`proof.run\`. Use \`ask()\` with \`state\`. Leave out \`setup()\`, \`unit()\` and file questions. Run \`${BIN} check --dry-run\` to check the requests locally. There is no folder for \`--write\`.`,

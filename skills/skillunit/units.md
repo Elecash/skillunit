@@ -31,15 +31,19 @@ Value: `setup(id, spec)` declares a file of the skill; its spec takes `file`, `t
 
 When: the project already has a hand-written Markdown file.
 
-Value: use `target` relative to the skill folder. Put the unit id in a pair of HTML comments on separate lines. Omit `setup()` and optionally `when`. Only the block changes. Use `u.value()` for text, `u.markdown()` for Markdown or `u.example()` for a fenced example. The unit's `ask` reads the entire file by default.
+Value: use `target` relative to the skill folder. Put the unit id in a pair of HTML comments on separate lines (`<!-- skillunit:start id -->` / `<!-- skillunit:end id -->` or `<!-- su:start id -->` / `<!-- su:end id -->`), in an inline slot (`<!-- su:id -->value<!-- /su -->`), in a table column header (`| Col <!-- su:id --> |`), or on a line above a list (`<!-- su:id -->`). Omit `setup()` and optionally `when`. Use `u.value()` for text or scalars (which `--write` updates in place), `u.markdown()` or `u.example()` for generated blocks, `u.items()` for table columns and lists without duplicating descriptions, or assert behavior directly in the body without calling `u.value()` to keep human prose untouched (pair with `ask` to check the prose).
 
 ```md
-<!-- skillunit:start formats -->
-<!-- skillunit:end formats -->
+Supports <!-- su:type-count -->29<!-- /su --> types.
+
+| Command <!-- su:cli-cmds --> | Purpose |
+| --- | --- |
+| `init` | Initialize |
 ```
 
 ```ts
-unit('formats', { target: './README.md' }, (u) => u.value(formats.join(', ')));
+unit('type-count', { target: './README.md' }, (u) => u.value(TYPES.length));
+unit('cli-cmds', { target: './README.md' }, (u) => u.items(CLI_COMMANDS));
 ```
 
 ### fact: units-belong
@@ -151,7 +155,7 @@ Value: the lines between `// #region skill:<id>` and `// #endregion` in a test f
 
 When: the text of a unit with a body has a number.
 
-Value: a number in the text of a unit with a body must be one of its `values`, named in the spec, or its test fails; a unit with no body is not checked. A number is digits that do not follow a letter, a digit, `_` or `.`: `utf8` and `h2` have none, and `2x` has one.
+Value: a number in the text of a unit with a body must be one of its `values`, named in the spec, or its test fails; a unit with no body is not checked. A number is digits that do not follow a letter, a digit, `_`, `.` or a letter-hyphen identifier: `utf8`, `h2`, `3D`, `route-53` and Markdown list numbers have none, and `2x` has one.
 
 ### fact: failed-body
 

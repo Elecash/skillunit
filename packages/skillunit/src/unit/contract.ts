@@ -171,6 +171,14 @@ export interface PassedUnit extends RecordBase, Placed {
   kind: UnitKind;
   /** `false` when no test proves the unit: declared with no body, or a body that only showed blocks. */
   body?: false;
+  /** `true` when `u.value()` received a numeric or boolean scalar directly from code. */
+  scalar?: true;
+  /** `true` when a `target` unit proved an invariant in its body without replacing the Markdown block. */
+  check?: true;
+  /** Expected items for a table-column (`| Col <!-- su:id --> |`) or list (`<!-- su:id -->`) target slot. */
+  items?: string[];
+  /** Whether `items` must appear in the exact order given. */
+  ordered?: true;
   when?: string;
   do?: string;
   value?: string;
@@ -379,14 +387,19 @@ export function checkSetup(id: unknown, spec: unknown): SetupSpec {
 
 /**
  * A number in the text of a unit: digits, with `_` groups and an optional decimal part, not right
- * after a letter, a digit, `_` or `.`. So `300 ms`, `10_000`, `0.5`, `2x` and `5xx` have one,
- * and `utf8`, `h2` and `sha256` do not.
+ * after a letter, a digit, `_`, `.`, or a letter-hyphen identifier (`route-53`, `utf-8`).
+ * Excludes Markdown ordered-list prefixes (`1. `, `2) `), ordinals (`1st`, `2nd`, `3rd`, `4th`),
+ * and non-quantity dimension/format tokens (`2D`, `3D`, `3dm`, `4K`) while keeping real numeric
+ * values such as `300 ms`, `10_000`, `0.5`, `2x`, `5xx`, `HTTP/2`, `0`, `-1`.
  */
-const NUMBER = /(?<![\p{L}\d_.])\d+(?:_\d+)*(?:\.\d+)?/gu;
+const ORDERED_LIST_PREFIX = /(^|\n)[ \t]*\d+[.)](?=[ \t]+)/g;
+const NON_QUANTITY_TOKEN = /(?<![\p{L}\d_.])\d+(?:st|nd|rd|th|[dD]|[kK]|dm)\b/gu;
+const NUMBER = /(?<![\p{L}\d_.]|\p{L}-)\d+(?:_\d+)*(?:\.\d+)?/gu;
 
 /** The numbers of `text`, as written, in order. */
 export function numbersIn(text: string): string[] {
-  return text.match(NUMBER) ?? [];
+  const cleaned = text.replace(ORDERED_LIST_PREFIX, '$1 ').replace(NON_QUANTITY_TOKEN, ' ');
+  return cleaned.match(NUMBER) ?? [];
 }
 
 /** Two numbers are the same when they are equal once `_` is taken out. */

@@ -213,3 +213,118 @@ it('selects target or state questions at the repo root, skipping ignored paths',
   expect(codeEdit.status, codeEdit.stdout).toBe(0);
   expect(report(codeEdit).test?.requests.map((r) => r.file)).toEqual(['MCP tools']);
 });
+
+it('syncs inline <!-- su:id -->...<!-- /su --> slots in place without duplicating surrounding prose', async () => {
+  const original = [
+    '# CLI',
+    '',
+    'Supports <!-- su:type-count -->28<!-- /su --> element types (default <!-- su:default-format -->`csv`<!-- /su -->).',
+    'Documenting `<!-- su:literal-example -->` in backticks is ignored.',
+    '',
+  ].join('\n');
+  const p = await project(
+    ({ unit }) => {
+      unit('type-count', { target }, (u) => u.value(29));
+      unit('default-format', { target }, (u) => u.value('`json`'));
+    },
+    { files: { [file]: original } },
+  );
+  const drift = p.proof();
+  expect(drift.ok).toBe(false);
+  expect(drift.problems.map((x) => x.unit)).toEqual(['type-count', 'default-format']);
+  expect(p.read(file)).toBe(original);
+
+  const written = p.proof({ write: true });
+  expect(written.ok, JSON.stringify(written.problems)).toBe(true);
+  expect(p.read(file)).toBe(
+    [
+      '# CLI',
+      '',
+      'Supports <!-- su:type-count -->29<!-- /su --> element types (default <!-- su:default-format -->`json`<!-- /su -->).',
+      'Documenting `<!-- su:literal-example -->` in backticks is ignored.',
+      '',
+    ].join('\n'),
+  );
+  expect(p.proof().ok).toBe(true);
+});
+
+it('verifies table column slots and list slots with u.items() while keeping human prose in Markdown', async () => {
+  const original = [
+    '# Reference',
+    '',
+    '| Command <!-- su:cli-cmds --> | Purpose |',
+    '| --- | --- |',
+    '| `stats` | Auto KPIs |',
+    '| `layer` / `ref` | Layered tracking |',
+    '',
+    '| Category | Types <!-- su:create-types --> |',
+    '| --- | --- |',
+    '| Walls | `wall`, `curtain-wall` |',
+    '| Slabs | `slab` |',
+    '',
+    '<!-- su:discovery-order -->',
+    '1. `model_list` / `model_info` — inspect loaded models',
+    '2. `schema_describe` — inspect IFC schema',
+    '',
+  ].join('\n');
+  const p = await project(
+    ({ unit }) => {
+      unit('cli-cmds', { target }, (u) => u.items(['layer', 'ref', 'stats']));
+      unit('create-types', { target }, (u) => u.items(['slab', 'wall', 'curtain-wall']));
+      unit('discovery-order', { target }, (u) => u.items(['model_list', 'model_info', 'schema_describe'], { ordered: true }));
+    },
+    { files: { [file]: original } },
+  );
+  expect(p.proof().ok, JSON.stringify(p.proof().problems)).toBe(true);
+
+  // Adding a new command in code catches drift immediately without overwriting human prose.
+  const drifted = await project(
+    ({ unit }) => {
+      unit('cli-cmds', { target }, (u) => u.items(['layer', 'ref', 'stats', 'lca']));
+      unit('create-types', { target }, (u) => u.items(['slab', 'wall', 'curtain-wall']));
+      unit('discovery-order', { target }, (u) => u.items(['schema_describe', 'model_list', 'model_info'], { ordered: true }));
+    },
+    { files: { [file]: original } },
+  );
+  const res = drifted.proof({ write: true });
+  expect(res.ok).toBe(false);
+  expect(res.problems.map((x) => x.message)).toEqual([
+    expect.stringContaining('missing: lca'),
+    expect.stringContaining('order differs'),
+  ]);
+  expect(drifted.read(file)).toBe(original);
+});
+
+it('supports behavior-check target blocks without duplicating prose in TS and accepts su:start/end', async () => {
+  const original = [
+    '# Caveats',
+    '',
+    '<!-- su:start wall-door-caveat -->',
+    '`wall-door` fails with `Unknown wallId`; use `IfcCreator` instead.',
+    '<!-- su:end wall-door-caveat -->',
+    '',
+  ].join('\n');
+  const p = await project(
+    ({ unit }) => {
+      unit('wall-door-caveat', { target, ask }, () => {
+        expect('Unknown wallId').toContain('Unknown wallId');
+      });
+    },
+    { files: { [file]: original } },
+  );
+  expect(p.proof().ok).toBe(true);
+  expect(p.proof({ write: true }).ok).toBe(true);
+  expect(p.read(file)).toBe(original);
+});
+
+it.each([
+  'Unclosed <!-- su:frame --> inline',
+  'Stray <!-- /su --> closing',
+  '<!-- su:frame -->a<!-- /su --> and <!-- su:frame -->b<!-- /su -->',
+  '<!-- su:start frame -->\n<!-- su:inner -->1<!-- /su -->\n<!-- su:end frame -->',
+  '<!-- skillunit:start frame -->\nMismatch\n<!-- su:end frame -->',
+])('refuses malformed su markers without touching the file (%#)', async (text) => {
+  const p = await project(({ unit }) => unit('frame', { target }, (u) => u.value('x')), { files: { [file]: text } });
+  expect(p.proof({ write: true }).ok).toBe(false);
+  expect(p.read(file)).toBe(text);
+});

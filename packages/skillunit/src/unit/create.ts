@@ -29,10 +29,12 @@ import { frameOf } from './frame.js';
 
 /** What the body of a unit gets, besides the runner's own context. */
 export interface UnitContext {
-  /** Sets the `Value` of a fact from what the body found going through a list of cases. It replaces `value` of the spec. */
-  value(text: string): void;
+  /** Sets the `Value` of a fact (or inline `<!-- su:id -->` slot) from code. Accepts a string, finite number, or boolean. */
+  value(text: string | number | boolean): void;
   /** Writes a Markdown fragment in a target block, preserving line breaks. */
   markdown(text: string): void;
+  /** Declares the items a table column (`| Col <!-- su:id --> |`) or list (`<!-- su:id -->`) in a `target` file must match. */
+  items(values: readonly (string | number)[], options?: { ordered?: boolean }): void;
   /** Adds a block the body produced: an output, a config, a table of outcomes. */
   example(lang: string, text: string): void;
 }
@@ -223,6 +225,10 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
           await failed(options.failure?.(ctx) ?? error);
         };
         let value = problem ? undefined : spec.value;
+        let scalar = false;
+        let checkOnly = false;
+        let items: string[] | undefined;
+        let itemsOrdered = false;
         const examples: UnitExample[] = [];
         /** No test proves the unit: it has no body, or its body only showed blocks. */
         let declared = !body;
@@ -240,17 +246,54 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
           throw error;
         };
         const u: UnitContext = {
-          value(text) {
+          value(val) {
             if (kind !== 'fact') throw new Error(`unit \`${id}\`: \`u.value\` sets the Value of a fact, and this is a ${kind}`);
-            if (typeof text !== 'string' || !text.trim()) throw new Error(`unit \`${id}\`: \`u.value\` takes text that is not empty`);
-            value = text;
+            if (items !== undefined) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.value()\` and \`u.items()\``);
+            if (typeof val === 'number') {
+              if (!Number.isFinite(val)) throw new Error(`unit \`${id}\`: \`u.value\` takes a finite number; got ${String(val)}`);
+              value = String(val);
+              scalar = true;
+              built = true;
+              return;
+            }
+            if (typeof val === 'boolean') {
+              value = String(val);
+              scalar = true;
+              built = true;
+              return;
+            }
+            if (typeof val !== 'string' || !val.trim()) throw new Error(`unit \`${id}\`: \`u.value\` takes text that is not empty`);
+            value = val;
+            scalar = false;
             built = true;
           },
           markdown(text) {
             if (!spec.target) throw new UnitSpecError('`u.markdown` requires `target`');
+            if (typeof text !== 'string' || !text.trim()) throw new Error(`unit \`${id}\`: \`u.markdown\` takes text that is not empty`);
             u.value(text);
           },
+          items(list, opts) {
+            if (!spec.target) throw new UnitSpecError('`u.items` requires `target`');
+            if (kind !== 'fact') throw new Error(`unit \`${id}\`: \`u.items\` is for a target fact, and this is a ${kind}`);
+            if (value !== undefined || examples.length) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.items()\` with \`u.value()\`, \`u.markdown()\` or \`u.example()\``);
+            if (!Array.isArray(list) || !list.length) throw new UnitSpecError(`unit \`${id}\`: \`u.items\` takes a non-empty array of strings or numbers`);
+            const parsed: string[] = [];
+            for (const entry of list) {
+              if (typeof entry === 'number') {
+                if (!Number.isFinite(entry)) throw new UnitSpecError(`unit \`${id}\`: each item of \`u.items\` must be a non-empty single-line string or finite number`);
+                parsed.push(String(entry));
+              } else if (typeof entry === 'string' && entry.trim() && !/[\r\n]/.test(entry)) {
+                parsed.push(entry.trim());
+              } else {
+                throw new UnitSpecError(`unit \`${id}\`: each item of \`u.items\` must be a non-empty single-line string or finite number`);
+              }
+            }
+            items = parsed;
+            itemsOrdered = Boolean(opts?.ordered);
+            built = true;
+          },
           example(lang, text) {
+            if (items !== undefined) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.example()\` and \`u.items()\``);
             if (kind === 'decision') throw new Error(`unit \`${id}\`: a decision shows its examples in its paths, from the regions \`skill:${id}.<path>\`; \`u.example\` is for a rule or a fact`);
             if (typeof lang !== 'string' || !FENCE_LANG.test(lang)) throw new Error(`unit \`${id}\`: \`u.example\` takes a fence language first, such as \`text\` or \`json\`; got ${JSON.stringify(lang)}`);
             if (typeof text !== 'string') throw new Error(`unit \`${id}\`: \`u.example\` takes the block's text as a string`);
@@ -259,11 +302,25 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
         };
         /** What a body that passed must have done. */
         const check = () => {
-          if (kind === 'fact' && value === undefined && !(spec.target && examples.length)) {
+          const after = options.assertions?.(ctx);
+          const hasAssertions = before !== undefined && after !== undefined ? after > before : true;
+          if (spec.target && kind === 'fact' && value === undefined && items === undefined && !examples.length) {
+            if (!hasAssertions) {
+              throw new Error(
+                `unit \`${id}\`: the body made no assertion and set no value, items or example. Assert an invariant, call \`u.value()\` / \`u.items()\` / \`u.example()\`, or declare it with no body`,
+              );
+            }
+            checkOnly = true;
+            return;
+          }
+          if (kind === 'fact' && value === undefined && items === undefined && !(spec.target && examples.length)) {
             throw new Error(`unit \`${id}\`: the fact has no Value; give \`value\` in its spec or call \`u.value(text)\` in its body`);
           }
-          checkNumbers(id, { ...spec, value });
-          const after = options.assertions?.(ctx);
+          if (!scalar && items === undefined) {
+            checkNumbers(id, { ...spec, value });
+          } else if (scalar) {
+            checkNumbers(id, { ...spec, value: undefined });
+          }
           if (!built && before !== undefined && after !== undefined && after <= before) {
             if (!examples.length) {
               throw new Error(
@@ -308,7 +365,17 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
               const soft = options.failure?.(ctx);
               if (soft !== undefined) return failed(soft);
             }
-            const record: PassedUnit = { ...head, status: 'passed', kind: kind!, ...(declared ? { body: false as const } : {}), ...copySpec(spec, questions), examples };
+            const record: PassedUnit = {
+              ...head,
+              status: 'passed',
+              kind: kind!,
+              ...(declared ? { body: false as const } : {}),
+              ...(scalar ? { scalar: true as const } : {}),
+              ...(checkOnly ? { check: true as const } : {}),
+              ...(items !== undefined ? { items, ...(itemsOrdered ? { ordered: true as const } : {}) } : {}),
+              ...copySpec(spec, questions),
+              examples,
+            };
             if (value !== undefined) record.value = value;
             await write(record, key);
           },
