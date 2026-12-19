@@ -1,3 +1,14 @@
+## 0.7.4 (2026-12-19)
+
+### 🚀 Features
+
+- add heading targets, structured sync, zero-config Vitest mode, and 1-dep core ([66c6aaf](https://github.com/Elecash/skillunit/commit/66c6aaf))
+- **mcp:** prefer zero-comment heading targets and structured sync in Fix & protect ([21aa284](https://github.com/Elecash/skillunit/commit/21aa284))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.3 (2026-12-19)
 
 ### 🚀 Features
