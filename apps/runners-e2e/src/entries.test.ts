@@ -61,7 +61,7 @@ const cases: Record<string, Case> = {
         'expects-async': "failed: Expected a promise to be resolved to 2 but it was resolved to 1.",
         fails: 'failed: Failed: on purpose',
         throws: 'failed: boom',
-        'no-value': 'failed: unit `no-value`: the fact has no Value; give `value` in its spec or call `u.value(text)` in its body',
+        'no-value': 'failed: unit `no-value`: the fact has no Value; give `value` in its spec or call `u.value(text)`, `u.list()`, or `u.table()` in its body',
         passes: 'passed',
       },
     },
@@ -93,7 +93,7 @@ describe('the last suite, so no later test sends its records', () => { unit('han
       left: {
         'late-error': 'failed: The following error originated from your test code, not from Cypress.',
         'handles-failure': 'passed',
-        'handles-failure-with-no-value': 'failed: unit `handles-failure-with-no-value`: the fact has no Value; give `value` in its spec or call `u.value(text)` in its body',
+        'handles-failure-with-no-value': 'failed: unit `handles-failure-with-no-value`: the fact has no Value; give `value` in its spec or call `u.value(text)`, `u.list()`, or `u.table()` in its body',
         async: 'failed: expected 1 to equal 2',
         'value-after-commands': 'passed',
         'returns-a-value': 'passed',
