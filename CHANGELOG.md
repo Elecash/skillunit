@@ -1,3 +1,13 @@
+## 0.7.8 (2026-12-20)
+
+### 🚀 Features
+
+- add --baseline ablation, pre-1.0 fixes, and MCP-first entry point ([b62976f](https://github.com/Elecash/skillunit/commit/b62976f))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.7 (2026-12-20)
 
 ### 🩹 Fixes
