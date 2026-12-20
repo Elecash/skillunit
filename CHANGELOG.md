@@ -1,3 +1,13 @@
+## 0.7.9 (2026-12-20)
+
+### 🚀 Features
+
+- **skillunit:** support multiline lists, u.table(), u.list(), and titled u.example() in setup() units ([c0b2567](https://github.com/Elecash/skillunit/commit/c0b2567))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.8 (2026-12-20)
 
 ### 🚀 Features
