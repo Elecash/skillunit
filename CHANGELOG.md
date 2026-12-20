@@ -1,3 +1,13 @@
+## 0.7.7 (2026-12-20)
+
+### 🩹 Fixes
+
+- escape GFM table pipes on syncTable writes, resolve git-root fallback, detect skill:sync hints, lock concurrent writes, and relax engines.node ([bca91d4](https://github.com/Elecash/skillunit/commit/bca91d4))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.6 (2026-12-20)
 
 ### 🩹 Fixes
