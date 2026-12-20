@@ -71,13 +71,24 @@ export function unitsTarget(from: string): Target {
   throw new Error(`unit: no ${CONFIG_FILE} in ${resolve(from)} or a folder above it; run the tests from the project that has one`);
 }
 
-/** Reads and parses a `#heading` section from a target Markdown file under the skill folder (or `from` when no `skillunit.yaml` exists). */
+/** Resolves the base directory for a zero-config target file, falling back up to the nearest `.git` root when `from` is a subdirectory. */
+function resolveZeroConfigBase(from: string, file: string): string {
+  const start = resolve(from);
+  if (existsSync(join(start, file))) return start;
+  for (let dir = dirname(start); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, file))) return dir;
+    if (existsSync(join(dir, '.git')) || dirname(dir) === dir) break;
+  }
+  return start;
+}
+
+/** Reads and parses a `#heading` section from a target Markdown file under the skill folder (or `from` / git root when no `skillunit.yaml` exists). */
 export function readTargetSection(target: string, from = process.cwd(), skillDir?: string): SectionView {
   const { file, heading } = parseTarget(target);
   if (heading === undefined) {
     throw new Error(`u.section requires a heading target such as \`${file}#section-slug\``);
   }
-  const base = skillDir ?? findUnitsTarget(from)?.skill ?? resolve(from);
+  const base = skillDir ?? findUnitsTarget(from)?.skill ?? resolveZeroConfigBase(from, file);
   if (base === false) {
     throw new Error(`cannot read ${target}: \`skill: false\` in ${CONFIG_FILE}`);
   }
@@ -118,7 +129,7 @@ export function nodeUnitOptions(options: { updateHint?: string } = {}) {
 export function verifyTargetInline(record: PassedUnit, write: boolean, from = process.cwd(), updateHint?: string): void {
   if (!record.target || process.env.SKILLUNIT_PROOF === '1') return;
   const found = findUnitsTarget(from);
-  const base = found?.skill ?? resolve(from);
+  const base = found?.skill ?? resolveZeroConfigBase(from, parseTarget(record.target).file);
   if (base === false) throw new Error(`cannot verify ${record.target}: \`skill: false\` in ${CONFIG_FILE}`);
   const res = proveSingleTargetUnit(base, record, write, { hasConfig: Boolean(found), updateHint });
   if (!res.ok) throw new Error(res.error ?? `target verification failed for ${record.target}`);

@@ -1,5 +1,5 @@
 import { isUtf8 } from 'node:buffer';
-import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ownRegions } from '../build/from-records.js';
 import { renderUnit } from '../build/render.js';
@@ -49,6 +49,14 @@ function compareItems(expected: readonly string[], actual: readonly string[], or
 
 type TableAlign = 'none' | 'left' | 'right' | 'center';
 
+function normalizeTableCell(text: string): string {
+  return text.replace(/\\\|/g, '|').trim();
+}
+
+function escapeTableCell(text: string): string {
+  return text.replace(/(?<!\\)\|/g, '\\|');
+}
+
 function parseTableAlign(delimText: string): TableAlign {
   const left = delimText.startsWith(':');
   const right = delimText.endsWith(':');
@@ -92,12 +100,14 @@ function isPaddedTableColumn(
   const width = dc.end - dc.start;
   if (hc.end - hc.start !== width) return false;
   if (!table.rows.every((r) => r.cells[col] !== undefined && r.cells[col]!.end - r.cells[col]!.start === width)) return false;
+  const headerRawTrimmed = lines[table.headerLine]!.slice(hc.start, hc.end).trim();
   return (
     dc.text.length > 3 ||
-    hc.end - hc.start > hc.text.length + 2 ||
+    hc.end - hc.start > headerRawTrimmed.length + 2 ||
     table.rows.some((r) => {
       const c = r.cells[col]!;
-      return c.end - c.start > c.text.length + 2;
+      const rawTrimmed = lines[r.line]!.slice(c.start, c.end).trim();
+      return c.end - c.start > rawTrimmed.length + 2;
     })
   );
 }
@@ -481,12 +491,19 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
               });
               continue;
             }
-            const headersSame = table.headers.length === op.headers.length && table.headers.every((h, i) => h === op.headers[i]);
+            const headersSame =
+              table.headers.length === op.headers.length && table.headers.every((h, i) => h === normalizeTableCell(op.headers[i]!));
             const rowsSame =
               table.rows.length === op.rows.length &&
-              table.rows.every((r, ri) => r.cells.length === op.rows[ri]!.length && r.cells.every((c, ci) => c.text === op.rows[ri]![ci]));
+              table.rows.every(
+                (r, ri) =>
+                  r.cells.length === op.rows[ri]!.length &&
+                  r.cells.every((c, ci) => c.text === normalizeTableCell(op.rows[ri]![ci]!)),
+              );
             if (!headersSame || !rowsSame) {
               const eol = nextLines[table.headerLine]!.endsWith('\r\n') ? '\r\n' : '\n';
+              const escapedHeaders = op.headers.map(escapeTableCell);
+              const escapedRows = op.rows.map((r) => r.map(escapeTableCell));
               const headerCells = splitTableCells(nextLines[table.headerLine]!);
               const delimCells = splitTableCells(nextLines[table.delimiterLine]!);
               const padded =
@@ -508,18 +525,18 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
               let delimLine: string;
               let rowLines: string[];
               if (padded) {
-                const aligns = op.headers.map((_, c) => (delimCells[c] ? parseTableAlign(delimCells[c]!.text) : 'none'));
-                const widths = op.headers.map((h, c) => Math.max(3, h.length, ...op.rows.map((r) => r[c]!.length)));
-                headerLine = `| ${op.headers.map((h, c) => padTableCell(h, widths[c]!, aligns[c]!)).join(' | ')} |${eol}`;
+                const aligns = escapedHeaders.map((_, c) => (delimCells[c] ? parseTableAlign(delimCells[c]!.text) : 'none'));
+                const widths = escapedHeaders.map((h, c) => Math.max(3, h.length, ...escapedRows.map((r) => r[c]!.length)));
+                headerLine = `| ${escapedHeaders.map((h, c) => padTableCell(h, widths[c]!, aligns[c]!)).join(' | ')} |${eol}`;
                 delimLine = `| ${widths.map((w, c) => formatTableDelimiter(w, aligns[c]!)).join(' | ')} |${eol}`;
-                rowLines = op.rows.map((r) => `| ${r.map((cell, c) => padTableCell(cell, widths[c]!, aligns[c]!)).join(' | ')} |${eol}`);
+                rowLines = escapedRows.map((r) => `| ${r.map((cell, c) => padTableCell(cell, widths[c]!, aligns[c]!)).join(' | ')} |${eol}`);
               } else {
                 delimLine =
-                  table.headers.length === op.headers.length
+                  table.headers.length === escapedHeaders.length
                     ? nextLines[table.delimiterLine]!
-                    : `| ${op.headers.map(() => '---').join(' | ')} |${eol}`;
-                headerLine = `| ${op.headers.join(' | ')} |${eol}`;
-                rowLines = op.rows.map((r) => `| ${r.join(' | ')} |${eol}`);
+                    : `| ${escapedHeaders.map(() => '---').join(' | ')} |${eol}`;
+                headerLine = `| ${escapedHeaders.join(' | ')} |${eol}`;
+                rowLines = escapedRows.map((r) => `| ${r.join(' | ')} |${eol}`);
               }
               const rendered = [headerLine, delimLine, ...rowLines];
               let diffLine = table.headerLine + 1;
@@ -531,7 +548,7 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
                   ri < table.rows.length &&
                   ri < op.rows.length &&
                   table.rows[ri]!.cells.length === op.rows[ri]!.length &&
-                  table.rows[ri]!.cells.every((c, ci) => c.text === op.rows[ri]![ci])
+                  table.rows[ri]!.cells.every((c, ci) => c.text === normalizeTableCell(op.rows[ri]![ci]!))
                 ) {
                   ri++;
                 }
@@ -585,8 +602,10 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
               const matchedKey = matchTableRowKey(keyCell.text, op.values);
               if (matchedKey === undefined) continue;
               matchedKeys.add(matchedKey);
-              const desired = op.values[matchedKey]!;
-              if (targetCell.text !== desired) {
+              const desiredRaw = op.values[matchedKey]!;
+              const desiredNormalized = normalizeTableCell(desiredRaw);
+              if (targetCell.text !== desiredNormalized) {
+                const desiredEscaped = escapeTableCell(desiredRaw);
                 differences.push({
                   file,
                   line: row.line + 1,
@@ -594,10 +613,10 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
                   severity: 'error',
                   origin,
                   message: `table column "${table.headers[targetCol]}" for "${matchedKey}" in #${section.slug} differs from its test. Run \`skillunit proof --write\` to update it.`,
-                  lines: { build: desired, skill: targetCell.text },
+                  lines: { build: desiredNormalized, skill: targetCell.text },
                 });
-                changedByLine.set(row.line, desired);
-                changedRows.push({ row, targetCell, desired });
+                changedByLine.set(row.line, desiredEscaped);
+                changedRows.push({ row, targetCell, desired: desiredEscaped });
               }
             }
             if (changedRows.length) {
@@ -616,22 +635,20 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
               };
 
               if (isPaddedTableColumn(nextLines, table, targetCol, headerCells, delimCells) && headerCell && delimCell) {
-                const newInnerWidth = Math.max(
-                  3,
-                  headerCell.text.length,
-                  ...table.rows.map((r) => (changedByLine.get(r.line) ?? r.cells[targetCol]!.text).length),
-                );
+                const headerTrimmed = nextLines[table.headerLine]!.slice(headerCell.start, headerCell.end).trim();
+                const rowTextFor = (r: LocatedTable['rows'][number]) =>
+                  changedByLine.get(r.line) ?? nextLines[r.line]!.slice(r.cells[targetCol]!.start, r.cells[targetCol]!.end).trim();
+                const newInnerWidth = Math.max(3, headerTrimmed.length, ...table.rows.map((r) => rowTextFor(r).length));
                 if (newInnerWidth === delimRawLen - 2) {
                   for (const { row, targetCell, desired } of changedRows) {
                     pushSpan(row.line, targetCell.start, targetCell.end, ` ${padTableCell(desired, newInnerWidth, align)} `);
                   }
                 } else {
-                  pushSpan(table.headerLine, headerCell.start, headerCell.end, ` ${padTableCell(headerCell.text, newInnerWidth, align)} `);
+                  pushSpan(table.headerLine, headerCell.start, headerCell.end, ` ${padTableCell(headerTrimmed, newInnerWidth, align)} `);
                   pushSpan(table.delimiterLine, delimCell.start, delimCell.end, ` ${formatTableDelimiter(newInnerWidth, align)} `);
                   for (const row of table.rows) {
                     const cell = row.cells[targetCol]!;
-                    const nextText = changedByLine.get(row.line) ?? cell.text;
-                    pushSpan(row.line, cell.start, cell.end, ` ${padTableCell(nextText, newInnerWidth, align)} `);
+                    pushSpan(row.line, cell.start, cell.end, ` ${padTableCell(rowTextFor(row), newInnerWidth, align)} `);
                   }
                 }
               } else {
@@ -842,6 +859,68 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
   return { file: { file, state }, units, problems, origins };
 }
 
+const SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+/** Cross-process lockfile guard so parallel test workers cannot clobber the same Markdown file on write. */
+function withFileLock<T>(targetFile: string, fn: () => T): T {
+  const lockPath = `${targetFile}.skillunit.lock`;
+  const deadline = Date.now() + 5_000;
+  let acquired = false;
+  while (Date.now() < deadline) {
+    try {
+      const fd = openSync(lockPath, 'wx');
+      closeSync(fd);
+      acquired = true;
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      try {
+        if (Date.now() - statSync(lockPath).mtimeMs > 10_000) {
+          unlinkSync(lockPath);
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      Atomics.wait(SLEEP_BUF, 0, 0, 10);
+    }
+  }
+  if (!acquired) throw new Error(`timed out waiting for write lock on ${targetFile}`);
+  try {
+    return fn();
+  } finally {
+    try {
+      unlinkSync(lockPath);
+    } catch {
+      // Lock already removed.
+    }
+  }
+}
+
+function detectUpdateHint(root: string, fallback?: string): string {
+  const envHint = process.env.SKILLUNIT_UPDATE_HINT?.trim();
+  if (envHint) return `Run \`${envHint}\` to update it.`;
+  const pkgPath = join(root, 'package.json');
+  if (existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { scripts?: Record<string, string> };
+      if (pkg.scripts && typeof pkg.scripts['skill:sync'] === 'string') {
+        const cmd = existsSync(join(root, 'pnpm-lock.yaml'))
+          ? 'pnpm skill:sync'
+          : existsSync(join(root, 'yarn.lock'))
+            ? 'yarn skill:sync'
+            : existsSync(join(root, 'bun.lock')) || existsSync(join(root, 'bun.lockb'))
+              ? 'bun run skill:sync'
+              : 'npm run skill:sync';
+        return `Run \`${cmd}\` to update it.`;
+      }
+    } catch {
+      // Ignore malformed package.json and fall back to runner hint.
+    }
+  }
+  return fallback ?? 'Set `SKILLUNIT_WRITE=1` when running your tests to update it.';
+}
+
 /**
  * Verifies (and optionally updates in place) a single `target` unit directly inside a test
  * runner (`vitest run` / `vitest run -u`), without requiring `skillunit.yaml` or `skillunit proof`.
@@ -859,56 +938,61 @@ export function proveSingleTargetUnit(
     if (lstatSync(full).isSymbolicLink()) return { ok: false, written: false, error: `cannot use target ${file}: target paths cannot contain symbolic links` };
   }
   if (!lstatSync(full).isFile()) return { ok: false, written: false, error: `cannot use target ${file}: expected a Markdown file` };
-  const bytes = readFileSync(full);
-  if (!isUtf8(bytes)) return { ok: false, written: false, error: `cannot use target ${file}: expected UTF-8 Markdown` };
-  const lines = bytes.toString().split(/(?<=\n)/);
 
-  let markers = [] as ReturnType<typeof parseTargets>;
-  let sections = [] as MarkdownSection[];
-  const sectionTargets = new Map<string, MarkdownSection>();
-  try {
-    const allMarkers = parseTargets(lines);
-    sections = parseSections(lines);
-    if (heading !== undefined) {
-      sectionTargets.set(unit.id, findSection(sections, heading, file));
-    } else {
-      const own = allMarkers.find((m) => m.id === unit.id);
-      if (!own) {
-        return { ok: false, written: false, error: `missing marker for ${unit.id} in ${file}` };
-      }
-      markers = [own];
-    }
-  } catch (e) {
-    return { ok: false, written: false, error: (e as Error).message };
-  }
+  const runOnce = (): { ok: boolean; written: boolean; error?: string } => {
+    const bytes = readFileSync(full);
+    if (!isUtf8(bytes)) return { ok: false, written: false, error: `cannot use target ${file}: expected UTF-8 Markdown` };
+    const lines = bytes.toString().split(/(?<=\n)/);
 
-  let regions: Regions = { regions: new Map(), problems: [] };
-  if (unit.sync?.some((op) => op.kind === 'region')) {
-    const testAbs = resolve(unit.file);
+    let markers = [] as ReturnType<typeof parseTargets>;
+    let sections = [] as MarkdownSection[];
+    const sectionTargets = new Map<string, MarkdownSection>();
     try {
-      regions = collectRegions([{ file: testAbs, text: readFileSync(testAbs, 'utf8') }]);
+      const allMarkers = parseTargets(lines);
+      sections = parseSections(lines);
+      if (heading !== undefined) {
+        sectionTargets.set(unit.id, findSection(sections, heading, file));
+      } else {
+        const own = allMarkers.find((m) => m.id === unit.id);
+        if (!own) {
+          return { ok: false, written: false, error: `missing marker for ${unit.id} in ${file}` };
+        }
+        markers = [own];
+      }
     } catch (e) {
-      return { ok: false, written: false, error: `cannot read test file ${unit.file} for u.syncRegion(): ${(e as Error).message}` };
+      return { ok: false, written: false, error: (e as Error).message };
     }
-    if (regions.problems.length) {
-      return { ok: false, written: false, error: regions.problems.map((p) => `${p.file}:${p.line}: ${p.message}`).join('\n') };
-    }
-  }
 
-  const readUnit = { ...unit, path: '', abs: unit.file };
-  const doc: TargetDocument = { file, units: [readUnit], lines, markers, sections, sectionTargets, problems: [] };
-  const res = proveTarget(doc, root, regions, (p) => p, write, false);
-  if (!res.problems.length) {
-    return { ok: true, written: res.file.state === 'written' };
-  }
-  const updateHint = options.updateHint ?? 'Set `SKILLUNIT_WRITE=1` when running your tests to update it.';
-  const formatted = res.problems
-    .map((p) => {
-      const msg = options.hasConfig ? p.message : p.message.replace('Run `skillunit proof --write` to update it.', updateHint);
-      const loc = p.line ? `${p.file}:${p.line}` : p.file;
-      if (!p.lines) return `${loc}: ${msg}`;
-      return `${loc}: ${msg}\n  Expected: ${p.lines.build ?? '(empty)'}\n  Actual:   ${p.lines.skill ?? '(empty)'}`;
-    })
-    .join('\n');
-  return { ok: false, written: false, error: formatted };
+    let regions: Regions = { regions: new Map(), problems: [] };
+    if (unit.sync?.some((op) => op.kind === 'region')) {
+      const testAbs = resolve(unit.file);
+      try {
+        regions = collectRegions([{ file: testAbs, text: readFileSync(testAbs, 'utf8') }]);
+      } catch (e) {
+        return { ok: false, written: false, error: `cannot read test file ${unit.file} for u.syncRegion(): ${(e as Error).message}` };
+      }
+      if (regions.problems.length) {
+        return { ok: false, written: false, error: regions.problems.map((p) => `${p.file}:${p.line}: ${p.message}`).join('\n') };
+      }
+    }
+
+    const readUnit = { ...unit, path: '', abs: unit.file };
+    const doc: TargetDocument = { file, units: [readUnit], lines, markers, sections, sectionTargets, problems: [] };
+    const res = proveTarget(doc, root, regions, (p) => p, write, false);
+    if (!res.problems.length) {
+      return { ok: true, written: res.file.state === 'written' };
+    }
+    const updateHint = detectUpdateHint(root, options.updateHint);
+    const formatted = res.problems
+      .map((p) => {
+        const msg = options.hasConfig ? p.message : p.message.replace('Run `skillunit proof --write` to update it.', updateHint);
+        const loc = p.line ? `${p.file}:${p.line}` : p.file;
+        if (!p.lines) return `${loc}: ${msg}`;
+        return `${loc}: ${msg}\n  Expected: ${p.lines.build ?? '(empty)'}\n  Actual:   ${p.lines.skill ?? '(empty)'}`;
+      })
+      .join('\n');
+    return { ok: false, written: false, error: formatted };
+  };
+
+  return write ? withFileLock(full, runOnce) : runOnce();
 }

@@ -935,6 +935,71 @@ it('preserves Prettier/oxfmt column alignment in padded tables for keyed and ful
   expect(irregSync.read(file)).toContain('| `--memory`      | `4096`                          | Lambda memory in MB    |');
 });
 
+it('escapes pipes as \\| when writing GFM table cells with union types and stays Prettier-clean', async () => {
+  const prettier = await import('prettier');
+  const formatMd = (md: string) => prettier.format(md, { parser: 'markdown' });
+
+  const initial = await formatMd(
+    [
+      '# UI',
+      '',
+      '## Button',
+      '',
+      '| Prop | Type | Default |',
+      '| --- | --- | --- |',
+      "| `variant` | `'default' \\| 'secondary'` | `'default'` |",
+      "| `size` | `'sm' \\| 'lg'` | `'sm'` |",
+      '',
+    ].join('\n'),
+  );
+
+  // Keyed syncTable: accepts unescaped `|` OR escaped `\|`, writes valid escaped `\|`, preserves sibling `\|`, and matches Prettier.
+  const keyed = await project(
+    ({ unit }) => {
+      unit('button', { target: `${target}#button` }, (u) => {
+        u.syncTable({
+          keyColumn: 'Prop',
+          column: 'Type',
+          values: {
+            variant: "`'default' | 'destructive' | 'ghost'`",
+            size: "`'sm' \\| 'lg'`",
+          },
+        });
+      });
+    },
+    { files: { [file]: initial } },
+  );
+  expect(keyed.proof().ok).toBe(false);
+  expect(keyed.proof({ write: true }).ok, JSON.stringify(keyed.proof().problems)).toBe(true);
+  const written = keyed.read(file);
+  expect(written).toContain("`'default' \\| 'destructive' \\| 'ghost'`");
+  expect(written).toContain("`'sm' \\| 'lg'`");
+  expect(written).toBe(await formatMd(written));
+  expect(keyed.proof().ok).toBe(true);
+
+  // Full syncTable also escapes `|` cleanly in GFM tables.
+  const full = await project(
+    ({ unit }) => {
+      unit('button', { target: `${target}#button` }, (u) => {
+        u.syncTable({
+          headers: ['Prop', 'Type', 'Default'],
+          rows: [
+            ['`variant`', "`'default' | 'outline'`", "`'default'`"],
+            ['`size`', "`'sm' | 'md' | 'lg'`", "`'md'`"],
+          ],
+        });
+      });
+    },
+    { files: { [file]: initial } },
+  );
+  expect(full.proof({ write: true }).ok).toBe(true);
+  const fullWritten = full.read(file);
+  expect(fullWritten).toContain("`'default' \\| 'outline'`");
+  expect(fullWritten).toContain("`'sm' \\| 'md' \\| 'lg'`");
+  expect(fullWritten).toBe(await formatMd(fullWritten));
+  expect(full.proof().ok).toBe(true);
+});
+
 it.each([
   'Unclosed <!-- su:frame --> inline',
   'Stray <!-- /su --> closing',

@@ -89,4 +89,53 @@ describe('skillunit/node-test', () => {
     expect(viaFlag.status, viaFlag.stdout + viaFlag.stderr).toBe(0);
     expect(readFileSync(join(root, 'SKILL.md'), 'utf8')).toContain('Default limit is 25 items.');
   });
+
+  it('resolves targets from git root when run in a subdirectory, detects skill:sync hints, and serializes parallel writes to one file', () => {
+    const root = mkdtempSync(join(tmpdir(), 'skillunit-node-sub-'));
+    roots.push(root);
+    mkdirSync(join(root, '.git'));
+    mkdirSync(join(root, 'tests'), { recursive: true });
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'demo', scripts: { 'skill:sync': 'node --test' } }));
+    writeFileSync(
+      join(root, 'SKILL.md'),
+      ['# Demo', '', '## Section A', '', 'Count: 1', '', '## Section B', '', 'Count: 1', ''].join('\n'),
+    );
+    writeFileSync(
+      join(root, 'tests/a.test.mjs'),
+      `import { unit } from ${JSON.stringify(ENTRY)};\nunit('a', { target: 'SKILL.md#section-a' }, (u) => { u.syncMatch(/Count: \\d+/, 'Count: 10'); });\n`,
+    );
+    writeFileSync(
+      join(root, 'tests/b.test.mjs'),
+      `import { unit } from ${JSON.stringify(ENTRY)};\nunit('b', { target: 'SKILL.md#section-b' }, (u) => { u.syncMatch(/Count: \\d+/, 'Count: 20'); });\n`,
+    );
+
+    const runFromSubdir = (extraArgs: string[] = [], extraEnv: Record<string, string | undefined> = {}) =>
+      spawnSync(process.execPath, ['--import', TSX, '--test', ...extraArgs, 'a.test.mjs', 'b.test.mjs'], {
+        cwd: join(root, 'tests'),
+        encoding: 'utf8',
+        env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', SKILLUNIT_PROOF: undefined, SKILLUNIT_WRITE: undefined, ...extraEnv },
+      });
+
+    // 1. Running from `tests/` resolves `SKILL.md` at `.git` root and prints the detected `npm run skill:sync` hint.
+    const drifted = runFromSubdir();
+    expect(drifted.status, drifted.stdout + drifted.stderr).toBe(1);
+    expect(drifted.stdout + drifted.stderr).toContain('npm run skill:sync');
+
+    // 2. SKILLUNIT_UPDATE_HINT overrides the detected hint.
+    const customHint = runFromSubdir([], { SKILLUNIT_UPDATE_HINT: 'pnpm custom:sync' });
+    expect(customHint.status).toBe(1);
+    expect(customHint.stdout + customHint.stderr).toContain('pnpm custom:sync');
+
+    // 3. Parallel multi-file write to the same SKILL.md updates BOTH sections without clobbering and leaves no lockfile.
+    const synced = runFromSubdir(['--test-update-snapshots']);
+    expect(synced.status, synced.stdout + synced.stderr).toBe(0);
+    const content = readFileSync(join(root, 'SKILL.md'), 'utf8');
+    expect(content).toContain('## Section A\n\nCount: 10');
+    expect(content).toContain('## Section B\n\nCount: 20');
+    expect(existsSync(join(root, 'SKILL.md.skillunit.lock'))).toBe(false);
+
+    // 4. Subsequent verification from subdirectory passes cleanly.
+    const clean = runFromSubdir();
+    expect(clean.status, clean.stdout + clean.stderr).toBe(0);
+  });
 });
