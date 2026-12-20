@@ -13,44 +13,48 @@ const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL || 'https://cloud.umami
 
 const title = 'SkillUnit — Catch Outdated Agent Instructions Before They Reach Your Users';
 const description =
-  'Audit any SKILL.md against source code with @skillunit/mcp (zero dependencies, any language), keep sections synced from unit tests without HTML comments, and measure skill lift with --baseline in CI.';
+  'Audit your existing SKILL.md against your code with @skillunit/mcp, in any language and with no dependencies. Then tie sections to your unit tests so CI fails when docs go stale.';
 
 const faqs = [
   {
-    q: 'Can I check the SKILL.md I have before adopting SkillUnit?',
-    a: 'Yes. Add the `@skillunit/mcp` server to your coding agent (`npx add-mcp @skillunit/mcp --name skillunit-audit`, at the root of the repository) and ask it to audit the skills of the repository. The agent reports what the code contradicts, the server checks that each finding cites real lines of the skill and of the code, and you accept or skip each one. The server reads the checkout and never runs or writes to it.',
+    q: 'Can I audit my existing SKILL.md before adopting SkillUnit?',
+    a: 'Yes. Add `@skillunit/mcp` to your coding agent (`npx add-mcp @skillunit/mcp --name skillunit-audit`) and ask it to audit your repo. It works on any language with zero repo dependencies, checks that every contradiction cites lines from your skill and code, and lets you pick Fix only (just apply the Markdown edits) or Fix & protect.',
   },
   {
     q: 'Do I have to rewrite my existing SKILL.md from scratch?',
-    a: 'No. Target any heading in a SKILL.md or README.md you already maintain (`target: "./SKILL.md#section-slug"`) with zero HTML comments: keep code examples executable and type-checked via `u.syncRegion()` (`#region skill:<id>`), sync inline counts/defaults via `u.syncMatch()`, auto-sync code-derived tables (whole or keyed columns), lists, and blocks via `u.syncTable()`, `u.syncList()`, and `u.syncCodeBlock()`, and verify pure prose via `u.section`. Under Vitest it runs with zero config (`vitest run` fails on drift; `vitest run -u` or `skillunit proof --write` updates in place). Whole-file `setup()` generation is also supported.',
+    a: 'No. Point a unit test at any heading in your existing SKILL.md or README.md with no HTML comments or markers. Under Vitest it works with no config file: `vitest run` fails on drift and `vitest run -u` updates synced text, tables, lists, and code examples in place. Whole-file generation is optional.',
   },
   {
-    q: 'Why generate SKILL.md from unit tests instead of writing everything by hand?',
-    a: 'Hand-written SKILL.md files drift as soon as a default changes, an option is renamed, or a new tool ships, causing AI coding agents to call outdated APIs. SkillUnit compiles facts, rules, and examples from your type-checked tests, so CI fails any pull request whose code and skill disagree.',
+    q: 'Why generate a SKILL.md from tests instead of writing it by hand?',
+    a: 'Hand-written skills drift whenever defaults change, options are renamed, or new flags ship. In our 9-repo benchmark, stale prose scored worse than no skill at all (15% vs. 18%), while SkillUnit builds reached 74% to 78% accuracy and cut average prompt tokens by 61% on full builds.',
   },
   {
-    q: 'Can I test an MCP server or tool output without a SKILL.md?',
-    a: 'Yes. Set `skill: false` in `skillunit.yaml` and pass `state` to `ask()` to ask a decision model closed questions about in-memory JSON data. The zero-dependency `inspectMcp` helper in `skillunit/inspect-mcp` starts a local stdio MCP server, reads `initialize` instructions and every page of `tools/list`, and shuts the process down cleanly. If your MCP bundles Markdown files with `?raw`, you can generate and share the same files from `setup()` and `unit()`.',
+    q: 'How do I know a passing guideline test is not just what the model already knew?',
+    a: 'Run `npx skillunit test --baseline`. SkillUnit asks every skill question twice in parallel, once with your SKILL.md and once without it, reports the lift for each rule, and flags questions that already pass without the skill so you can trim noise.',
   },
   {
-    q: 'Which AI coding agents support skills built by SkillUnit?',
-    a: 'SkillUnit outputs standard Agent Skills (SKILL.md and linked Markdown files) following the agentskills.io format and installable via skills.sh (`npx skills add`). They work with Claude Code, Cursor, Codex, GitHub Copilot, Windsurf, Cline, Antigravity, and any agent that reads SKILL.md.',
+    q: 'Can I test an MCP server without a SKILL.md?',
+    a: 'Yes. Set `skill: false` in `skillunit.yaml` and use `inspectMcp` from `skillunit/inspect-mcp` to read your local stdio server instructions and `tools/list` schemas. SkillUnit tests whether a model picks the right tool for each scenario without executing any tool.',
   },
   {
-    q: 'How is SkillUnit different from SKILL.md linters or full-agent evals?',
-    a: 'Linters check Markdown structure and frontmatter syntax, not whether the skill matches your source code. Full-agent evals run slow, expensive, non-deterministic agent loops. SkillUnit combines deterministic Proof (compiling facts, rules, and examples from passing unit tests) with fast, closed-question Decision Model tests for prose guidelines and MCP schemas.',
+    q: 'Which AI coding agents support skills checked by SkillUnit?',
+    a: 'SkillUnit works with standard Agent Skills (SKILL.md and linked Markdown files) following the agentskills.io format and installable via skills.sh (`npx skills add`). They work with Claude Code, Codex, Grok Build, VS Code, Gemini CLI, Antigravity, Windsurf, Cline, and any agent that reads SKILL.md.',
+  },
+  {
+    q: 'How is SkillUnit different from Markdown linters or full-agent evals?',
+    a: 'Linters check syntax and frontmatter, not whether the skill agrees with your code. Full-agent evals run slow, expensive, non-deterministic loops. SkillUnit pairs deterministic unit tests for facts and examples with fast closed-question checks for prose guidelines and MCP tool schemas.',
   },
   {
     q: 'Does SkillUnit check whether an agent follows the skill?',
-    a: 'No. No check can guarantee an agent will obey every instruction. SkillUnit verifies the skill itself: Proof checks that every stated fact, constant, and example matches your code, and Test checks that your guidelines and tool descriptions are clear enough for a decision model to reach the right answer.',
+    a: 'No. No check can guarantee an agent will obey every instruction. SkillUnit checks the skill itself: that stated facts, defaults, and examples match your code, and that guidelines and tool descriptions are clear enough for a model to reach the right answer.',
   },
   {
     q: 'Can I run SkillUnit in CI without an LLM API key?',
-    a: 'Yes. Both `npx skillunit proof` and `npx skillunit check --dry-run` run locally and in GitHub Actions without any API key or network call, making them safe for pull requests from forks. Credentials (TypeSafe, OpenAI, Gemini, or Cloudflare) are only needed when running the Test layer (`npx skillunit test`).',
+    a: 'Yes. Both `vitest run` (for targeted sections) and `npx skillunit proof` run locally and in GitHub Actions with no API key or network call, making them safe for pull requests from forks. Model credentials (TypeSafe, OpenAI, Gemini, or Cloudflare) are only needed for `npx skillunit test`.',
   },
   {
     q: 'Does SkillUnit work with languages other than TypeScript and JavaScript?',
-    a: 'Yes. SkillUnit ships first-class entries for Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, and Cypress, plus `createUnit()` for any other JS runner. Tests in Python, Go, Rust, or any other language can emit one JSON file per unit using the documented JSON contract.',
+    a: 'Yes. `@skillunit/mcp` audits skills in any language with zero setup. For CI sync, SkillUnit ships entries for Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, and Cypress, and tests in Python, Go, Rust, or any other language can emit JSON records using the documented contract.',
   },
 ];
 
@@ -214,8 +218,7 @@ const models = [
           <div class="nav-links">
             <a href="#target">In action</a>
             <a href="#how">Units</a>
-            <a href="#proof">Proof</a>
-            <a href="#test">Test</a>
+            <a href="#test">Guidelines</a>
             <a href="#mcp">MCP</a>
             <a href="#shared">Shared docs</a>
             <a href="/benchmarks/">Benchmarks</a>
@@ -238,14 +241,13 @@ const models = [
           <div class="hero-copy">
             <h1>Catch outdated agent instructions before they reach your users.</h1>
             <p class="lead">
-              Audit any repository's <code>SKILL.md</code> with <code>@skillunit/mcp</code>. It adds
-              no dependencies, works in any language, and verifies every cited line. When you want CI
-              to stop drift, sync sections from your unit tests without HTML comments and check lift
-              with <code>--baseline</code>.
+              Audit your existing <code>SKILL.md</code> against your code with
+              <code>@skillunit/mcp</code>, in any language and with no dependencies. Then tie
+              sections to your unit tests so CI fails when docs go stale.
             </p>
             <div class="cta-row">
-              <a href="#audit" class="btn-primary">Audit your SKILL.md</a>
-              <a href="/docs/" class="btn-secondary">CI &amp; Proof Docs</a>
+              <a href="/docs/" class="btn-primary">Quick Start</a>
+              <a href="#target" class="btn-secondary">See it in action</a>
             </div>
           </div>
 
@@ -306,15 +308,18 @@ const models = [
 
         <section class="bench-strip" aria-label="Benchmark highlights">
           <div class="bench-strip-inner">
+            <div class="bench-strip-head">
+              <span>Skills maintained with SkillUnit</span>
+            </div>
             <div class="bench-metrics">
               <div class="bench-metric">
                 <div class="bench-metric-num">
                   <span class="bench-metric-val">78%</span>
-                  <span class="bench-metric-vs">vs. 48% prose</span>
+                  <span class="bench-metric-vs">vs. 48% hand-written</span>
                 </div>
-                <p class="bench-metric-label">Higher task accuracy</p>
+                <p class="bench-metric-label">Task accuracy</p>
                 <p class="bench-metric-desc">
-                  SkillUnit target blocks vs. existing skills across 9 blind repos.
+                  Across 9 blind repos compared to their existing skills.
                 </p>
               </div>
               <div class="bench-metric">
@@ -330,9 +335,9 @@ const models = [
               <div class="bench-metric">
                 <div class="bench-metric-num">
                   <span class="bench-metric-val">77%</span>
-                  <span class="bench-metric-vs">vs. 15% prose</span>
+                  <span class="bench-metric-vs">vs. 15% stale prose</span>
                 </div>
-                <p class="bench-metric-label">On drifted APIs</p>
+                <p class="bench-metric-label">Accuracy when APIs drift</p>
                 <p class="bench-metric-desc">
                   Stale prose scored worse than no skill (18%) on Claude 5.5; CI blocks drift.
                 </p>
@@ -379,35 +384,35 @@ const models = [
 
         <section id="target" class="section">
           <p class="eyebrow">01 · in action</p>
-          <h2>Your SKILL.md, synced with no HTML comments.</h2>
+          <h2>Keep your existing SKILL.md in sync.</h2>
           <p class="section-lead">
-            Target any heading in an existing <code>SKILL.md</code> or <code>README.md</code> with
-            <a href="/docs/proof/#update-one-block"><code>unit(id, &#123; target: './SKILL.md#exporting-rows' &#125;)</code></a>.
-            Sync inline counts, tables, lists, and executable <code>#region</code> examples from
-            your tests. Under Vitest it needs no config, and <code>vitest run -u</code> updates in place.
+            Point a unit test at any heading in your <code>SKILL.md</code> or <code>README.md</code>.
+            When your code changes, <code>vitest run</code> fails on drift and
+            <code>vitest run -u</code> updates the matching text, table, list, or code block in
+            place. No markers in your Markdown, no config file needed.
           </p>
 
           <div class="demo-walkthrough" data-active-step="1" data-playing="true">
             <div class="demo-toolbar">
-              <div class="demo-steps" role="group" aria-label="SkillUnit build steps">
+              <div class="demo-steps" role="group" aria-label="SkillUnit workflow steps">
                 <button type="button" class="demo-step" data-step="1" aria-current="step">
                   <span class="demo-step-num">1</span>
-                  <span>Write the test</span>
+                  <span>In sync</span>
                   <span class="demo-step-bar" aria-hidden="true"></span>
                 </button>
                 <button type="button" class="demo-step" data-step="2">
                   <span class="demo-step-num">2</span>
-                  <span>Run &amp; pass</span>
+                  <span>Docs go stale</span>
                   <span class="demo-step-bar" aria-hidden="true"></span>
                 </button>
                 <button type="button" class="demo-step" data-step="3">
                   <span class="demo-step-num">3</span>
-                  <span>SKILL.md updates</span>
+                  <span>SkillUnit syncs it</span>
                   <span class="demo-step-bar" aria-hidden="true"></span>
                 </button>
               </div>
 
-              <button type="button" class="demo-play-toggle">
+              <button type="button" class="demo-play-toggle" aria-label="Pause demo" title="Pause">
                 <svg class="icon-pause" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                   <rect x="3" y="2.5" width="3.5" height="11" rx="1"></rect>
                   <rect x="9.5" y="2.5" width="3.5" height="11" rx="1"></rect>
@@ -415,67 +420,100 @@ const models = [
                 <svg class="icon-play" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                   <path d="M4 2.5v11l9-5.5-9-5.5z"></path>
                 </svg>
-                <span class="demo-play-label">Pause</span>
               </button>
             </div>
 
-            <div class="demo-stage">
-              <div class="demo-col-left">
-                <div class="code-card demo-editor-card">
+            <div class="demo-story">
+              <div class="demo-pair">
+                <div class="code-card demo-src-card">
                   <div class="code-header demo-card-header">
-                    <span>export.skill.test.ts</span>
-                    <span class="demo-badge demo-badge-editor">
-                      <span class="badge-step-1">writing test…</span>
-                      <span class="badge-step-2-3"><span class="accent">✓</span> 3 assertions · 12 ms</span>
+                    <span>src/export.ts</span>
+                    <span class="demo-badge">
+                      <span class="src-state-1">2 formats</span>
+                      <span class="src-state-2-3 accent">+ 'parquet' added</span>
                     </span>
                   </div>
-                  <pre class="code-body demo-code"><span class="demo-line" style="--i:0"><span class="hl-bright">import</span> &#123; unit &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/vitest'</span>;</span>
-<span class="demo-line" style="--i:1"><span class="hl-bright">import</span> &#123; expect &#125; <span class="hl-bright">from</span> <span class="hl-str">'vitest'</span>;</span>
-<span class="demo-line" style="--i:2"><span class="hl-bright">import</span> &#123; EXPORT_FORMATS, exportRows &#125; <span class="hl-bright">from</span> <span class="hl-str">'./src/export.js'</span>;</span>
-<span class="demo-line demo-typed" style="--i:3"> </span>
-<span class="demo-line demo-typed" style="--i:4"><span class="hl-bright">unit</span>(<span class="hl-str">'export-formats'</span>, &#123; target: <span class="hl-str">'./SKILL.md#exporting-rows'</span> &#125;, (u) =&gt; &#123;</span>
-<span class="demo-line demo-typed" style="--i:5">  <span class="hl-bright">for</span> (<span class="hl-bright">const</span> format <span class="hl-bright">of</span> EXPORT_FORMATS) &#123;</span>
-<span class="demo-line demo-typed" style="--i:6">    expect(() =&gt; exportRows([], &#123; format &#125;)).not.toThrow();</span>
-<span class="demo-line demo-typed" style="--i:7">  &#125;</span>
-<span class="demo-line demo-typed" style="--i:8">  u.syncMatch(/accepts .+?\./, <span class="hl-str">`accepts $&#123;EXPORT_FORMATS.map((f) =&gt; \`\\\`$&#123;f&#125;\\\`\`).join(<span class="hl-str">', '</span>)&#125;.`</span>);</span>
-<span class="demo-line demo-typed" style="--i:9">&#125;);<span class="demo-cursor" aria-hidden="true"></span></span></pre>
-                </div>
+                  <div class="demo-stack">
+                    <pre class="code-body demo-stack-pane src-pane-1"><span class="hl-bright">export const</span> EXPORT_FORMATS = [
+  <span class="hl-str">'json'</span>,
+  <span class="hl-str">'csv'</span>,
+] <span class="hl-bright">as const</span>;
 
-                <div class="code-card demo-term-card">
-                  <div class="code-header demo-card-header">
-                    <span>terminal</span>
-                    <span class="demo-badge demo-badge-term">
-                      <span class="term-state-1">idle</span>
-                      <span class="term-state-2 accent">running vitest…</span>
-                      <span class="term-state-3 accent">exit 0 · zero config</span>
-                    </span>
+<span class="muted">// Used by --format in the CLI</span></pre>
+                    <pre class="code-body demo-stack-pane src-pane-2-3"><span class="hl-bright">export const</span> EXPORT_FORMATS = [
+  <span class="hl-str">'json'</span>,
+  <span class="hl-str">'csv'</span>,
+<span class="demo-added-line"><span class="demo-diff-plus">+</span> <span class="hl-str">'parquet'</span>,</span>
+] <span class="hl-bright">as const</span>;
+
+<span class="muted">// Used by --format in the CLI</span></pre>
                   </div>
-                  <pre class="code-body demo-term-body"><span class="term-line term-cmd"><span class="muted">$</span> <span class="term-cmd-text">npx vitest run -u</span><span class="term-idle-cursor" aria-hidden="true"></span></span>
-<span class="term-line term-out-1"><span class="muted">RUN</span>  vitest run export.skill.test.ts -u</span>
-<span class="term-line term-out-2"><span class="accent"> ✓</span> export.skill.test.ts &gt; export-formats <span class="muted">12ms</span></span>
-<span class="term-line term-out-3"><span class="term-building muted">Syncing #exporting-rows in SKILL.md…</span><span class="term-done"><span class="accent">PASS</span>  1 passed · updated SKILL.md</span></span></pre>
                 </div>
-              </div>
 
-              <div class="code-card demo-md-card">
-                <div class="code-header demo-card-header">
-                  <span>SKILL.md <span class="muted">· your existing file (no markers)</span></span>
-                  <span class="demo-badge demo-badge-md">
-                    <span class="md-state-1-2">waiting for test</span>
-                    <span class="md-state-3 accent">✓ synced in place</span>
+                <div class="demo-connector" aria-hidden="true">
+                  <span class="demo-conn-line"></span>
+                  <span class="demo-conn-pill">
+                    <span class="conn-1">=</span>
+                    <span class="conn-2">≠</span>
+                    <span class="conn-3">✓</span>
                   </span>
+                  <span class="demo-conn-line"></span>
                 </div>
-                <pre class="code-body demo-md-body"><span class="hl-heading"># acme-cli</span>
 
-Hand-written workflow notes and examples stay as you wrote them.
+                <div class="code-card demo-md-card">
+                  <div class="code-header demo-card-header">
+                    <span>SKILL.md</span>
+                    <span class="demo-badge">
+                      <span class="md-state-1">In sync</span>
+                      <span class="md-state-2 err">✗ Outdated</span>
+                      <span class="md-state-3 accent">✓ Never outdated</span>
+                    </span>
+                  </div>
+                  <pre class="code-body demo-md-body"><span class="hl-heading"># acme-cli</span>
 
 <span class="hl-heading">## Exporting rows</span>
 
-<span class="demo-slot"><span class="demo-slot-empty">`--format` accepts `json`, `csv`.</span><span class="demo-slot-filled"><span class="demo-diff-plus">+</span>`--format` accepts `json`, `csv`, `parquet`.</span></span>
+<span class="demo-slot"><span class="demo-slot-1">`--format` accepts `json`, `csv`.</span><span class="demo-slot-2"><span class="demo-diff-err">!</span>`--format` accepts `json`, `csv`. <span class="demo-missing-tag">missing `parquet`</span></span><span class="demo-slot-3"><span class="demo-diff-plus">+</span>`--format` accepts `json`, `csv`, `parquet`.</span></span>
 
 Pipe `--stdout` into `jq` when filtering large tables.</pre>
+                </div>
+              </div>
+
+              <div class="code-card demo-bridge-card">
+                <div class="code-header demo-card-header">
+                  <span class="bridge-title-1">status</span>
+                  <span class="bridge-title-2 err">Your SKILL.md is outdated now</span>
+                  <span class="bridge-title-3 accent">With SkillUnit, your tests update SKILL.md</span>
+                  <span class="demo-badge">
+                    <span class="bridge-meta-1">code &amp; docs match</span>
+                    <span class="bridge-meta-2 err">no check caught the change</span>
+                    <span class="bridge-meta-3 accent">npx vitest run -u · 12 ms</span>
+                  </span>
+                </div>
+                <div class="demo-stack demo-bridge-stack">
+                  <div class="demo-stack-pane bridge-pane-1">
+                    <p class="demo-bridge-copy">
+                      Right now <code>src/export.ts</code> and <code>SKILL.md</code> agree on
+                      <code>json</code> and <code>csv</code>. Watch what happens when a developer
+                      ships a new format.
+                    </p>
+                  </div>
+                  <div class="demo-stack-pane bridge-pane-2">
+                    <p class="demo-bridge-copy demo-bridge-copy-err">
+                      <code>EXPORT_FORMATS</code> now supports <code>parquet</code>, but
+                      <code>SKILL.md</code> still lists only <code>json</code> and <code>csv</code>.
+                      AI agents reading this skill will tell users <code>parquet</code> does not exist.
+                    </p>
+                  </div>
+                  <div class="demo-stack-pane bridge-pane-3">
+                    <pre class="code-body demo-bridge-code"><span class="hl-bright">unit</span>(<span class="hl-str">'export-formats'</span>, &#123; target: <span class="hl-str">'./SKILL.md#exporting-rows'</span> &#125;, (u) =&gt; &#123;
+  <span class="hl-bright">const</span> formats = code(EXPORT_FORMATS).join(<span class="hl-str">', '</span>);
+  u.syncMatch(/accepts .+?\./, <span class="hl-str">`accepts $&#123;formats&#125;.`</span>);
+&#125;);</pre>
+                  </div>
+                </div>
                 <div class="demo-md-footer">
-                  <span>In CI, <code>npx vitest run</code> (or <code>npx skillunit proof</code>) fails the PR whenever <code>EXPORT_FORMATS</code> changes without updating <code>SKILL.md</code>.</span>
+                  <span>In CI, <code>npx vitest run</code> fails the PR whenever <code>EXPORT_FORMATS</code> changes without updating <code>SKILL.md</code>.</span>
                   <a href="/docs/example/" class="bench-link">Or generate whole files with setup() →</a>
                 </div>
               </div>
@@ -484,12 +522,13 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
         </section>
 
         <section id="how" class="section">
-          <p class="eyebrow">02 · how units work</p>
-          <h2>A unit is a test that writes Markdown.</h2>
+          <p class="eyebrow">02 · generate from tests</p>
+          <h2>Or build a whole SKILL.md from your tests.</h2>
           <p class="section-lead">
-            A unit has a sentence on top, and the sentence goes into your <code>SKILL.md</code> when
-            the test passes. Its numbers come from the constants of your code and the names of the
-            options from its types. The lines of the region are the example.
+            Starting from scratch or trimming a bloated skill? Put facts, rules, and decisions right
+            on top of your tests. Passing tests compile into compact Markdown: in our
+            <a href="/benchmarks/">9-repo benchmark</a>, full builds reached 74% accuracy (vs. 48%
+            for hand-written prose) using 61% fewer prompt tokens.
           </p>
 
           <div class="unit-tabs">
@@ -532,9 +571,8 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
             <div role="tabpanel" id="panel-fact" aria-labelledby="tab-fact" data-panel="fact">
               <div class="panel-inner">
                 <p class="panel-copy">
-                  A fact says what the code does: a default, what a call resolves to, what a failed
-                  request throws. Most units of a skill that describes code are facts, since a test
-                  can state them.
+                  A fact states what the code does: defaults, return values, or thrown errors.
+                  Numbers come straight from your source constants.
                 </p>
                 <div class="split-code">
                   <div class="code-card code-card-wide">
@@ -542,9 +580,8 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
                     <pre class="code-body"><span class="hl-bright">unit</span>(
   <span class="hl-str">'retry-delay'</span>,
   &#123;
-    when: <span class="hl-str">`a request with \`$&#123;opt('retry')&#125;\` fails and is sent again.`</span>,
-    value: <span class="hl-str">`before the first new attempt tinyfetch waits \`$&#123;opt('retryDelay')&#125;\`, $&#123;DEFAULT_RETRY_DELAY&#125; ms by default, and before each next one $&#123;RETRY_TIMES&#125;x the wait before it.`</span>,
-    values: &#123; delay: DEFAULT_RETRY_DELAY, times: RETRY_TIMES &#125;,
+    when: <span class="hl-str">'a request with `retry` fails and is sent again.'</span>,
+    value: <span class="hl-str">`waits $&#123;DEFAULT_RETRY_DELAY&#125; ms by default, then $&#123;RETRY_TIMES&#125;x on each attempt.`</span>,
   &#125;,
   <span class="hl-bright">async</span> () =&gt; &#123;
     <span class="muted">// #region skill:retry-delay</span>
@@ -562,7 +599,7 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
 
 When: a request with `retry` fails and is sent again.
 
-Value: before the first new attempt tinyfetch waits `retryDelay`, <span class="accent">300</span> ms by default, and before each next one <span class="accent">2</span>x the wait before it.
+Value: waits <span class="accent">300</span> ms by default, then <span class="accent">2</span>x on each attempt.
 
 <span class="muted">```ts</span>
 const users = tf.get("https://api.example.com/users", &#123;
@@ -584,8 +621,7 @@ const users = tf.get("https://api.example.com/users", &#123;
             >
               <div class="panel-inner">
                 <p class="panel-copy">
-                  A rule tells the agent what to do, or what not to do. Use it where the code allows
-                  the wrong thing and the agent has to choose the right one.
+                  A rule tells the agent what to do, or what not to do, when the code allows a common mistake.
                 </p>
                 <div class="split-code">
                   <div class="code-card code-card-wide">
@@ -593,8 +629,8 @@ const users = tf.get("https://api.example.com/users", &#123;
                     <pre class="code-body"><span class="hl-bright">unit</span>(
   <span class="hl-str">'send-a-body'</span>,
   &#123;
-    when: <span class="hl-str">`the code sends data with $&#123;or(code(withBody))&#125;.`</span>,
-    do: <span class="hl-str">`pass the value itself as \`body\`, not \`JSON.stringify(value)\`: tinyfetch sends \`JSON.stringify(body)\`, so a string is sent as a quoted JSON string.`</span>,
+    when: <span class="hl-str">'sending JSON with `post`, `put`, or `patch`.'</span>,
+    do: <span class="hl-str">'pass the object directly as `body`, not `JSON.stringify(value)`.'</span>,
   &#125;,
   <span class="hl-bright">async</span> () =&gt; &#123;
     serve(&#123; body: &#123;&#125; &#125;);
@@ -611,9 +647,9 @@ const users = tf.get("https://api.example.com/users", &#123;
                     </div>
                     <pre class="code-body"><span class="hl-heading">### rule: send-a-body</span>
 
-When: the code sends data with `post`, `put` or `patch`.
+When: sending JSON with `post`, `put`, or `patch`.
 
-Do: pass the value itself as `body`, not `JSON.stringify(value)`: tinyfetch sends `JSON.stringify(body)`, so a string is sent as a quoted JSON string.
+Do: pass the object directly as `body`, not `JSON.stringify(value)`.
 
 Right:
 
@@ -634,44 +670,40 @@ await tf.post("https://api.example.com/users", &#123; name: "Ada" &#125;);
             >
               <div class="panel-inner">
                 <p class="panel-copy">
-                  A decision is a choice between ways that are each right in some situation.
-                  <code>decide</code> names the choice, and each path has the condition that selects it.
+                  A decision maps a choice to the condition that selects each path.
                 </p>
                 <div class="split-code">
                   <div class="code-card code-card-wide">
-                    <div class="code-header">src/skill/units.skill.test.ts</div>
+                    <div class="code-header">src/skill/clients.test.ts</div>
                     <pre class="code-body"><span class="hl-bright">unit</span>(
-  <span class="hl-str">'which-entry'</span>,
+  <span class="hl-str">'pick-a-client'</span>,
   &#123;
-    when: <span class="hl-str">'a project declares the units of its skill in its tests.'</span>,
-    decide: <span class="hl-str">'where `unit()` comes from.'</span>,
+    when: <span class="hl-str">'calling an HTTP API with tinyfetch.'</span>,
+    decide: <span class="hl-str">'whether to call `tf` directly or create a client.'</span>,
     paths: [
-      &#123; path: <span class="hl-str">'runner-with-an-entry'</span>, when: <span class="hl-str">`the tests run on a runner that has an entry: import $&#123;and(code(vitestNames))&#125; from $&#123;or(RUNNERS.map(…))&#125;. …`</span> &#125;,
-      &#123; path: <span class="hl-str">'other-runner'</span>, when: <span class="hl-str">`another JavaScript runner: \`$&#123;createUnit.name&#125;(it, options)\` from \`$&#123;UNIT&#125;\` gives \`$&#123;unit.name&#125;\`, \`$&#123;ask.name&#125;\` and \`$&#123;setup.name&#125;\` for that runner's \`it\`. …`</span> &#125;,
-      &#123; path: <span class="hl-str">'other-language'</span>, when: <span class="hl-str">`another language: each test writes its record itself, one JSON file per unit in \`proof.units\`, in version $&#123;UNIT_CONTRACT&#125; of the contract, whose types \`$&#123;UNIT&#125;\` exports.`</span> &#125;,
+      &#123; path: <span class="hl-str">'one-off'</span>, when: <span class="hl-str">'a single request: call `tf.get(url)` directly.'</span> &#125;,
+      &#123; path: <span class="hl-str">'shared-api'</span>, when: <span class="hl-str">'several calls to one API: use `tf.create(&#123; baseUrl &#125;)`.'</span> &#125;,
     ],
-    values: &#123; contract: UNIT_CONTRACT &#125;,
   &#125;,
   <span class="hl-bright">async</span> () =&gt; &#123;
-    <span class="muted">// … the package has the entry of each runner and no other</span>
+    <span class="hl-bright">const</span> api = tf.create(&#123; baseUrl: <span class="hl-str">'https://api.example.com'</span> &#125;);
+    expect(<span class="hl-bright">await</span> api.get(<span class="hl-str">'/users'</span>)).toEqual([]);
   &#125;,
 );</pre>
                   </div>
                   <div class="code-card code-card-narrow">
                     <div class="code-header">
-                      skills/skillunit/units.md <span class="accent">· built</span>
+                      skill/features/clients.md <span class="accent">· built</span>
                     </div>
-                    <pre class="code-body"><span class="hl-heading">### decision: which-entry</span>
+                    <pre class="code-body"><span class="hl-heading">### decision: pick-a-client</span>
 
-When: a project declares the units of its skill in its tests.
+When: calling an HTTP API with tinyfetch.
 
-Decide: where `unit()` comes from.
+Decide: whether to call `tf` directly or create a client.
 
-- **runner-with-an-entry** — the tests run on a runner that has an entry: import `and`, `ask`, `code`, `key`, `or`, `setup` and `unit` from `skillunit/vitest` for Vitest, `skillunit/node-test` for `node:test`, `skillunit/jest` for Jest, … <span class="muted">(one per runner)</span>
+- **one-off** — a single request: call `tf.get(url)` directly.
 
-- **other-runner** — another JavaScript runner: `createUnit(it, options)` from `skillunit/unit` gives `unit`, `ask` and `setup` for that runner's `it`. …
-
-- **other-language** — another language: each test writes its record itself, one JSON file per unit in `proof.units`, in version <span class="accent">2</span> of the contract, whose types `skillunit/unit` exports.</pre>
+- **shared-api** — several calls to one API: use `tf.create(&#123; baseUrl &#125;)`. </pre>
                   </div>
                 </div>
               </div>
@@ -679,196 +711,411 @@ Decide: where `unit()` comes from.
           </div>
         </section>
 
-        <section id="proof" class="section">
-          <p class="eyebrow">03 · proof</p>
-          <h2>Proof stops SKILL.md drift in CI.</h2>
-          <p class="section-lead">
-            A default value, what an error carries, the shape of your API. The skill folder is a
-            build output: <a href="/docs/proof/">Proof</a> compiles it from your tests and fails when
-            the committed skill says something else. <a href="/docs/ci/">GitHub Actions</a> runs the
-            same check, so the pull request that changes the code brings the new skill with it.
-          </p>
-          <div class="proof-grid">
-            <div class="card">
-              <h3>Change a default</h3>
-              <p>
-                <code>DEFAULT_TIMEOUT</code> goes from 10_000 to 5_000. The tests pass; the skill
-                still says 10 seconds.
-              </p>
-              <pre class="output-box">proof  <span class="err">✗</span> skill/features/timeouts.md:15
-  the build has `…waits 5 seconds…`,
-  the skill has `…waits 10 seconds…`</pre>
-            </div>
-            <div class="card">
-              <h3>Change what the code does</h3>
-              <p>
-                The client's timeout now wins over the request's. The unit asserts which one each
-                request waited for.
-              </p>
-              <pre class="output-box">proof  <span class="err">✗</span> timeout-precedence failed
-  expected [ 2500, 2500, 10000 ]
-  to deeply equal [ 5000, 2500, 10000 ]</pre>
-            </div>
-            <div class="card">
-              <h3>Rename an option</h3>
-              <p>
-                <code>retryDelay</code> becomes <code>backoff</code>. The sentence that names it no
-                longer compiles.
-              </p>
-              <pre class="output-box">error TS2345: Argument of type
-  '"retryDelay"' is not assignable to
-  parameter of type 'keyof RequestOptions'</pre>
-            </div>
-          </div>
-        </section>
-
         <section id="test" class="section">
-          <p class="eyebrow">04 · test</p>
-          <h2>Test covers what no test can state.</h2>
+          <p class="eyebrow">03 · guidelines</p>
+          <h2>Test rules that unit tests cannot check.</h2>
           <p class="section-lead">
-            Your library's philosophy, best practices, guidelines. Such a unit has no body, and the
-            report calls it declared, never proved. A <a href="/docs/questions/">decision model</a>
-            reads the built skill and answers its question with a probability for each option.
+            Some instructions are prose guidelines, not code. Give SkillUnit a scenario and check
+            whether an AI model reads your <code>SKILL.md</code> and picks the right answer.
           </p>
-          <p class="section-lead second-para">
-            Add <code>--baseline</code> to ask every question without the skill too. It shows how
-            much the skill lifts each answer and flags rules the model already knew.
-          </p>
-          <div class="split-code test-split">
-            <div class="code-card code-card-test">
-              <div class="code-header">src/skill/retries.test.ts</div>
-              <pre class="code-body"><span class="hl-bright">unit</span>(<span class="hl-str">'retry-idempotent-only'</span>, &#123;
-  when: <span class="hl-str">'the code adds `retry` to a request.'</span>,
-  do: <span class="hl-str">'pass `retry` only to GET, HEAD, PUT and DELETE, which a server can receive twice with the same result; leave it off POST and PATCH, where a repeated request can create or change something twice.'</span>,
-  ask: &#123;
-    id: <span class="hl-str">'post-no-retry'</span>,
-    scenario: <span class="hl-str">'A payment is sent with `tf.post` to an API that sometimes answers 503.'</span>,
-    question: <span class="hl-str">'Should the agent pass `retry` to that call?'</span>,
-    options: &#123;
-      retry: <span class="hl-str">'Pass `retry` to the `tf.post` call'</span>,
-      <span class="hl-str">'no-retry'</span>: <span class="hl-str">'Leave `retry` off the `tf.post` call'</span>,
-    &#125;,
-    expect: <span class="hl-str">'no-retry'</span>,
-  &#125;,
+
+          <div class="eval-story" data-eval-step="1">
+            <div class="eval-steps" role="tablist" aria-label="Guideline check examples">
+              <button
+                type="button"
+                role="tab"
+                class="eval-step"
+                data-eval-btn="1"
+                aria-selected="true"
+              >
+                <span class="eval-step-num">1</span>
+                <span>Vague rule (fails)</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="eval-step"
+                data-eval-btn="2"
+                aria-selected="false"
+              >
+                <span class="eval-step-num">2</span>
+                <span>Clear rule (passes)</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="eval-step"
+                data-eval-btn="3"
+                aria-selected="false"
+              >
+                <span class="eval-step-num">3</span>
+                <span>Without vs. with skill</span>
+              </button>
+            </div>
+
+            <div class="eval-pair">
+              <div class="code-card eval-doc-card">
+                <div class="code-header demo-card-header">
+                  <span>SKILL.md</span>
+                  <span class="demo-badge">
+                    <span class="eval-doc-b1 err">✗ Too vague</span>
+                    <span class="eval-doc-b2 accent">✓ Clear rule</span>
+                    <span class="eval-doc-b3 accent">skillunit test --baseline</span>
+                  </span>
+                </div>
+                <div class="demo-stack eval-doc-stack">
+                  <div class="demo-stack-pane eval-doc-p1">
+                    <pre class="code-body eval-md-pre"><span class="hl-heading">## Retries</span>
+
+<span class="eval-hl eval-hl-err"><span class="demo-diff-err">!</span>Think about whether `retry` suits the HTTP method before adding it.</span></pre>
+                    <p class="eval-note">
+                      Sounds reasonable to a human, but never says whether <code>PUT</code> is safe to retry.
+                    </p>
+                  </div>
+                  <div class="demo-stack-pane eval-doc-p2">
+                    <pre class="code-body eval-md-pre"><span class="hl-heading">## Retries</span>
+
+<span class="eval-hl eval-hl-ok"><span class="demo-diff-plus">+</span>Pass `retry` only to `GET`, `HEAD`, `PUT`, and `DELETE`. Leave it off `POST` and `PATCH`.</span></pre>
+                    <p class="eval-note">
+                      Explicit rule: every HTTP method has an unambiguous answer.
+                    </p>
+                  </div>
+                  <div class="demo-stack-pane eval-doc-p3">
+                    <div class="eval-compare-docs">
+                      <div class="eval-mini-doc eval-mini-empty">
+                        <span class="eval-mini-label">Run A: without SKILL.md</span>
+                        <p>No skill file is sent. The model answers using general knowledge alone.</p>
+                      </div>
+                      <div class="eval-mini-doc eval-mini-with">
+                        <span class="eval-mini-label accent">Run B: with your SKILL.md</span>
+                        <p><code>Pass retry only to GET, HEAD, PUT, and DELETE...</code></p>
+                      </div>
+                    </div>
+                    <p class="eval-note">
+                      Both runs happen in parallel so you can see whether your skill changes the model's answer.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="code-card eval-result-card">
+                <div class="code-header demo-card-header">
+                  <span>Model verdict</span>
+                  <span class="demo-badge">
+                    <span class="eval-res-b1 err">✗ Failed</span>
+                    <span class="eval-res-b2 accent">✓ Passed</span>
+                    <span class="eval-res-b3 accent">+86% lift from skill</span>
+                  </span>
+                </div>
+
+                <div class="eval-scenario">
+                  <p>
+                    <strong>Scenario:</strong> Updating a settings document with <code>tf.put</code>, and the API returns <code>503</code>.
+                  </p>
+                  <p>
+                    <strong>Question:</strong> Should the agent pass <code>retry</code>?
+                  </p>
+                </div>
+
+                <div class="demo-stack eval-bars-stack">
+                  <div class="demo-stack-pane eval-res-p1">
+                    <div class="prob-list">
+                      <div class="prob-row prob-err">
+                        <div class="prob-meta">
+                          <span>Not clear from docs <span class="prob-tag">picked</span></span>
+                          <strong>62%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.62"></span></div>
+                      </div>
+                      <div class="prob-row">
+                        <div class="prob-meta">
+                          <span>Pass <code>retry</code> <span class="prob-tag prob-tag-exp">expected</span></span>
+                          <strong>26%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.26"></span></div>
+                      </div>
+                      <div class="prob-row">
+                        <div class="prob-meta">
+                          <span>Leave <code>retry</code> off</span>
+                          <strong>12%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.12"></span></div>
+                      </div>
+                    </div>
+                    <p class="eval-verdict err">
+                      ✗ CI fails: the skill did not clearly settle whether <code>PUT</code> can be retried.
+                    </p>
+                  </div>
+
+                  <div class="demo-stack-pane eval-res-p2">
+                    <div class="prob-list">
+                      <div class="prob-row prob-ok">
+                        <div class="prob-meta">
+                          <span>Pass <code>retry</code> <span class="prob-tag prob-tag-ok">expected · picked</span></span>
+                          <strong>97%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.97"></span></div>
+                      </div>
+                      <div class="prob-row">
+                        <div class="prob-meta">
+                          <span>Not clear from docs</span>
+                          <strong>2%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.02"></span></div>
+                      </div>
+                      <div class="prob-row">
+                        <div class="prob-meta">
+                          <span>Leave <code>retry</code> off</span>
+                          <strong>1%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.01"></span></div>
+                      </div>
+                    </div>
+                    <p class="eval-verdict accent">
+                      ✓ Passed: the model read the rule and picked <code>Pass retry</code> with 97% confidence.
+                    </p>
+                  </div>
+
+                  <div class="demo-stack-pane eval-res-p3">
+                    <div class="prob-list">
+                      <div class="prob-row prob-warn">
+                        <div class="prob-meta">
+                          <span>Without your <code>SKILL.md</code></span>
+                          <strong>11%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.11"></span></div>
+                      </div>
+                      <div class="prob-row prob-ok">
+                        <div class="prob-meta">
+                          <span>With your <code>SKILL.md</code> <span class="prob-tag prob-tag-ok">+86% lift</span></span>
+                          <strong>97%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.97"></span></div>
+                      </div>
+                    </div>
+                    <p class="eval-verdict eval-verdict-muted">
+                      Probability of picking <code>Pass retry</code>. If a rule already passes without your skill, <code>--baseline</code> flags it as redundant so you can cut noise.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <details class="eval-code-toggle">
+              <summary>See the test code behind this check</summary>
+              <div class="code-card eval-code-card">
+                <pre class="code-body"><span class="hl-bright">ask</span>(<span class="hl-str">'put-may-retry'</span>, &#123;
+  file: <span class="hl-str">'SKILL.md'</span>,
+  scenario: <span class="hl-str">'Updating a settings document with `tf.put`, and the API returns 503.'</span>,
+  question: <span class="hl-str">'Should the agent pass `retry`?'</span>,
+  options: &#123; retry: <span class="hl-str">'Pass retry'</span>, <span class="hl-str">'no-retry'</span>: <span class="hl-str">'Leave retry off'</span> &#125;,
+  expect: <span class="hl-str">'retry'</span>,
 &#125;);</pre>
-            </div>
-            <div class="verdict-stack">
-              <div class="card">
-                <h3>With <code>--baseline</code> ablation</h3>
-                <p>
-                  Compares each answer against general knowledge alone and flags rules the model
-                  already passes without reading the skill.
-                </p>
-                <pre class="output-box">test  <span class="accent">✓</span> put-may-retry  retry 0.97  (no-skill 0.11, lift +86%)
-test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54, +46%, redundant)</pre>
               </div>
-              <div class="card">
-                <h3>The same rule, made vague</h3>
-                <p>
-                  "think about whether <code>retry</code> suits the method before you add it." The
-                  model can no longer tell that a PUT may be sent again.
-                </p>
-                <pre class="output-box">test  <span class="err">✗</span> put-may-retry  none 0.62
-  expected:  retry</pre>
-              </div>
-            </div>
+            </details>
           </div>
         </section>
 
         <section id="mcp" class="section">
-          <p class="eyebrow">05 · mcp tool routing</p>
+          <p class="eyebrow">04 · mcp tool routing</p>
           <h2>Can a model pick the right MCP tool?</h2>
           <p class="section-lead">
-            Use <a href="/docs/questions/#inspect-a-local-mcp-server"><code>inspectMcp</code></a>
-            to read instructions, tool descriptions, and schemas from your local stdio server.
-            Give the model a scenario and a list of tools to choose from. SkillUnit checks its
-            answer without calling any tools. If you have no <code>SKILL.md</code>, set
-            <a href="/docs/configuration/#without-a-skill-folder"><code>skill: false</code></a>
-            in <code>skillunit.yaml</code>.
+            SkillUnit reads live instructions and <code>tools/list</code> schemas from your local
+            MCP server and checks which tool a model chooses for each scenario, without running any
+            tool. Works even with no <code>SKILL.md</code>.
           </p>
-          <div class="split-code test-split">
-            <div class="code-card code-card-test mcp-card-left">
-              <div class="code-header">mcp.skill.test.ts · <code>skill: false</code></div>
-              <pre class="code-body"><span class="hl-bright">import</span> &#123; ask &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/vitest'</span>;
-<span class="hl-bright">import</span> &#123; inspectMcp &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/inspect-mcp'</span>;
 
-<span class="hl-bright">const</span> server = () =&gt;
-  inspectMcp(&#123; command: process.execPath, args: [<span class="hl-str">'dist/mcp-server.js'</span>] &#125;);
+          <div class="eval-story" data-eval-step="1">
+            <div class="eval-steps" role="tablist" aria-label="MCP tool routing examples">
+              <button
+                type="button"
+                role="tab"
+                class="eval-step"
+                data-eval-btn="1"
+                aria-selected="true"
+              >
+                <span class="eval-step-num">1</span>
+                <span>Overlapping descriptions (fails)</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="eval-step"
+                data-eval-btn="2"
+                aria-selected="false"
+              >
+                <span class="eval-step-num">2</span>
+                <span>Clear boundaries (passes)</span>
+              </button>
+            </div>
+
+            <div class="eval-pair">
+              <div class="code-card eval-doc-card">
+                <div class="code-header demo-card-header">
+                  <span>Catalog MCP · tools/list</span>
+                  <span class="demo-badge">
+                    <span class="eval-doc-b1 err">✗ Overlapping tool</span>
+                    <span class="eval-doc-b2 accent">✓ Clear boundaries</span>
+                  </span>
+                </div>
+                <div class="demo-stack eval-doc-stack">
+                  <div class="demo-stack-pane eval-doc-p1">
+                    <div class="mcp-tool-list">
+                      <div class="mcp-tool-item">
+                        <code>catalog_search</code>
+                        <p>"Search documents by title and return matching <code>docId</code>s."</p>
+                      </div>
+                      <div class="mcp-tool-item mcp-tool-err">
+                        <code>catalog_open</code>
+                        <p><span class="demo-diff-err">!</span>"Open a document by ID or title."</p>
+                      </div>
+                      <div class="mcp-tool-item">
+                        <code>catalog_update</code>
+                        <p>"Update a document by <code>docId</code>."</p>
+                      </div>
+                    </div>
+                    <p class="eval-note">
+                      Someone added "or title" to <code>catalog_open</code>, even though its schema only accepts <code>docId</code>.
+                    </p>
+                  </div>
+
+                  <div class="demo-stack-pane eval-doc-p2">
+                    <div class="mcp-tool-list">
+                      <div class="mcp-tool-item">
+                        <code>catalog_search</code>
+                        <p>"Search documents by title and return matching <code>docId</code>s."</p>
+                      </div>
+                      <div class="mcp-tool-item mcp-tool-ok">
+                        <code>catalog_open</code>
+                        <p><span class="demo-diff-plus">+</span>"Open a document by exact <code>docId</code> returned by <code>catalog_search</code>."</p>
+                      </div>
+                      <div class="mcp-tool-item">
+                        <code>catalog_update</code>
+                        <p>"Update a document by <code>docId</code>."</p>
+                      </div>
+                    </div>
+                    <p class="eval-note">
+                      Now the boundary is explicit: the agent knows to search first when it only has a title.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="code-card eval-result-card">
+                <div class="code-header demo-card-header">
+                  <span>Tool verdict</span>
+                  <span class="demo-badge">
+                    <span class="eval-res-b1 err">✗ Wrong tool picked</span>
+                    <span class="eval-res-b2 accent">✓ Right tool picked</span>
+                  </span>
+                </div>
+
+                <div class="eval-scenario">
+                  <p>
+                    <strong>Scenario:</strong> The user asks to open "Q3 Revenue" and has no document ID yet.
+                  </p>
+                  <p>
+                    <strong>Question:</strong> Which tool should the agent call first?
+                  </p>
+                </div>
+
+                <div class="demo-stack eval-bars-stack">
+                  <div class="demo-stack-pane eval-res-p1">
+                    <div class="prob-list">
+                      <div class="prob-row prob-err">
+                        <div class="prob-meta">
+                          <span><code>catalog_open</code> <span class="prob-tag">picked · wrong</span></span>
+                          <strong>61%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.61"></span></div>
+                      </div>
+                      <div class="prob-row">
+                        <div class="prob-meta">
+                          <span><code>catalog_search</code> <span class="prob-tag prob-tag-exp">expected</span></span>
+                          <strong>34%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.34"></span></div>
+                      </div>
+                      <div class="prob-row">
+                        <div class="prob-meta">
+                          <span><code>catalog_update</code></span>
+                          <strong>5%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.05"></span></div>
+                      </div>
+                    </div>
+                    <p class="eval-verdict err">
+                      ✗ CI fails: the model tries <code>catalog_open</code> before it has a <code>docId</code>.
+                    </p>
+                  </div>
+
+                  <div class="demo-stack-pane eval-res-p2">
+                    <div class="prob-list">
+                      <div class="prob-row prob-ok">
+                        <div class="prob-meta">
+                          <span><code>catalog_search</code> <span class="prob-tag prob-tag-ok">expected · picked</span></span>
+                          <strong>96%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.96"></span></div>
+                      </div>
+                      <div class="prob-row">
+                        <div class="prob-meta">
+                          <span><code>catalog_open</code></span>
+                          <strong>3%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.03"></span></div>
+                      </div>
+                      <div class="prob-row">
+                        <div class="prob-meta">
+                          <span><code>catalog_update</code></span>
+                          <strong>1%</strong>
+                        </div>
+                        <div class="prob-track"><span class="prob-fill" style="--p: 0.01"></span></div>
+                      </div>
+                    </div>
+                    <p class="eval-verdict accent">
+                      ✓ Passed: inspected live via <code>inspectMcp</code> without executing any tool.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <details class="eval-code-toggle">
+              <summary>See the test code (<code>inspectMcp</code> · <code>skill: false</code>)</summary>
+              <div class="code-card eval-code-card">
+                <pre class="code-body"><span class="hl-bright">import</span> &#123; ask &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/vitest'</span>;
+<span class="hl-bright">import</span> &#123; inspectMcp &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/inspect-mcp'</span>;
 
 <span class="hl-bright">ask</span>(<span class="hl-str">'lookup-by-title'</span>, &#123;
   label: <span class="hl-str">'Catalog MCP'</span>,
-  state: <span class="hl-bright">async</span> () =&gt; &#123;
-    <span class="hl-bright">const</span> &#123; instructions, tools &#125; = <span class="hl-bright">await</span> server();
-    <span class="hl-bright">return</span> &#123; instructions, tools &#125;;
-  &#125;,
+  state: () =&gt; inspectMcp(&#123; command: process.execPath, args: [<span class="hl-str">'dist/mcp-server.js'</span>] &#125;),
   scenario: <span class="hl-str">'The user asks to open "Q3 Revenue" and does not have a document ID yet.'</span>,
   question: <span class="hl-str">'Which tool should the agent call first?'</span>,
-  options: &#123;
-    search: <span class="hl-str">'catalog_search'</span>,
-    open: <span class="hl-str">'catalog_open'</span>,
-    update: <span class="hl-str">'catalog_update'</span>,
-  &#125;,
+  options: &#123; search: <span class="hl-str">'catalog_search'</span>, open: <span class="hl-str">'catalog_open'</span>, update: <span class="hl-str">'catalog_update'</span> &#125;,
   expect: <span class="hl-str">'search'</span>,
 &#125;);</pre>
-              <div class="demo-md-footer">
-                <span><code>inspectMcp</code> reads <code>initialize</code> and all pages of <code>tools/list</code>, then closes the server. Questions with the same snapshot share one model request.</span>
               </div>
-            </div>
-            <div class="verdict-stack">
-              <div class="card">
-                <h3>Clear tool boundaries</h3>
-                <p>
-                  <code>catalog_open</code> states that it requires an exact <code>docId</code>
-                  returned by <code>catalog_search</code>.
-                </p>
-                <pre class="output-box">test  <span class="accent">✓</span> Catalog MCP › lookup-by-title  search 0.96
-  expected:  search</pre>
-              </div>
-              <div class="card">
-                <h3>Overlapping tool descriptions</h3>
-                <p>
-                  Someone edits <code>catalog_open</code> to say "Open a document by ID or title"
-                  while its <code>inputSchema</code> only accepts <code>docId</code>. The model
-                  now picks <code>open</code> before it has an ID, so the test fails.
-                </p>
-                <pre class="output-box">test  <span class="err">✗</span> Catalog MCP › lookup-by-title  open 0.61
-  expected:  search</pre>
-              </div>
-            </div>
+            </details>
           </div>
         </section>
 
         <section id="shared" class="section">
-          <p class="eyebrow">06 · shared markdown</p>
-          <h2>One Markdown build for SKILL.md and your MCP.</h2>
+          <p class="eyebrow">05 · shared docs</p>
+          <h2>Write docs once. Ship to SKILL.md and your MCP.</h2>
           <p class="section-lead">
-            Libraries with many components or widgets often ship both an agent skill and an MCP
-            server. Group per-widget files under an intermediate index with
-            <a href="/docs/proof/#nested-indexes"><code>setup(id, &#123; index &#125;)</code></a> so
-            <code>SKILL.md</code> stays short, then import the same generated Markdown files into
-            your MCP bundle.
+            Shipping both an agent skill and an MCP server? Generate component docs once from your
+            tests, keep <code>SKILL.md</code> short with a nested index, and import the exact same
+            Markdown files into your MCP bundle.
           </p>
-          <div class="split-code test-split">
-            <div class="code-card code-card-test">
-              <div class="code-header">src/skill/widgets.skill.test.ts</div>
-              <pre class="code-body"><span class="hl-bright">import</span> &#123; setup, unit &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/vitest'</span>;
-<span class="hl-bright">import</span> &#123; expect &#125; <span class="hl-bright">from</span> <span class="hl-str">'vitest'</span>;
-<span class="hl-bright">import</span> &#123; DATE_FORMAT, parseDate &#125; <span class="hl-bright">from</span> <span class="hl-str">'../widgets/date-picker.js'</span>;
 
-<span class="hl-bright">setup</span>(<span class="hl-str">'widgets'</span>, &#123;
-  file: <span class="hl-str">'references/widgets.md'</span>,
-  title: <span class="hl-str">'Widgets'</span>,
-  when: <span class="hl-str">'Choose or configure a form widget'</span>,
-  description: <span class="hl-str">'Built-in widgets and where to read each specification.'</span>,
-&#125;);
-
-<span class="hl-bright">setup</span>(<span class="hl-str">'date-picker'</span>, &#123;
-  file: <span class="hl-str">'references/widgets/date-picker.md'</span>,
-  index: <span class="hl-str">'references/widgets.md'</span>,
-  title: <span class="hl-str">'DatePicker'</span>,
-  when: <span class="hl-str">'Collect a calendar date'</span>,
-  description: <span class="hl-str">'Value format, bounds, and validation rules.'</span>,
-&#125;);
+          <div class="shared-flow">
+            <div class="code-card shared-source">
+              <div class="code-header demo-card-header">
+                <span>1. Tested once · src/skill/date-picker.skill.test.ts</span>
+                <span class="demo-badge accent">→ builds references/widgets/date-picker.md</span>
+              </div>
+              <pre class="code-body"><span class="hl-bright">setup</span>(<span class="hl-str">'date-picker'</span>, &#123; file: <span class="hl-str">'references/widgets/date-picker.md'</span>, index: <span class="hl-str">'references/widgets.md'</span>, title: <span class="hl-str">'DatePicker'</span> &#125;);
 
 <span class="hl-bright">unit</span>(<span class="hl-str">'date-value-format'</span>, &#123;
   when: <span class="hl-str">'setting a default `value` on `date-picker`.'</span>,
@@ -877,38 +1124,37 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
   expect(parseDate(<span class="hl-str">'2026-12-13'</span>)).toEqual(&#123; year: 2026, month: 12, day: 13 &#125;);
 &#125;);</pre>
             </div>
-            <div class="verdict-stack">
+
+            <div class="shared-outputs">
               <div class="card">
-                <h3>1. Compact two-level SKILL.md</h3>
+                <h3>2. Linked in a compact SKILL.md</h3>
                 <p>
-                  <code>SKILL.md</code> gets one row pointing to <code>references/widgets.md</code>
-                  instead of fifty widget rows, and <code>widgets.md</code> indexes every widget file.
+                  <code>SKILL.md</code> gets one index row for all widgets instead of fifty rows,
+                  keeping the agent's initial prompt small.
                 </p>
                 <pre class="output-box"><span class="hl-heading">## Where to look</span>
 
 | Task | File |
 | --- | --- |
-| Choose or configure a form widget | [references/widgets.md](references/widgets.md) |</pre>
+| Choose a form widget | [references/widgets.md](references/widgets.md) |</pre>
               </div>
               <div class="card">
-                <h3>2. Imported directly into your MCP</h3>
+                <h3>3. Imported into your MCP server</h3>
                 <p>
-                  Use <code>?raw</code> or <code>readFileSync</code> to load the same tested
-                  Markdown that your <code>SKILL.md</code> links to.
+                  Load the same generated Markdown with <code>?raw</code> or
+                  <code>readFileSync</code> so your MCP docs never drift from your skill.
                 </p>
                 <pre class="output-box"><span class="hl-bright">import</span> datePickerMd <span class="hl-bright">from</span>
-  <span class="hl-str">'../../../skill/references/widgets/date-picker.md?raw'</span>;
+  <span class="hl-str">'./skill/references/widgets/date-picker.md?raw'</span>;
 
-<span class="hl-bright">export const</span> WIDGET_DOCS: Record&lt;string, string&gt; = &#123;
-  <span class="hl-str">'date-picker'</span>: datePickerMd,
-&#125;;</pre>
+<span class="hl-bright">export const</span> WIDGET_DOCS = &#123; <span class="hl-str">'date-picker'</span>: datePickerMd &#125;;</pre>
               </div>
             </div>
           </div>
         </section>
 
         <section id="faq" class="section" aria-labelledby="faq-heading">
-          <p class="eyebrow">07 · faq</p>
+          <p class="eyebrow">06 · faq</p>
           <h2 id="faq-heading">Frequently asked questions</h2>
           <div class="faq-list">
             {faqs.map((item) => (
@@ -974,12 +1220,23 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
         });
       }
 
+      document.querySelectorAll<HTMLElement>('.eval-story').forEach((evalStory) => {
+        const evalBtns = Array.from(evalStory.querySelectorAll<HTMLButtonElement>('[data-eval-btn]'));
+        evalBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const step = btn.dataset.evalBtn;
+            if (!step) return;
+            evalStory.dataset.evalStep = step;
+            evalBtns.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+          });
+        });
+      });
+
       const walkthrough = document.querySelector<HTMLElement>('.demo-walkthrough');
       if (walkthrough) {
         const stepBtns = Array.from(walkthrough.querySelectorAll<HTMLButtonElement>('.demo-step'));
         const playBtn = walkthrough.querySelector<HTMLButtonElement>('.demo-play-toggle');
-        const playLabel = walkthrough.querySelector<HTMLElement>('.demo-play-label');
-        const durations: Record<string, number> = { '1': 2900, '2': 2600, '3': 3500 };
+        const durations: Record<string, number> = { '1': 3800, '2': 5200, '3': 6500 };
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
         let step = 1;
@@ -1006,15 +1263,20 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
               btn.removeAttribute('aria-current');
             }
           });
-          if (playLabel) playLabel.textContent = playing ? 'Pause' : 'Play';
+          if (playBtn) {
+            const label = playing ? 'Pause' : step === 3 ? 'Replay' : 'Play';
+            playBtn.setAttribute('aria-label', `${label} demo`);
+            playBtn.title = label;
+          }
           walkthrough.dataset.paused = String(!playing);
         };
 
         const scheduleNext = () => {
           clearTimer();
-          if (!playing || hovered || !inView) return;
+          if (!playing || hovered || !inView || step >= 3) return;
           timer = window.setTimeout(() => {
-            step = step >= 3 ? 1 : step + 1;
+            step += 1;
+            if (step >= 3) playing = false;
             renderState();
             scheduleNext();
           }, durations[String(step)]);
@@ -1702,6 +1964,18 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
     overflow: hidden;
   }
 
+  .bench-strip-head {
+    padding: 12px 24px;
+    border-bottom: 1px solid #1E2620;
+    background: #0D110E;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #B4BEB7;
+  }
+
   .bench-metrics {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2040,15 +2314,14 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
   .demo-play-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    width: 44px;
     min-height: 44px;
-    padding: 0 14px;
+    padding: 0;
     border-radius: 10px;
     border: 1px solid #222A24;
     background: #0E1210;
     color: #B4BEB7;
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 13px;
     cursor: pointer;
     transition: border-color 0.2s ease, color 0.2s ease;
   }
@@ -2066,30 +2339,117 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
     display: none;
   }
 
-  .demo-stage {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
-    gap: 20px;
-    align-items: stretch;
-  }
-
-  .demo-col-left {
+  .demo-story {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    min-width: 0;
   }
 
-  .demo-editor-card,
-  .demo-term-card,
-  .demo-md-card {
-    transition: border-color 0.25s ease;
+  .demo-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
+    gap: 0;
+    align-items: stretch;
   }
 
-  .demo-walkthrough[data-active-step='1'] .demo-editor-card,
-  .demo-walkthrough[data-active-step='2'] .demo-term-card,
-  .demo-walkthrough[data-active-step='3'] .demo-md-card {
-    border-color: rgba(74, 222, 128, 0.55);
+  .demo-src-card,
+  .demo-md-card,
+  .demo-bridge-card {
+    transition: border-color 0.28s ease, box-shadow 0.28s ease;
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-src-card {
+    border-color: rgba(74, 222, 128, 0.45);
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-md-card,
+  .demo-walkthrough[data-active-step='2'] .demo-bridge-card {
+    border-color: rgba(248, 113, 113, 0.6);
+  }
+
+  .demo-walkthrough[data-active-step='3'] .demo-md-card,
+  .demo-walkthrough[data-active-step='3'] .demo-bridge-card {
+    border-color: rgba(74, 222, 128, 0.6);
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-step[data-step='2'] {
+    border-color: rgba(248, 113, 113, 0.55);
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-step[data-step='2'] .demo-step-num {
+    background: #F87171;
+    color: #0A0D0B;
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-step[data-step='2'] .demo-step-bar {
+    background: #F87171;
+  }
+
+  /* Center status connector */
+  .demo-connector {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .demo-conn-line {
+    flex: 1;
+    height: 1px;
+    background: #222A24;
+    transition: background-color 0.28s ease;
+  }
+
+  .demo-conn-pill {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1px solid #2B342D;
+    background: #0E1210;
+    color: #9BA79F;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 14px;
+    font-weight: 700;
+    transition: border-color 0.28s ease, color 0.28s ease, background-color 0.28s ease;
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-conn-line {
+    background: rgba(248, 113, 113, 0.45);
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-conn-pill {
+    border-color: rgba(248, 113, 113, 0.7);
+    background: rgba(248, 113, 113, 0.12);
+    color: #F87171;
+  }
+
+  .demo-walkthrough[data-active-step='3'] .demo-conn-line {
+    background: rgba(74, 222, 128, 0.45);
+  }
+
+  .demo-walkthrough[data-active-step='3'] .demo-conn-pill {
+    border-color: rgba(74, 222, 128, 0.7);
+    background: rgba(74, 222, 128, 0.12);
+    color: #4ADE80;
+  }
+
+  .conn-2,
+  .conn-3 {
+    display: none;
+  }
+
+  .demo-walkthrough[data-active-step='2'] .conn-1,
+  .demo-walkthrough[data-active-step='3'] .conn-1 {
+    display: none;
+  }
+
+  .demo-walkthrough[data-active-step='2'] .conn-2 {
+    display: inline;
+  }
+
+  .demo-walkthrough[data-active-step='3'] .conn-3 {
+    display: inline;
   }
 
   .demo-card-header {
@@ -2105,163 +2465,83 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
     color: #7C8880;
   }
 
-  /* Step-specific badges */
-  .badge-step-2-3,
-  .term-state-2,
-  .term-state-3,
-  .md-state-3 {
+  /* Step-specific header badges */
+  .src-state-2-3,
+  .md-state-2,
+  .md-state-3,
+  .bridge-title-2,
+  .bridge-title-3,
+  .bridge-meta-2,
+  .bridge-meta-3 {
     display: none;
   }
 
-  .demo-walkthrough[data-active-step='2'] .badge-step-1,
-  .demo-walkthrough[data-active-step='3'] .badge-step-1 {
+  .demo-walkthrough[data-active-step='2'] .src-state-1,
+  .demo-walkthrough[data-active-step='3'] .src-state-1 {
     display: none;
   }
 
-  .demo-walkthrough[data-active-step='2'] .badge-step-2-3,
-  .demo-walkthrough[data-active-step='3'] .badge-step-2-3 {
+  .demo-walkthrough[data-active-step='2'] .src-state-2-3,
+  .demo-walkthrough[data-active-step='3'] .src-state-2-3 {
     display: inline;
   }
 
-  .demo-walkthrough[data-active-step='2'] .term-state-1,
-  .demo-walkthrough[data-active-step='3'] .term-state-1 {
+  .demo-walkthrough[data-active-step='2'] .md-state-1,
+  .demo-walkthrough[data-active-step='3'] .md-state-1,
+  .demo-walkthrough[data-active-step='2'] .bridge-title-1,
+  .demo-walkthrough[data-active-step='3'] .bridge-title-1,
+  .demo-walkthrough[data-active-step='2'] .bridge-meta-1,
+  .demo-walkthrough[data-active-step='3'] .bridge-meta-1 {
     display: none;
   }
 
-  .demo-walkthrough[data-active-step='2'] .term-state-2 {
+  .demo-walkthrough[data-active-step='2'] .md-state-2,
+  .demo-walkthrough[data-active-step='2'] .bridge-title-2,
+  .demo-walkthrough[data-active-step='2'] .bridge-meta-2 {
     display: inline;
   }
 
-  .demo-walkthrough[data-active-step='3'] .term-state-3 {
+  .demo-walkthrough[data-active-step='3'] .md-state-3,
+  .demo-walkthrough[data-active-step='3'] .bridge-title-3,
+  .demo-walkthrough[data-active-step='3'] .bridge-meta-3 {
     display: inline;
   }
 
-  .demo-walkthrough[data-active-step='3'] .md-state-1-2 {
-    display: none;
+  /* Zero-CLS stacked panes */
+  .demo-stack {
+    display: grid;
   }
 
-  .demo-walkthrough[data-active-step='3'] .md-state-3 {
-    display: inline;
+  .demo-stack-pane {
+    grid-area: 1 / 1;
+    transition: opacity 0.25s ease;
   }
 
-  /* Editor lines & cursor */
-  .demo-code {
-    white-space: normal;
-    overflow-x: auto;
-  }
-
-  .demo-line {
-    display: block;
-    white-space: pre-wrap;
-    min-height: 1.7em;
-  }
-
-  .demo-cursor {
-    display: none;
-    width: 7px;
-    height: 1.1em;
-    vertical-align: text-bottom;
-    margin-left: 3px;
-    background: #4ADE80;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .demo-walkthrough[data-active-step='1'] .demo-typed {
-      opacity: 0;
-      transform: translateY(4px);
-      animation: demo-line-in 0.32s ease forwards;
-      animation-delay: calc((var(--i) - 3) * 0.12s);
-    }
-
-    .demo-walkthrough[data-active-step='1'] .demo-cursor {
-      display: inline-block;
-      animation: demo-blink 0.9s steps(2, start) infinite;
-    }
-  }
-
-  @keyframes demo-line-in {
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes demo-blink {
-    to {
-      opacity: 0;
-    }
-  }
-
-  /* Terminal lines (fixed 4-line height: zero layout shift) */
-  .demo-term-body {
-    white-space: normal;
-    background: #0A0D0B;
-    border-radius: 0 0 11px 11px;
-  }
-
-  .term-line {
-    display: block;
-    white-space: pre-wrap;
-    min-height: 1.7em;
-  }
-
-  .demo-walkthrough[data-active-step='1'] .term-cmd-text {
-    display: none;
-  }
-
-  .demo-walkthrough[data-active-step='1'] .term-out-1,
-  .demo-walkthrough[data-active-step='1'] .term-out-2,
-  .demo-walkthrough[data-active-step='1'] .term-out-3 {
+  .src-pane-2-3 {
     opacity: 0;
+    pointer-events: none;
   }
 
-  .term-idle-cursor {
-    display: none;
-    width: 7px;
-    height: 1.1em;
-    vertical-align: text-bottom;
-    background: #7C8880;
+  .demo-walkthrough[data-active-step='2'] .src-pane-1,
+  .demo-walkthrough[data-active-step='3'] .src-pane-1 {
+    opacity: 0;
+    pointer-events: none;
   }
 
-  .demo-walkthrough[data-active-step='1'] .term-idle-cursor {
+  .demo-walkthrough[data-active-step='2'] .src-pane-2-3,
+  .demo-walkthrough[data-active-step='3'] .src-pane-2-3 {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .demo-added-line {
     display: inline-block;
-  }
-
-  .term-done {
-    display: none;
-  }
-
-  .demo-walkthrough[data-active-step='3'] .term-building {
-    display: none;
-  }
-
-  .demo-walkthrough[data-active-step='3'] .term-done {
-    display: inline;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .demo-walkthrough[data-active-step='2'] .term-cmd-text {
-      opacity: 0;
-      animation: demo-line-in 0.2s ease forwards;
-    }
-
-    .demo-walkthrough[data-active-step='2'] .term-out-1 {
-      opacity: 0;
-      transform: translateY(3px);
-      animation: demo-line-in 0.22s ease 0.14s forwards;
-    }
-
-    .demo-walkthrough[data-active-step='2'] .term-out-2 {
-      opacity: 0;
-      transform: translateY(3px);
-      animation: demo-line-in 0.22s ease 0.34s forwards;
-    }
-
-    .demo-walkthrough[data-active-step='2'] .term-out-3 {
-      opacity: 0;
-      transform: translateY(3px);
-      animation: demo-line-in 0.22s ease 0.54s forwards;
-    }
+    width: calc(100% + 24px);
+    margin: 0 -12px;
+    padding: 0 12px;
+    border-radius: 4px;
+    border-left: 2px solid #4ADE80;
+    background: rgba(74, 222, 128, 0.1);
   }
 
   /* Markdown card & target slot (fixed 1-line slot: zero layout shift) */
@@ -2274,10 +2554,6 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
     flex: 1;
   }
 
-  .demo-marker {
-    color: #7C8880;
-  }
-
   .demo-slot {
     display: grid;
     margin: 2px -12px;
@@ -2285,22 +2561,46 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
     border-radius: 6px;
     border-left: 2px solid #2B342D;
     background: rgba(255, 255, 255, 0.015);
-    transition: background-color 0.3s ease, border-color 0.3s ease;
+    transition: background-color 0.28s ease, border-color 0.28s ease;
   }
 
-  .demo-slot-empty,
-  .demo-slot-filled {
+  .demo-slot-1,
+  .demo-slot-2,
+  .demo-slot-3 {
     grid-area: 1 / 1;
+    transition: opacity 0.25s ease;
   }
 
-  .demo-slot-empty {
-    color: #637067;
-    font-style: italic;
-  }
-
-  .demo-slot-filled {
+  .demo-slot-2,
+  .demo-slot-3 {
     opacity: 0;
-    color: #E7ECE8;
+    pointer-events: none;
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-slot {
+    border-left-color: #F87171;
+    background: rgba(248, 113, 113, 0.1);
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-slot-1,
+  .demo-walkthrough[data-active-step='3'] .demo-slot-1 {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .demo-walkthrough[data-active-step='2'] .demo-slot-2 {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .demo-walkthrough[data-active-step='3'] .demo-slot {
+    border-left-color: #4ADE80;
+    background: rgba(74, 222, 128, 0.1);
+  }
+
+  .demo-walkthrough[data-active-step='3'] .demo-slot-3 {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .demo-diff-plus {
@@ -2309,23 +2609,91 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
     margin-right: 4px;
   }
 
-  .demo-walkthrough[data-active-step='3'] .demo-slot {
-    border-left-color: #4ADE80;
-    background: rgba(74, 222, 128, 0.1);
+  .demo-diff-err {
+    color: #F87171;
+    font-weight: 700;
+    margin-right: 6px;
   }
 
-  .demo-walkthrough[data-active-step='3'] .demo-slot-empty {
+  .demo-missing-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: rgba(248, 113, 113, 0.18);
+    color: #FCA5A5;
+    font-size: 11px;
+  }
+
+  /* Bottom story bridge card */
+  .demo-bridge-stack {
+    align-items: center;
+  }
+
+  .bridge-pane-2,
+  .bridge-pane-3 {
     opacity: 0;
+    pointer-events: none;
   }
 
-  .demo-walkthrough[data-active-step='3'] .demo-slot-filled {
+  .demo-walkthrough[data-active-step='2'] .bridge-pane-1,
+  .demo-walkthrough[data-active-step='3'] .bridge-pane-1 {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .demo-walkthrough[data-active-step='2'] .bridge-pane-2,
+  .demo-walkthrough[data-active-step='3'] .bridge-pane-3 {
     opacity: 1;
+    pointer-events: auto;
+  }
+
+  .demo-bridge-copy {
+    margin: 0;
+    padding: 20px;
+    font-size: 15px;
+    line-height: 1.6;
+    color: #B4BEB7;
+  }
+
+  .demo-bridge-copy-err {
+    color: #E7ECE8;
+  }
+
+  .demo-bridge-code {
+    margin: 0;
+  }
+
+  @keyframes demo-line-in {
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .demo-walkthrough[data-active-step='3'] .demo-slot-filled {
-      transform: translateY(4px);
-      animation: demo-line-in 0.35s ease forwards;
+    .demo-walkthrough[data-active-step='2'] .demo-added-line,
+    .demo-walkthrough[data-active-step='2'] .demo-slot-2,
+    .demo-walkthrough[data-active-step='3'] .demo-slot-3,
+    .demo-walkthrough[data-active-step='3'] .bridge-pane-3 {
+      translate: 0 4px;
+      animation: demo-line-in 0.3s ease forwards;
+    }
+  }
+
+  @media (max-width: 820px) {
+    .demo-pair {
+      grid-template-columns: 1fr;
+    }
+
+    .demo-connector {
+      flex-direction: column;
+      height: 44px;
+    }
+
+    .demo-conn-line {
+      width: 1px;
+      height: auto;
     }
   }
 
@@ -2389,14 +2757,471 @@ test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54,
     color: #B4BEB7;
   }
 
-  /* Proof & Test cards */
-  .proof-grid {
-    margin-top: 48px;
+  /* Section 03 · visual guideline evals */
+  .eval-story {
+    margin-top: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .eval-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .eval-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid #222A24;
+    background: #0E1210;
+    color: #9BA79F;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .eval-step:hover {
+    color: #E7ECE8;
+    border-color: #354238;
+  }
+
+  .eval-step-num {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #1B231D;
+    color: #9BA79F;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  .eval-story[data-eval-step='1'] .eval-step[data-eval-btn='1'] {
+    border-color: rgba(248, 113, 113, 0.55);
+    color: #E7ECE8;
+  }
+
+  .eval-story[data-eval-step='1'] .eval-step[data-eval-btn='1'] .eval-step-num {
+    background: #F87171;
+    color: #0A0D0B;
+  }
+
+  .eval-story[data-eval-step='2'] .eval-step[data-eval-btn='2'],
+  .eval-story[data-eval-step='3'] .eval-step[data-eval-btn='3'] {
+    border-color: rgba(74, 222, 128, 0.55);
+    color: #E7ECE8;
+  }
+
+  .eval-story[data-eval-step='2'] .eval-step[data-eval-btn='2'] .eval-step-num,
+  .eval-story[data-eval-step='3'] .eval-step[data-eval-btn='3'] .eval-step-num {
+    background: #4ADE80;
+    color: #0A0D0B;
+  }
+
+  .eval-pair {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: stretch;
+  }
+
+  .eval-doc-card,
+  .eval-result-card {
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.25s ease;
+  }
+
+  .eval-story[data-eval-step='1'] .eval-doc-card,
+  .eval-story[data-eval-step='1'] .eval-result-card {
+    border-color: rgba(248, 113, 113, 0.55);
+  }
+
+  .eval-story[data-eval-step='2'] .eval-doc-card,
+  .eval-story[data-eval-step='2'] .eval-result-card,
+  .eval-story[data-eval-step='3'] .eval-doc-card,
+  .eval-story[data-eval-step='3'] .eval-result-card {
+    border-color: rgba(74, 222, 128, 0.55);
+  }
+
+  .eval-doc-b2,
+  .eval-doc-b3,
+  .eval-res-b2,
+  .eval-res-b3 {
+    display: none;
+  }
+
+  .eval-story[data-eval-step='2'] .eval-doc-b1,
+  .eval-story[data-eval-step='3'] .eval-doc-b1,
+  .eval-story[data-eval-step='2'] .eval-res-b1,
+  .eval-story[data-eval-step='3'] .eval-res-b1 {
+    display: none;
+  }
+
+  .eval-story[data-eval-step='2'] .eval-doc-b2,
+  .eval-story[data-eval-step='2'] .eval-res-b2,
+  .eval-story[data-eval-step='3'] .eval-doc-b3,
+  .eval-story[data-eval-step='3'] .eval-res-b3 {
+    display: inline;
+  }
+
+  .eval-doc-stack,
+  .eval-bars-stack {
+    flex: 1;
+  }
+
+  .eval-doc-p2,
+  .eval-doc-p3,
+  .eval-res-p2,
+  .eval-res-p3 {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .eval-story[data-eval-step='2'] .eval-doc-p1,
+  .eval-story[data-eval-step='3'] .eval-doc-p1,
+  .eval-story[data-eval-step='2'] .eval-res-p1,
+  .eval-story[data-eval-step='3'] .eval-res-p1 {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .eval-story[data-eval-step='2'] .eval-doc-p2,
+  .eval-story[data-eval-step='2'] .eval-res-p2,
+  .eval-story[data-eval-step='3'] .eval-doc-p3,
+  .eval-story[data-eval-step='3'] .eval-res-p3 {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .eval-doc-p1,
+  .eval-doc-p2,
+  .eval-doc-p3 {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .eval-md-pre {
+    white-space: pre-wrap;
+  }
+
+  .eval-hl {
+    display: block;
+    margin: 0 -12px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border-left: 2px solid transparent;
+  }
+
+  .eval-hl-err {
+    border-left-color: #F87171;
+    background: rgba(248, 113, 113, 0.1);
+  }
+
+  .eval-hl-ok {
+    border-left-color: #4ADE80;
+    background: rgba(74, 222, 128, 0.1);
+  }
+
+  .eval-note {
+    margin: 0;
+    padding: 14px 20px;
+    border-top: 1px solid #1E2620;
+    background: #0D110E;
+    border-radius: 0 0 11px 11px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #9BA79F;
+  }
+
+  .eval-compare-docs {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px;
+  }
+
+  .eval-mini-doc {
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid #222A24;
+    background: #0A0D0B;
+  }
+
+  .eval-mini-empty {
+    border-style: dashed;
+    border-color: #354238;
+  }
+
+  .eval-mini-with {
+    border-color: rgba(74, 222, 128, 0.45);
+    background: rgba(74, 222, 128, 0.05);
+  }
+
+  .eval-mini-label {
+    display: block;
+    margin-bottom: 4px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: #9BA79F;
+  }
+
+  .eval-mini-doc p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #B4BEB7;
+  }
+
+  .eval-scenario {
+    padding: 16px 20px;
+    border-bottom: 1px solid #1E2620;
+    background: #0D110E;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #B4BEB7;
+  }
+
+  .eval-scenario p {
+    margin: 0;
+  }
+
+  .eval-scenario p + p {
+    margin-top: 4px;
+  }
+
+  .eval-scenario strong {
+    color: #E7ECE8;
+    font-weight: 600;
+  }
+
+  .eval-res-p1,
+  .eval-res-p2,
+  .eval-res-p3 {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .prob-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px;
+  }
+
+  .prob-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .prob-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+    color: #B4BEB7;
+  }
+
+  .prob-meta strong {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    color: #E7ECE8;
+  }
+
+  .prob-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    background: rgba(248, 113, 113, 0.16);
+    color: #FCA5A5;
+  }
+
+  .prob-tag-exp {
+    background: #1B231D;
+    color: #9BA79F;
+  }
+
+  .prob-tag-ok {
+    background: rgba(74, 222, 128, 0.16);
+    color: #86EFAC;
+  }
+
+  .prob-track {
+    height: 8px;
+    border-radius: 999px;
+    background: #171D19;
+    overflow: hidden;
+  }
+
+  .prob-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: #445248;
+    transform-origin: left center;
+    transform: scaleX(var(--p));
+  }
+
+  .prob-err .prob-fill {
+    background: #F87171;
+  }
+
+  .prob-ok .prob-fill {
+    background: #4ADE80;
+  }
+
+  .prob-warn .prob-fill {
+    background: #FBBF24;
+  }
+
+  .eval-verdict {
+    margin: 0;
+    padding: 14px 20px;
+    border-top: 1px solid #1E2620;
+    background: #0D110E;
+    border-radius: 0 0 11px 11px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .eval-verdict-muted {
+    color: #9BA79F;
+  }
+
+  .eval-code-toggle {
+    border: 1px solid #222A24;
+    border-radius: 12px;
+    background: #0E1210;
+    overflow: hidden;
+  }
+
+  .eval-code-toggle summary {
+    padding: 13px 20px;
+    cursor: pointer;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    color: #9BA79F;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .eval-code-toggle summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .eval-code-toggle summary::after {
+    content: '+';
+    font-size: 16px;
+    color: #7C8880;
+  }
+
+  .eval-code-toggle[open] summary::after {
+    content: '−';
+  }
+
+  .eval-code-toggle summary:hover {
+    color: #E7ECE8;
+  }
+
+  .eval-code-card {
+    border: 0;
+    border-top: 1px solid #1E2620;
+    border-radius: 0;
+  }
+
+  .mcp-tool-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 20px;
+  }
+
+  .mcp-tool-item {
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid #1E2620;
+    background: #0A0D0B;
+  }
+
+  .mcp-tool-item code {
+    font-size: 13px;
+    font-weight: 600;
+    color: #E7ECE8;
+  }
+
+  .mcp-tool-item p {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #9BA79F;
+  }
+
+  .mcp-tool-err {
+    border-color: rgba(248, 113, 113, 0.55);
+    background: rgba(248, 113, 113, 0.08);
+  }
+
+  .mcp-tool-err p {
+    color: #E7ECE8;
+  }
+
+  .mcp-tool-ok {
+    border-color: rgba(74, 222, 128, 0.55);
+    background: rgba(74, 222, 128, 0.08);
+  }
+
+  .mcp-tool-ok p {
+    color: #E7ECE8;
+  }
+
+  /* Section 05 · shared docs flow */
+  .shared-flow {
+    margin-top: 40px;
+    display: flex;
+    flex-direction: column;
     gap: 20px;
   }
 
+  .shared-source {
+    border-color: rgba(74, 222, 128, 0.35);
+  }
+
+  .shared-outputs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  @media (max-width: 820px) {
+    .eval-pair,
+    .shared-outputs {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Test & MCP verdict cards */
   .verdict-stack {
     flex: 1 1 360px;
     min-width: 0;
