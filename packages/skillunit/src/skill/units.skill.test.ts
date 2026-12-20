@@ -444,7 +444,7 @@ describe('units.md', () => {
     'body-asserts',
     {
       when: `the body of a unit makes no assertion.`,
-      value: `${and(RUNNERS.filter((r) => r.counts).map((r) => `\`${entryOf(r)}\``))} count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls \`u.${ctx('value')}\`, \`u.${ctx('items')}\`, \`u.${ctx('syncCodeBlock')}\`, \`u.${ctx('syncTable')}\`, or \`u.${ctx('syncList')}\`. A body that only calls \`u.${ctx('example')}\` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. ${and(RUNNERS.filter((r) => !r.counts).map((r) => `\`${entryOf(r)}\``))} count nothing, and neither does \`${createUnit.name}(it)\` without the option \`${unitOption('assertions')}\`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.`,
+      value: `${and(RUNNERS.filter((r) => r.counts).map((r) => `\`${entryOf(r)}\``))} count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls \`u.${ctx('value')}\`, \`u.${ctx('list')}\`, \`u.${ctx('table')}\`, \`u.${ctx('items')}\`, \`u.${ctx('syncCodeBlock')}\`, \`u.${ctx('syncTable')}\`, or \`u.${ctx('syncList')}\`. A body that only calls \`u.${ctx('example')}\` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. ${and(RUNNERS.filter((r) => !r.counts).map((r) => `\`${entryOf(r)}\``))} count nothing, and neither does \`${createUnit.name}(it)\` without the option \`${unitOption('assertions')}\`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.`,
     },
     async (_u, outer) => {
       const made = counted();
@@ -578,6 +578,29 @@ describe('units.md', () => {
       cpSync(join(regressed.root, 'tmp/skill-units'), join(cases.root, 'tmp/skill-units'), { recursive: true });
       expect(cases.proof({ write: true }).units[0]).toMatchObject({ id: 'what-is-retried', state: 'failed', error: expect.stringContaining('a timeout') });
       expect(cases.read('skill/SKILL.md')).toBe(listedBefore);
+    },
+  );
+
+  unit(
+    'u-table-and-list',
+    {
+      when: 'a generated `setup()` unit needs a Markdown table, a structured list, or a titled code block.',
+      value: `Call \`u.${ctx('table')}({ headers, rows, title? })\` to emit a GFM Markdown table, \`u.${ctx('list')}(items, { ordered?, title? })\` to emit a bulleted or numbered list, and \`u.${ctx('example')}(lang, code, title?)\` to label multiple code blocks in bold. Multiline bullet or numbered lists inside \`u.${ctx('value')}\` or \`Do\` also preserve line breaks automatically. Facts using \`u.${ctx('table')}()\` or \`u.${ctx('list')}()\` do not need a separate \`value\`. On \`#heading\` targets, use \`u.${ctx('syncTable')}()\` and \`u.${ctx('syncList')}()\` instead.`,
+    },
+    async () => {
+      const p = await project((r) => {
+        r.setup('demo', INDEX);
+        r.unit('matrix', { when: 'picking an event.' }, (u) => {
+          u.table({ title: 'Events', headers: ['Framework', 'Event'], rows: [['Vue', '`@form-submit`']] });
+          u.list(['One', 'Two'], { ordered: true, title: 'Steps' });
+          u.example('ts', 'run();', 'Usage');
+        });
+      });
+      expect(p.proof({ write: true }).ok).toBe(true);
+      const md = p.read('skill/SKILL.md');
+      expect(md).toContain('**Events**\n\n| Framework | Event |');
+      expect(md).toContain('**Steps**\n\n1. One\n2. Two');
+      expect(md).toContain('**Usage**\n\n```ts\nrun();\n```');
     },
   );
 

@@ -18,7 +18,7 @@
  */
 import { extname } from 'node:path';
 import type { Region } from '../proof/regions.js';
-import type { PassedUnit } from '../unit/contract.js';
+import type { PassedUnit, UnitList, UnitTable } from '../unit/contract.js';
 
 /** A line of the rendered unit, and where it comes from: the declaration, or a region. */
 export interface RenderedLine {
@@ -49,9 +49,16 @@ export function fenceLang(file: string): string {
 /** One label paragraph: wrapped lines and runs of spaces become one space. */
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+/** Matches a Markdown unordered (`-`, `*`, `+`) or ordered (`1.`, `1)`) list item line. */
+const LIST_LINE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/;
+
+/** Escapes unescaped pipes inside a GFM table cell. */
+const escapeCell = (text: string) => text.replace(/(?<!\\)\|/g, '\\|');
+
 interface Block {
   lang: string;
   code: string;
+  title?: string;
   file: string;
   line: number;
 }
@@ -69,12 +76,49 @@ export function renderUnit(record: PassedUnit & { abs: string }, regions: Region
   const label = (name: string, text: string | undefined) => {
     if (text === undefined) return;
     if (lines.length) blank();
+    const rawLines = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
     if (partial && (name === 'Value' || name === 'Do')) {
-      for (const line of text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n')) at(line);
-    } else at(`${name}: ${flat(text)}`);
+      for (const line of rawLines) at(line);
+      return;
+    }
+    const firstList = rawLines.findIndex((l) => LIST_LINE.test(l));
+    if (firstList < 0) {
+      at(`${name}: ${flat(text)}`);
+      return;
+    }
+    const intro = rawLines.slice(0, firstList).join(' ').replace(/\s+/g, ' ').trim();
+    at(intro ? `${name}: ${intro}` : `${name}:`);
+    blank();
+    for (const line of rawLines.slice(firstList)) at(line.trimEnd());
+  };
+  const renderList = (list: UnitList) => {
+    if (list.title) {
+      if (lines.length) blank();
+      at(`**${list.title}**`);
+    }
+    if (lines.length) blank();
+    list.items.forEach((item, i) => {
+      at(list.ordered ? `${i + 1}. ${item}` : `- ${item}`);
+    });
+  };
+  const renderTable = (table: UnitTable) => {
+    if (table.title) {
+      if (lines.length) blank();
+      at(`**${table.title}**`);
+    }
+    if (lines.length) blank();
+    at(`| ${table.headers.map(escapeCell).join(' | ')} |`);
+    at(`| ${table.headers.map(() => '---').join(' | ')} |`);
+    for (const row of table.rows) {
+      at(`| ${row.map(escapeCell).join(' | ')} |`);
+    }
   };
   const fromRegion = (r: Region): Block => ({ lang: fenceLang(r.file), code: r.code, file: regionFile(r), line: r.line });
   const fence = (b: Block, indent = '') => {
+    if (b.title) {
+      if (lines.length) blank();
+      at(`${indent}**${b.title}**`, b.file, b.line);
+    }
     if (lines.length) blank();
     const marker = fenceMarker(b.code);
     at(`${indent}${marker}${b.lang}`, b.file, b.line);
@@ -83,13 +127,21 @@ export function renderUnit(record: PassedUnit & { abs: string }, regions: Region
   };
 
   const own = regions.filter((r) => r.id === record.id || r.id.startsWith(`${record.id}.`));
-  const examples: Block[] = record.examples.map((x) => ({ lang: x.lang, code: x.text.replace(/\r\n/g, '\n').replace(/\n+$/, ''), file: record.abs, line: record.line }));
+  const examples: Block[] = record.examples.map((x) => ({
+    lang: x.lang,
+    code: x.text.replace(/\r\n/g, '\n').replace(/\n+$/, ''),
+    ...(x.title !== undefined ? { title: x.title } : {}),
+    file: record.abs,
+    line: record.line,
+  }));
 
   if (!partial) at(`### ${record.kind}: ${record.id}`);
   label('When', record.when);
   if (record.kind === 'rule') {
     label('Do', record.do);
     label('Even when', record.evenWhen);
+    for (const l of record.lists ?? []) renderList(l);
+    for (const t of record.tables ?? []) renderTable(t);
     const blocks = [...own.map(fromRegion), ...examples];
     if (blocks.length) {
       if (!partial) {
@@ -100,6 +152,8 @@ export function renderUnit(record: PassedUnit & { abs: string }, regions: Region
     }
   } else if (record.kind === 'fact') {
     label('Value', record.value);
+    for (const l of record.lists ?? []) renderList(l);
+    for (const t of record.tables ?? []) renderTable(t);
     for (const b of [...own.map(fromRegion), ...examples]) fence(b);
     label('Unknown', record.unknown);
   } else {

@@ -20,4 +20,4 @@ export const { unit, ask, setup } = createUnit<TestContext>(it as never, {
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';
-export type { AskSpec, SetupSpec, UnitContext, UnitQuestion, UnitSpec } from './unit/index.js';
+export type { AskSpec, SetupSpec, UnitContext, UnitExampleOptions, UnitListOptions, UnitQuestion, UnitSpec, UnitTableSpec } from './unit/index.js';

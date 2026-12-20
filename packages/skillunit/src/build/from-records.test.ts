@@ -317,4 +317,132 @@ describe('a skill built from the records alone', () => {
       '../tests/c.test.ts:5 -: `index` forms a cycle (a.md -> b.md -> a.md): every file must reach `SKILL.md`',
     ]);
   });
+
+  it('renders multiline lists in Value/Do, native u.table(), u.list(), and titled u.example() blocks', () => {
+    const root = project({
+      'tests/index.test.ts': '',
+      'tmp/skill-units/a.json': file('demo', 'tests/index.test.ts', 1, {
+        skillFile: 'SKILL.md',
+        title: 'Demo',
+        description: 'Demo skill.',
+        frontmatter: { name: 'demo', description: 'Demo skill.' },
+      }),
+      'tmp/skill-units/b.json': unit('multiline-bullets', 'tests/index.test.ts', 5, {
+        setup: 'demo',
+        order: 0,
+        kind: 'fact',
+        when: 'listing options.',
+        value: 'Supported modes:\n- `fast`: skips cache\n- `strict`: fails on warnings',
+      }),
+      'tmp/skill-units/c.json': unit('pure-bullets', 'tests/index.test.ts', 10, {
+        setup: 'demo',
+        order: 1,
+        kind: 'fact',
+        when: 'listing widgets.',
+        value: '- `button`\n- `textinput`',
+      }),
+      'tmp/skill-units/d.json': unit('native-table-and-examples', 'tests/index.test.ts', 15, {
+        setup: 'demo',
+        order: 2,
+        kind: 'fact',
+        when: 'wiring frameworks.',
+        value: 'Submit wiring differs per framework.',
+        tables: [
+          {
+            title: 'Submit events',
+            headers: ['Framework', 'Syntax'],
+            rows: [
+              ['Vue', '`@form-submit="onSubmit"`'],
+              ['Lit', '`@formSubmit=${fn}`'],
+              ['Union', '`a | b`'],
+            ],
+          },
+        ],
+        examples: [
+          { lang: 'ts', text: 'renderServer()', title: 'Server' },
+          { lang: 'ts', text: 'resumeClient()', title: 'Client' },
+        ],
+      }),
+      'tmp/skill-units/e.json': unit('native-list-only', 'tests/index.test.ts', 20, {
+        setup: 'demo',
+        order: 3,
+        kind: 'fact',
+        when: 'running steps.',
+        lists: [{ title: 'Deploy order', ordered: true, items: ['Build', 'Test'] }],
+      }),
+    });
+
+    const { result } = run(root, true);
+    expect(result.problems.map(show)).toEqual([]);
+    const skill = readFileSync(join(root, 'skill/SKILL.md'), 'utf8');
+
+    expect(skill).toContain(
+      [
+        '### fact: multiline-bullets',
+        '',
+        'When: listing options.',
+        '',
+        'Value: Supported modes:',
+        '',
+        '- `fast`: skips cache',
+        '- `strict`: fails on warnings',
+      ].join('\n'),
+    );
+
+    expect(skill).toContain(
+      [
+        '### fact: pure-bullets',
+        '',
+        'When: listing widgets.',
+        '',
+        'Value:',
+        '',
+        '- `button`',
+        '- `textinput`',
+      ].join('\n'),
+    );
+
+    expect(skill).toContain(
+      [
+        '### fact: native-table-and-examples',
+        '',
+        'When: wiring frameworks.',
+        '',
+        'Value: Submit wiring differs per framework.',
+        '',
+        '**Submit events**',
+        '',
+        '| Framework | Syntax |',
+        '| --- | --- |',
+        '| Vue | `@form-submit="onSubmit"` |',
+        '| Lit | `@formSubmit=${fn}` |',
+        '| Union | `a \\| b` |',
+        '',
+        '**Server**',
+        '',
+        `${F}ts`,
+        'renderServer()',
+        F,
+        '',
+        '**Client**',
+        '',
+        `${F}ts`,
+        'resumeClient()',
+        F,
+      ].join('\n'),
+    );
+
+    expect(skill).toContain(
+      [
+        '### fact: native-list-only',
+        '',
+        'When: running steps.',
+        '',
+        '**Deploy order**',
+        '',
+        '1. Build',
+        '2. Test',
+      ].join('\n'),
+    );
+  });
 });

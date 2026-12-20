@@ -206,12 +206,63 @@ describe('what the body gives', () => {
     r.unit('retry-delay', { when: 'x.' }, (u) => u.value('  '));
     r.unit('outcomes', { when: 'x.', value: 'y.' }, (u) => u.example('two words', 'z'));
     expect(await r.run()).toEqual([
-      'unit `what-is-retried`: the fact has no Value; give `value` in its spec or call `u.value(text)` in its body',
+      'unit `what-is-retried`: the fact has no Value; give `value` in its spec or call `u.value(text)`, `u.list()`, or `u.table()` in its body',
       'unit `one-client`: `u.value` sets the Value of a fact, and this is a rule',
       'unit `retry-delay`: `u.value` takes text that is not empty',
       'unit `outcomes`: `u.example` takes a fence language first, such as `text` or `json`; got "two words"',
     ]);
     expect(r.records.map((x) => x.record.status)).toEqual(['failed', 'failed', 'failed', 'failed']);
+  });
+
+  it('supports u.table(), u.list(), and optional titles on u.example()', async () => {
+    const r = runner();
+    r.unit('matrix', { when: 'choosing a framework.' }, (u) => {
+      u.value('Pick the adapter for your framework:');
+      u.table({
+        title: 'Adapters',
+        headers: ['Framework', 'Event'],
+        rows: [
+          ['Vue', '`@form-submit`'],
+          ['React', '`formSubmit`'],
+        ],
+      });
+      u.example('ts', 'const a = 1;', 'Client setup');
+      u.example('ts', 'const b = 2;', { title: 'Server setup' });
+    });
+    r.unit('widgets', { when: 'picking a widget.' }, (u) => {
+      u.list(['`button`', '`textinput`'], { title: 'Core widgets' });
+    });
+    r.unit('ordered-steps', { when: 'deploying.' }, (u) => {
+      u.list(['Build', 'Verify'], { ordered: true });
+    });
+    r.unit('bad-title', { when: 'x.', value: 'y.' }, (u) => u.example('ts', 'x', 'line1\nline2'));
+    r.unit('bad-blank', { when: 'x.' }, (u) => u.value('first\n\nsecond'));
+    r.unit('bad-table-heading', { target: './SKILL.md#sec' }, (u) => u.table({ headers: ['A'], rows: [['1']] }));
+    r.unit('bad-list-heading', { target: './SKILL.md#sec' }, (u) => u.list(['a']));
+
+    const res = await r.run();
+    expect(res.slice(0, 3)).toEqual(['ok', 'ok', 'ok']);
+    expect(res[3]).toContain('title must be a non-empty single-line string');
+    expect(res[4]).toContain('has a blank line');
+    expect(res[5]).toContain('use `u.syncTable()`');
+    expect(res[6]).toContain('use `u.syncList()`');
+
+    expect(r.records[0]!.record).toMatchObject({
+      status: 'passed',
+      tables: [{ title: 'Adapters', headers: ['Framework', 'Event'], rows: [['Vue', '`@form-submit`'], ['React', '`formSubmit`']] }],
+      examples: [
+        { lang: 'ts', text: 'const a = 1;', title: 'Client setup' },
+        { lang: 'ts', text: 'const b = 2;', title: 'Server setup' },
+      ],
+    });
+    expect(r.records[1]!.record).toMatchObject({
+      status: 'passed',
+      lists: [{ title: 'Core widgets', items: ['`button`', '`textinput`'] }],
+    });
+    expect(r.records[2]!.record).toMatchObject({
+      status: 'passed',
+      lists: [{ ordered: true, items: ['Build', 'Verify'] }],
+    });
   });
 });
 

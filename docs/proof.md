@@ -330,7 +330,11 @@ the next line containing `#endregion`, with the indentation they share removed. 
 the regions of the test file each record names. The markers are comments in the test's language,
 and the fence of the block takes the language of the test file. For a decision, the example of a
 path is the region `skill:<id>.<path>`. A unit shows its regions first, in the order of the test
-files, then the blocks of `u.example`, in the order of the calls. A rule's blocks go under
+files, then the blocks of `u.example(lang, text, title?)`, in the order of the calls. Pass a string
+`title` (or `{ title }`) to label multiple examples with a bold heading above each fence. Generated
+`setup()` units can also call `u.list(items, { ordered?, title? })` for Markdown lists and
+`u.table({ headers, rows, title? })` for native GFM Markdown tables; multiline bullet or numbered
+lists inside `u.value()` or `do` preserve line breaks automatically. A rule's blocks go under
 `Right`, a fact's under its `Value`. Each region id is in one place only.
 
 ```ts
@@ -367,8 +371,8 @@ an assertion in a `beforeEach` does not count. `skillunit/vitest` counts those o
 | The body | The unit |
 | --- | --- |
 | makes an assertion, with or without `u.example()` | proved by a test |
-| calls `u.value()`, `u.items()`, or a `u.sync*()` helper, with or without an assertion | proved by a test |
-| calls `u.example()`, makes no assertion and calls no `u.value()` / `u.items()` / `u.sync*()` | built, and counted as declared: no test proves it |
+| calls `u.value()`, `u.list()`, `u.table()`, `u.items()`, or a `u.sync*()` helper, with or without an assertion | proved by a test |
+| calls `u.example()`, makes no assertion and calls no `u.value()` / `u.list()` / `u.table()` / `u.items()` / `u.sync*()` | built, and counted as declared: no test proves it |
 | does none of those | its test fails, and the unit is not built |
 
 A body that does none of the three leaves a record that says so:

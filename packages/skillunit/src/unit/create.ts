@@ -24,7 +24,7 @@
  * This module imports nothing from Node at load time: a runner that cannot write files passes
  * its own `write`, and the default one is loaded only when a unit is written.
  */
-import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, normalizeTarget, parseTarget, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, UnitSpecError, type AskedQuestion, type AskSpec, type PassedFile, type PassedQuestion, type PassedUnit, type SectionSyncOp, type SetupSpec, type SyncMatchOptions, type SyncRegionOptions, type SyncTableSpec, type UnitExample, type UnitKind, type UnitRecord, type UnitSpec } from './contract.js';
+import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, normalizeTarget, parseTarget, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, UnitSpecError, type AskedQuestion, type AskSpec, type PassedFile, type PassedQuestion, type PassedUnit, type SectionSyncOp, type SetupSpec, type SyncMatchOptions, type SyncRegionOptions, type SyncTableSpec, type UnitExample, type UnitExampleOptions, type UnitKind, type UnitList, type UnitListOptions, type UnitRecord, type UnitSpec, type UnitTable, type UnitTableSpec } from './contract.js';
 import type { SectionView } from '../units/sections.js';
 import { frameOf } from './frame.js';
 
@@ -36,8 +36,12 @@ export interface UnitContext {
   markdown(text: string): void;
   /** Declares the items a table column (`| Col <!-- su:id --> |`) or list (`<!-- su:id -->`) in a `target` file must match. */
   items(values: readonly (string | number)[], options?: { ordered?: boolean }): void;
-  /** Adds a block the body produced: an output, a config, a table of outcomes. */
-  example(lang: string, text: string): void;
+  /** Adds a block the body produced: an output, a config, a snippet. Pass an optional title (or `{ title }`) to label multiple examples. */
+  example(lang: string, text: string, titleOrOptions?: string | UnitExampleOptions): void;
+  /** Adds a GFM Markdown table produced by the test (for generated `setup()` units). */
+  table(spec: UnitTableSpec): void;
+  /** Adds a Markdown list produced by the test (for generated `setup()` units). */
+  list(items: readonly (string | number)[], options?: UnitListOptions): void;
   /** Read-only view of the targeted `#heading` Markdown section (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`). */
   readonly section: SectionView;
   /** Checks and auto-updates (`--write`) the `index`-th fenced code block matching `lang` (use `""` for untagged fences) inside a `#heading` target. */
@@ -260,6 +264,8 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
         let itemsOrdered = false;
         const syncOps: SectionSyncOp[] = [];
         const examples: UnitExample[] = [];
+        const tables: UnitTable[] = [];
+        const lists: UnitList[] = [];
         /** No test proves the unit: it has no body, or its body only showed blocks. */
         let declared = !body;
         /**
@@ -294,6 +300,9 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
               return;
             }
             if (typeof val !== 'string' || !val.trim()) throw new Error(`unit \`${id}\`: \`u.value\` takes text that is not empty`);
+            if (!spec.target && /\n\s*\n/.test(val)) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.value\` has a blank line; use \`u.list()\`, \`u.table()\`, or \`u.example()\` for additional blocks`);
+            }
             value = val;
             scalar = false;
             built = true;
@@ -326,13 +335,109 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
             itemsOrdered = Boolean(opts?.ordered);
             built = true;
           },
-          example(lang, text) {
+          example(lang, text, titleOrOptions) {
             if (items !== undefined) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.example()\` and \`u.items()\``);
             if (syncOps.length) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.example()\` with \`u.syncCodeBlock()\`, \`u.syncTable()\` or \`u.syncList()\``);
             if (kind === 'decision') throw new Error(`unit \`${id}\`: a decision shows its examples in its paths, from the regions \`skill:${id}.<path>\`; \`u.example\` is for a rule or a fact`);
             if (typeof lang !== 'string' || !FENCE_LANG.test(lang)) throw new Error(`unit \`${id}\`: \`u.example\` takes a fence language first, such as \`text\` or \`json\`; got ${JSON.stringify(lang)}`);
             if (typeof text !== 'string') throw new Error(`unit \`${id}\`: \`u.example\` takes the block's text as a string`);
-            examples.push({ lang, text });
+            let title: string | undefined;
+            if (titleOrOptions !== undefined) {
+              const rawTitle = typeof titleOrOptions === 'string' ? titleOrOptions : titleOrOptions && typeof titleOrOptions === 'object' && !Array.isArray(titleOrOptions) ? titleOrOptions.title : null;
+              if (rawTitle === null) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.example\` title must be a non-empty single-line string or \`{ title }\``);
+              }
+              if (rawTitle !== undefined) {
+                if (typeof rawTitle !== 'string' || !rawTitle.trim() || /[\r\n]/.test(rawTitle)) {
+                  throw new UnitSpecError(`unit \`${id}\`: \`u.example\` title must be a non-empty single-line string`);
+                }
+                title = rawTitle.trim();
+              }
+            }
+            examples.push(title !== undefined ? { lang, text, title } : { lang, text });
+          },
+          table(tableSpec) {
+            if (targetHeading !== undefined) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.table()\` is for generated \`setup()\` units; on a heading target like \`${targetSpec}\`, use \`u.syncTable()\``);
+            }
+            if (items !== undefined) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.table()\` and \`u.items()\``);
+            if (syncOps.length) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.table()\` with \`u.syncCodeBlock()\`, \`u.syncTable()\` or \`u.syncList()\``);
+            if (kind === 'decision') throw new UnitSpecError(`unit \`${id}\`: \`u.table()\` is for a fact or a rule, not a decision`);
+            if (!tableSpec || typeof tableSpec !== 'object' || Array.isArray(tableSpec)) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.table\` takes \`{ headers, rows, title? }\``);
+            }
+            if (!Array.isArray(tableSpec.headers) || !tableSpec.headers.length || tableSpec.headers.some((h) => typeof h !== 'string' || !h.trim() || /[\r\n]/.test(h))) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.table\` \`headers\` must be a non-empty array of single-line strings`);
+            }
+            if (!Array.isArray(tableSpec.rows)) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.table\` \`rows\` must be an array of rows`);
+            }
+            let title: string | undefined;
+            if (tableSpec.title !== undefined) {
+              if (typeof tableSpec.title !== 'string' || !tableSpec.title.trim() || /[\r\n]/.test(tableSpec.title)) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.table\` \`title\` must be a non-empty single-line string`);
+              }
+              title = tableSpec.title.trim();
+            }
+            const headers = tableSpec.headers.map((h) => h.trim());
+            const rows: string[][] = [];
+            for (const row of tableSpec.rows) {
+              if (!Array.isArray(row) || row.length !== headers.length) {
+                throw new UnitSpecError(`unit \`${id}\`: every row in \`u.table\` must have ${headers.length} cells to match \`headers\``);
+              }
+              const cells: string[] = [];
+              for (const cell of row) {
+                if (typeof cell === 'number') {
+                  if (!Number.isFinite(cell)) throw new UnitSpecError(`unit \`${id}\`: table cell must be a single-line string or finite number`);
+                  cells.push(String(cell));
+                } else if (typeof cell === 'string' && !/[\r\n]/.test(cell)) {
+                  cells.push(cell.trim());
+                } else {
+                  throw new UnitSpecError(`unit \`${id}\`: table cell must be a single-line string or finite number`);
+                }
+              }
+              rows.push(cells);
+            }
+            tables.push(title !== undefined ? { headers, rows, title } : { headers, rows });
+            built = true;
+          },
+          list(listItems, opts) {
+            if (targetHeading !== undefined) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.list()\` is for generated \`setup()\` units; on a heading target like \`${targetSpec}\`, use \`u.syncList()\``);
+            }
+            if (items !== undefined) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.list()\` and \`u.items()\``);
+            if (syncOps.length) throw new UnitSpecError(`unit \`${id}\`: cannot combine \`u.list()\` with \`u.syncCodeBlock()\`, \`u.syncTable()\` or \`u.syncList()\``);
+            if (kind === 'decision') throw new UnitSpecError(`unit \`${id}\`: \`u.list()\` is for a fact or a rule, not a decision`);
+            if (!Array.isArray(listItems) || !listItems.length) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.list\` takes a non-empty array of single-line strings or numbers`);
+            }
+            if (opts !== undefined && (typeof opts !== 'object' || opts === null || Array.isArray(opts))) {
+              throw new UnitSpecError(`unit \`${id}\`: \`u.list\` options must be an object \`{ ordered?, title? }\``);
+            }
+            let title: string | undefined;
+            if (opts?.title !== undefined) {
+              if (typeof opts.title !== 'string' || !opts.title.trim() || /[\r\n]/.test(opts.title)) {
+                throw new UnitSpecError(`unit \`${id}\`: \`u.list\` \`title\` must be a non-empty single-line string`);
+              }
+              title = opts.title.trim();
+            }
+            const parsed: string[] = [];
+            for (const entry of listItems) {
+              if (typeof entry === 'number') {
+                if (!Number.isFinite(entry)) throw new UnitSpecError(`unit \`${id}\`: each item of \`u.list\` must be a non-empty single-line string or finite number`);
+                parsed.push(String(entry));
+              } else if (typeof entry === 'string' && entry.trim() && !/[\r\n]/.test(entry)) {
+                parsed.push(entry.trim());
+              } else {
+                throw new UnitSpecError(`unit \`${id}\`: each item of \`u.list\` must be a non-empty single-line string or finite number`);
+              }
+            }
+            lists.push({
+              items: parsed,
+              ...(opts?.ordered ? { ordered: true as const } : {}),
+              ...(title !== undefined ? { title } : {}),
+            });
+            built = true;
           },
           syncCodeBlock(lang, code, index = 0) {
             if (!targetSpec || targetHeading === undefined) {
@@ -547,10 +652,10 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
         const check = () => {
           const after = options.assertions?.(ctx);
           const hasAssertions = before !== undefined && after !== undefined ? after > before : true;
-          if (spec.target && kind === 'fact' && value === undefined && items === undefined && !syncOps.length && !examples.length) {
+          if (spec.target && kind === 'fact' && value === undefined && items === undefined && !syncOps.length && !examples.length && !tables.length && !lists.length) {
             if (targetHeading === undefined) {
               throw new Error(
-                `unit \`${id}\`: marker target \`${targetSpec}\` must generate output with \`u.value()\`, \`u.markdown()\`, \`u.items()\` or \`u.example()\`; to verify prose without HTML comments, target a heading like \`${targetSpec}#section-slug\` and read \`u.section\``,
+                `unit \`${id}\`: marker target \`${targetSpec}\` must generate output with \`u.value()\`, \`u.markdown()\`, \`u.items()\`, \`u.table()\`, \`u.list()\` or \`u.example()\`; to verify prose without HTML comments, target a heading like \`${targetSpec}#section-slug\` and read \`u.section\``,
               );
             }
             if (!sectionRead) {
@@ -566,8 +671,8 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
             verified = true;
             return;
           }
-          if (kind === 'fact' && value === undefined && items === undefined && !syncOps.length && !(spec.target && examples.length)) {
-            throw new Error(`unit \`${id}\`: the fact has no Value; give \`value\` in its spec or call \`u.value(text)\` in its body`);
+          if (kind === 'fact' && value === undefined && items === undefined && !syncOps.length && !tables.length && !lists.length && !(spec.target && examples.length)) {
+            throw new Error(`unit \`${id}\`: the fact has no Value; give \`value\` in its spec or call \`u.value(text)\`, \`u.list()\`, or \`u.table()\` in its body`);
           }
           if (!scalar && items === undefined && !syncOps.length) {
             checkNumbers(id, { ...spec, value });
@@ -636,6 +741,8 @@ export function createUnit<Ctx = unknown>(it: RunnerIt<Ctx>, options: CreateUnit
               ...(items !== undefined ? { items, ...(itemsOrdered ? { ordered: true as const } : {}) } : {}),
               ...copySpec(spec, questions),
               examples,
+              ...(tables.length ? { tables } : {}),
+              ...(lists.length ? { lists } : {}),
             };
             if (value !== undefined) record.value = value;
             if (record.target && verifyTarget) {

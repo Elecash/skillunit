@@ -106,7 +106,7 @@ Value: an id is kebab-case, such as `retry-delay`. Files and units share one spa
 
 When: the body of a unit makes no assertion.
 
-Value: `skillunit/vitest`, `skillunit/jest` and `skillunit/cypress` count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls `u.value`, `u.items`, `u.syncCodeBlock`, `u.syncTable`, or `u.syncList`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. `skillunit/node-test`, `skillunit/mocha`, `skillunit/jasmine`, `skillunit/bun` and `skillunit/playwright` count nothing, and neither does `createUnit(it)` without the option `assertions`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.
+Value: `skillunit/vitest`, `skillunit/jest` and `skillunit/cypress` count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls `u.value`, `u.list`, `u.table`, `u.items`, `u.syncCodeBlock`, `u.syncTable`, or `u.syncList`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. `skillunit/node-test`, `skillunit/mocha`, `skillunit/jasmine`, `skillunit/bun` and `skillunit/playwright` count nothing, and neither does `createUnit(it)` without the option `assertions`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.
 
 ### fact: no-body
 
@@ -133,6 +133,12 @@ When: a test writes the sentence of a fact about what the code does.
 Do: put the sentence in `value`, its numbers from constants and its names from the types, and assert in the body what it says. Build it with `u.value()` only when the body goes through a list of cases: the body writes once what it expects of each case, from the code where the code has it, asserts what it sees against that, and builds the sentence from what it expects. A list of the code, such as its exports or the keys of a type, is built from the code, as a constant is.
 
 Even when: a sentence built from the outcome would be shorter to write: a test that goes red when the behaviour changes is what tells a regression from a change that is meant.
+
+### fact: u-table-and-list
+
+When: a generated `setup()` unit needs a Markdown table, a structured list, or a titled code block.
+
+Value: Call `u.table({ headers, rows, title? })` to emit a GFM Markdown table, `u.list(items, { ordered?, title? })` to emit a bulleted or numbered list, and `u.example(lang, code, title?)` to label multiple code blocks in bold. Multiline bullet or numbered lists inside `u.value` or `Do` also preserve line breaks automatically. Facts using `u.table()` or `u.list()` do not need a separate `value`. On `#heading` targets, use `u.syncTable()` and `u.syncList()` instead.
 
 ### fact: u-example
 

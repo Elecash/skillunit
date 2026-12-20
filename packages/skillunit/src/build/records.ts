@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, parseTarget, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, type FailedUnit, type PassedFile, type PassedQuestion, type PassedUnit, type SectionSyncOp, type UnitExample } from '../unit/contract.js';
+import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, parseTarget, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, type FailedUnit, type PassedFile, type PassedQuestion, type PassedUnit, type SectionSyncOp, type UnitExample, type UnitList, type UnitTable } from '../unit/contract.js';
 
 /** A record, with the absolute path of its test file and of the record itself. */
 export type ReadUnit = (PassedUnit | FailedUnit) & { path: string; abs: string };
@@ -104,7 +104,7 @@ export function checkRecord(raw: unknown): string | undefined {
   if (question) return checkQuestionRecord(r);
   if (file) return checkFileRecord(r);
 
-  const { skillunit: _v, status: _s, id, kind, file: _f, line: _l, test: _t, setup: _p, order: _o, examples, error: _e, body, scalar, verified, sync, items, ordered, ...spec } = r;
+  const { skillunit: _v, status: _s, id, kind, file: _f, line: _l, test: _t, setup: _p, order: _o, examples, tables, lists, error: _e, body, scalar, verified, sync, items, ordered, ...spec } = r;
   if (body !== undefined && body !== false) return '`body` is `false` for a unit declared with no body, and absent otherwise';
   if (scalar !== undefined && scalar !== true) return '`scalar` must be `true` when present';
   if (verified !== undefined && verified !== true) return '`verified` must be `true` when present';
@@ -121,6 +121,36 @@ export function checkRecord(raw: unknown): string | undefined {
     }
   }
   if (ordered !== undefined && (ordered !== true || items === undefined)) return '`ordered` must be `true` and requires `items`';
+  if (tables !== undefined) {
+    if (spec.target && parseTarget(spec.target as string).heading !== undefined) return '`tables` is for generated units; heading targets use `sync`';
+    if (!Array.isArray(tables) || !tables.length) return '`tables` must be a non-empty array of `{ headers, rows, title? }`';
+    for (const t of tables as Partial<UnitTable>[]) {
+      if (!t || typeof t !== 'object' || Array.isArray(t)) return 'each entry in `tables` must be an object';
+      if (!Array.isArray(t.headers) || !t.headers.length || t.headers.some((h) => typeof h !== 'string' || !h.trim() || /[\r\n]/.test(h))) {
+        return '`tables[].headers` must be a non-empty array of single-line strings';
+      }
+      if (!Array.isArray(t.rows) || t.rows.some((row) => !Array.isArray(row) || row.length !== t.headers!.length || row.some((c) => typeof c !== 'string' || /[\r\n]/.test(c)))) {
+        return '`tables[].rows` must match the header width with single-line string cells';
+      }
+      if (t.title !== undefined && (typeof t.title !== 'string' || !t.title.trim() || /[\r\n]/.test(t.title))) {
+        return '`tables[].title` must be a non-empty single-line string when present';
+      }
+    }
+  }
+  if (lists !== undefined) {
+    if (spec.target && parseTarget(spec.target as string).heading !== undefined) return '`lists` is for generated units; heading targets use `sync`';
+    if (!Array.isArray(lists) || !lists.length) return '`lists` must be a non-empty array of `{ items, ordered?, title? }`';
+    for (const l of lists as Partial<UnitList>[]) {
+      if (!l || typeof l !== 'object' || Array.isArray(l)) return 'each entry in `lists` must be an object';
+      if (!Array.isArray(l.items) || !l.items.length || l.items.some((x) => typeof x !== 'string' || !x.trim() || /[\r\n]/.test(x))) {
+        return '`lists[].items` must be a non-empty array of single-line strings';
+      }
+      if (l.ordered !== undefined && l.ordered !== true) return '`lists[].ordered` must be `true` when present';
+      if (l.title !== undefined && (typeof l.title !== 'string' || !l.title.trim() || /[\r\n]/.test(l.title))) {
+        return '`lists[].title` must be a non-empty single-line string when present';
+      }
+    }
+  }
   let found: string;
   try {
     found = checkSpec(id, spec);
@@ -128,7 +158,8 @@ export function checkRecord(raw: unknown): string | undefined {
     return (e as Error).message;
   }
   if (kind !== found) return `\`kind\` is ${JSON.stringify(kind)}, and the keys make it a ${found}`;
-  if (found === 'fact' && spec.value === undefined && items === undefined && verified !== true && sync === undefined && !(spec.target && Array.isArray(examples) && examples.length)) {
+  if (found === 'decision' && (tables !== undefined || lists !== undefined)) return 'a decision has no `tables` or `lists`';
+  if (found === 'fact' && spec.value === undefined && items === undefined && verified !== true && sync === undefined && tables === undefined && lists === undefined && !(spec.target && Array.isArray(examples) && examples.length)) {
     return 'a fact needs `value`';
   }
   // As `unit()` checks it: a unit a test proves has no number its `values` does not have.
@@ -141,6 +172,11 @@ export function checkRecord(raw: unknown): string | undefined {
   }
   if (!Array.isArray(examples) || examples.some((x) => !x || typeof (x as UnitExample).lang !== 'string' || typeof (x as UnitExample).text !== 'string')) {
     return '`examples` must be a list of `{ "lang": …, "text": … }`';
+  }
+  for (const x of examples as UnitExample[]) {
+    if (x.title !== undefined && (typeof x.title !== 'string' || !x.title.trim() || /[\r\n]/.test(x.title))) {
+      return '`examples[].title` must be a non-empty single-line string when present';
+    }
   }
   // As `unit()` checks it: one word, so it cannot add a line to the built file.
   const lang = (examples as UnitExample[]).find((x) => !FENCE_LANG.test(x.lang))?.lang;

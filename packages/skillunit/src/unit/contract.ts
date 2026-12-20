@@ -140,10 +140,49 @@ export interface AskedQuestion extends UnitQuestion {
 
 export type UnitScalar = string | number | boolean;
 
-/** A block the body produced, with `u.example(lang, text)`. */
+/** A block the body produced, with `u.example(lang, text, title?)`. */
 export interface UnitExample {
   lang: string;
   text: string;
+  /** Optional label shown in bold above the fenced code block (`**Title**`). */
+  title?: string;
+}
+
+export interface UnitExampleOptions {
+  /** Optional label shown in bold above the fenced code block (`**Title**`). */
+  title?: string;
+}
+
+/** A Markdown table produced by a test with `u.table(spec)`. */
+export interface UnitTable {
+  headers: string[];
+  rows: string[][];
+  /** Optional label shown in bold above the table (`**Title**`). */
+  title?: string;
+}
+
+export interface UnitTableSpec {
+  /** Column headers (non-empty single-line strings). */
+  headers: readonly string[];
+  /** Body rows matching `headers.length` (single-line strings or finite numbers). */
+  rows: readonly (readonly (string | number)[])[];
+  /** Optional label shown in bold above the table (`**Title**`). */
+  title?: string;
+}
+
+/** A Markdown list produced by a test with `u.list(items, options?)`. */
+export interface UnitList {
+  items: string[];
+  ordered?: true;
+  /** Optional label shown in bold above the list (`**Title**`). */
+  title?: string;
+}
+
+export interface UnitListOptions {
+  /** Render as a numbered list (`1. ...`) instead of bullets (`- ...`). */
+  ordered?: boolean;
+  /** Optional label shown in bold above the list (`**Title**`). */
+  title?: string;
 }
 
 interface RecordBase {
@@ -290,6 +329,10 @@ export interface PassedUnit extends RecordBase, Placed {
   ask?: AskedQuestion[];
   /** The blocks of `u.example`, in the order of the calls: a command, a config, an output. A unit with no body has none. */
   examples: UnitExample[];
+  /** Markdown tables produced by `u.table()` (for generated `setup()` units). */
+  tables?: UnitTable[];
+  /** Markdown lists produced by `u.list()` (for generated `setup()` units). */
+  lists?: UnitList[];
 }
 
 export interface FailedUnit extends RecordBase, Placed {
