@@ -8,24 +8,13 @@
  */
 import { it, type TestContext } from 'vitest';
 import { createUnit, ownFile } from './unit/create.js';
-import type { UnitRecord } from './unit/contract.js';
 import { vitestOptions } from './unit/vitest-options.js';
-import { removeUnit, verifyTargetInline, writeUnit } from './unit/write.js';
+import { nodeUnitOptions } from './unit/write.js';
 
 ownFile(import.meta.url);
 
-/**
- * Target units without `ask` questions are verified inline by `verifyTargetInline` during
- * normal `vitest run`, so skip writing record files unless `skillunit proof` (`SKILLUNIT_PROOF=1`)
- * is orchestrating the run.
- */
-const skipTargetRecord = (record: UnitRecord) =>
-  'target' in record && Boolean(record.target) && process.env.SKILLUNIT_PROOF !== '1' && !('ask' in record && record.ask?.length);
-
 export const { unit, ask, setup } = createUnit<TestContext>(it as never, {
-  write: (record, key) => (skipTargetRecord(record) ? undefined : writeUnit(record, key)),
-  remove: (record, key) => (skipTargetRecord(record) ? undefined : removeUnit(record, key)),
-  verifyTarget: verifyTargetInline,
+  ...nodeUnitOptions({ updateHint: 'Run `vitest run -u` (or set `SKILLUNIT_WRITE=1`) to update it.' }),
   ...vitestOptions,
 });
 

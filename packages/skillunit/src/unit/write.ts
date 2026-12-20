@@ -95,15 +95,32 @@ export function readTargetSection(target: string, from = process.cwd(), skillDir
 }
 
 /**
+ * Target units without `ask` questions are verified inline by `verifyTargetInline` during
+ * normal test runs, so skip writing record files unless `skillunit proof` (`SKILLUNIT_PROOF=1`)
+ * is orchestrating the run.
+ */
+export const skipTargetRecord = (record: UnitRecord): boolean =>
+  'target' in record && Boolean(record.target) && process.env.SKILLUNIT_PROOF !== '1' && !('ask' in record && record.ask?.length);
+
+/** Shared `write`, `remove`, and inline `verifyTarget` options for Node-based test runners. */
+export function nodeUnitOptions(options: { updateHint?: string } = {}) {
+  return {
+    write: (record: UnitRecord, key: string) => (skipTargetRecord(record) ? undefined : writeUnit(record, key)),
+    remove: (record: UnitRecord, key: string) => (skipTargetRecord(record) ? undefined : removeUnit(record, key)),
+    verifyTarget: (record: PassedUnit, write: boolean) => verifyTargetInline(record, write, process.cwd(), options.updateHint),
+  };
+}
+
+/**
  * Verifies (or updates when `write` is true) a `target` unit directly inside a normal test run.
  * Skipped when `SKILLUNIT_PROOF=1`, where `skillunit proof` validates and writes across all units.
  */
-export function verifyTargetInline(record: PassedUnit, write: boolean, from = process.cwd()): void {
+export function verifyTargetInline(record: PassedUnit, write: boolean, from = process.cwd(), updateHint?: string): void {
   if (!record.target || process.env.SKILLUNIT_PROOF === '1') return;
   const found = findUnitsTarget(from);
   const base = found?.skill ?? resolve(from);
   if (base === false) throw new Error(`cannot verify ${record.target}: \`skill: false\` in ${CONFIG_FILE}`);
-  const res = proveSingleTargetUnit(base, record, write, { hasConfig: Boolean(found) });
+  const res = proveSingleTargetUnit(base, record, write, { hasConfig: Boolean(found), updateHint });
   if (!res.ok) throw new Error(res.error ?? `target verification failed for ${record.target}`);
 }
 

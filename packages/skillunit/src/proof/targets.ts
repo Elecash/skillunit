@@ -12,6 +12,7 @@ import {
   locateLists,
   locateTables,
   parseSections,
+  splitTableCells,
   type LocatedTable,
   type MarkdownSection,
 } from '../units/sections.js';
@@ -44,6 +45,61 @@ function compareItems(expected: readonly string[], actual: readonly string[], or
   const dupes = [...actCounts.entries()].filter(([k, n]) => n > (expCounts.get(k) ?? 0)).map(([k]) => k);
   if (dupes.length) return `duplicate in Markdown: ${dupes.join(', ')}`;
   return undefined;
+}
+
+type TableAlign = 'none' | 'left' | 'right' | 'center';
+
+function parseTableAlign(delimText: string): TableAlign {
+  const left = delimText.startsWith(':');
+  const right = delimText.endsWith(':');
+  if (left && right) return 'center';
+  if (right) return 'right';
+  if (left) return 'left';
+  return 'none';
+}
+
+function formatTableDelimiter(width: number, align: TableAlign): string {
+  const w = Math.max(3, width);
+  if (align === 'center') return `:${'-'.repeat(Math.max(1, w - 2))}:`;
+  if (align === 'right') return `${'-'.repeat(Math.max(2, w - 1))}:`;
+  if (align === 'left') return `:${'-'.repeat(Math.max(2, w - 1))}`;
+  return '-'.repeat(w);
+}
+
+function padTableCell(text: string, width: number, align: TableAlign): string {
+  if (text.length >= width) return text;
+  const pad = width - text.length;
+  if (align === 'right') return ' '.repeat(pad) + text;
+  if (align === 'center') {
+    const left = Math.floor(pad / 2);
+    return ' '.repeat(left) + text + ' '.repeat(pad - left);
+  }
+  return text + ' '.repeat(pad);
+}
+
+function isPaddedTableColumn(
+  lines: readonly string[],
+  table: LocatedTable,
+  col: number,
+  headerCells: ReadonlyArray<{ text: string; start: number; end: number }>,
+  delimCells: ReadonlyArray<{ text: string; start: number; end: number }>,
+): boolean {
+  const hc = headerCells[col];
+  const dc = delimCells[col];
+  if (!hc || !dc) return false;
+  const rawDelim = lines[table.delimiterLine]!.slice(dc.start, dc.end);
+  if (!rawDelim.startsWith(' ') || !rawDelim.endsWith(' ')) return false;
+  const width = dc.end - dc.start;
+  if (hc.end - hc.start !== width) return false;
+  if (!table.rows.every((r) => r.cells[col] !== undefined && r.cells[col]!.end - r.cells[col]!.start === width)) return false;
+  return (
+    dc.text.length > 3 ||
+    hc.end - hc.start > hc.text.length + 2 ||
+    table.rows.some((r) => {
+      const c = r.cells[col]!;
+      return c.end - c.start > c.text.length + 2;
+    })
+  );
 }
 
 function resolveTableColumn(table: LocatedTable, column: string | number, slug: string): number {
@@ -431,12 +487,40 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
               table.rows.every((r, ri) => r.cells.length === op.rows[ri]!.length && r.cells.every((c, ci) => c.text === op.rows[ri]![ci]));
             if (!headersSame || !rowsSame) {
               const eol = nextLines[table.headerLine]!.endsWith('\r\n') ? '\r\n' : '\n';
-              const delimLine =
-                table.headers.length === op.headers.length
-                  ? nextLines[table.delimiterLine]!
-                  : `| ${op.headers.map(() => '---').join(' | ')} |${eol}`;
-              const headerLine = `| ${op.headers.join(' | ')} |${eol}`;
-              const rowLines = op.rows.map((r) => `| ${r.join(' | ')} |${eol}`);
+              const headerCells = splitTableCells(nextLines[table.headerLine]!);
+              const delimCells = splitTableCells(nextLines[table.delimiterLine]!);
+              const padded =
+                delimCells.length > 0 &&
+                delimCells.every((dc, c) => {
+                  const hc = headerCells[c];
+                  if (!hc) return false;
+                  const rawDelim = nextLines[table.delimiterLine]!.slice(dc.start, dc.end);
+                  const w = dc.end - dc.start;
+                  return (
+                    rawDelim.startsWith(' ') &&
+                    rawDelim.endsWith(' ') &&
+                    hc.end - hc.start === w &&
+                    table.rows.every((r) => r.cells[c] !== undefined && r.cells[c]!.end - r.cells[c]!.start === w)
+                  );
+                }) &&
+                delimCells.some((_, c) => isPaddedTableColumn(nextLines, table, c, headerCells, delimCells));
+              let headerLine: string;
+              let delimLine: string;
+              let rowLines: string[];
+              if (padded) {
+                const aligns = op.headers.map((_, c) => (delimCells[c] ? parseTableAlign(delimCells[c]!.text) : 'none'));
+                const widths = op.headers.map((h, c) => Math.max(3, h.length, ...op.rows.map((r) => r[c]!.length)));
+                headerLine = `| ${op.headers.map((h, c) => padTableCell(h, widths[c]!, aligns[c]!)).join(' | ')} |${eol}`;
+                delimLine = `| ${widths.map((w, c) => formatTableDelimiter(w, aligns[c]!)).join(' | ')} |${eol}`;
+                rowLines = op.rows.map((r) => `| ${r.map((cell, c) => padTableCell(cell, widths[c]!, aligns[c]!)).join(' | ')} |${eol}`);
+              } else {
+                delimLine =
+                  table.headers.length === op.headers.length
+                    ? nextLines[table.delimiterLine]!
+                    : `| ${op.headers.map(() => '---').join(' | ')} |${eol}`;
+                headerLine = `| ${op.headers.join(' | ')} |${eol}`;
+                rowLines = op.rows.map((r) => `| ${r.join(' | ')} |${eol}`);
+              }
               const rendered = [headerLine, delimLine, ...rowLines];
               let diffLine = table.headerLine + 1;
               let buildSample: string | null = headerLine.replace(/\r?\n$/, '');
@@ -492,6 +576,8 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
               continue;
             }
             const matchedKeys = new Set<string>();
+            const changedByLine = new Map<number, string>();
+            const changedRows: Array<{ row: LocatedTable['rows'][number]; targetCell: { text: string; start: number; end: number }; desired: string }> = [];
             for (const row of table.rows) {
               const keyCell = row.cells[keyCol];
               const targetCell = row.cells[targetCol];
@@ -501,10 +587,6 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
               matchedKeys.add(matchedKey);
               const desired = op.values[matchedKey]!;
               if (targetCell.text !== desired) {
-                const rawCell = nextLines[row.line]!.slice(targetCell.start, targetCell.end);
-                const lead = /^[ \t]*/.exec(rawCell)?.[0] ?? ' ';
-                const trail = /[ \t]*$/.exec(rawCell)?.[0] ?? ' ';
-                const formatted = `${lead || ' '}${desired}${trail || ' '}`;
                 differences.push({
                   file,
                   line: row.line + 1,
@@ -514,9 +596,57 @@ export function proveTarget(doc: TargetDocument, root: string, regions: Regions,
                   message: `table column "${table.headers[targetCol]}" for "${matchedKey}" in #${section.slug} differs from its test. Run \`skillunit proof --write\` to update it.`,
                   lines: { build: desired, skill: targetCell.text },
                 });
-                const list = spanEditsByLine.get(row.line) ?? [];
-                list.push({ id, start: targetCell.start, end: targetCell.end, replacement: formatted });
-                spanEditsByLine.set(row.line, list);
+                changedByLine.set(row.line, desired);
+                changedRows.push({ row, targetCell, desired });
+              }
+            }
+            if (changedRows.length) {
+              const headerCells = splitTableCells(nextLines[table.headerLine]!);
+              const delimCells = splitTableCells(nextLines[table.delimiterLine]!);
+              const headerCell = headerCells[targetCol];
+              const delimCell = delimCells[targetCol];
+              const delimRaw = delimCell ? nextLines[table.delimiterLine]!.slice(delimCell.start, delimCell.end) : '';
+              const hasDelimPadding = delimRaw.startsWith(' ') && delimRaw.endsWith(' ');
+              const delimRawLen = delimCell ? delimCell.end - delimCell.start : 0;
+              const align = delimCell ? parseTableAlign(delimCell.text) : 'none';
+              const pushSpan = (lineIdx: number, start: number, end: number, replacement: string) => {
+                const list = spanEditsByLine.get(lineIdx) ?? [];
+                list.push({ id, start, end, replacement });
+                spanEditsByLine.set(lineIdx, list);
+              };
+
+              if (isPaddedTableColumn(nextLines, table, targetCol, headerCells, delimCells) && headerCell && delimCell) {
+                const newInnerWidth = Math.max(
+                  3,
+                  headerCell.text.length,
+                  ...table.rows.map((r) => (changedByLine.get(r.line) ?? r.cells[targetCol]!.text).length),
+                );
+                if (newInnerWidth === delimRawLen - 2) {
+                  for (const { row, targetCell, desired } of changedRows) {
+                    pushSpan(row.line, targetCell.start, targetCell.end, ` ${padTableCell(desired, newInnerWidth, align)} `);
+                  }
+                } else {
+                  pushSpan(table.headerLine, headerCell.start, headerCell.end, ` ${padTableCell(headerCell.text, newInnerWidth, align)} `);
+                  pushSpan(table.delimiterLine, delimCell.start, delimCell.end, ` ${formatTableDelimiter(newInnerWidth, align)} `);
+                  for (const row of table.rows) {
+                    const cell = row.cells[targetCol]!;
+                    const nextText = changedByLine.get(row.line) ?? cell.text;
+                    pushSpan(row.line, cell.start, cell.end, ` ${padTableCell(nextText, newInnerWidth, align)} `);
+                  }
+                }
+              } else {
+                for (const { row, targetCell, desired } of changedRows) {
+                  const rawCell = nextLines[row.line]!.slice(targetCell.start, targetCell.end);
+                  let formatted: string;
+                  if (hasDelimPadding && targetCell.end - targetCell.start === delimRawLen && desired.length <= delimRawLen - 2) {
+                    formatted = ` ${padTableCell(desired, delimRawLen - 2, align)} `;
+                  } else {
+                    const lead = /^[ \t]*/.exec(rawCell)?.[0] ?? ' ';
+                    const trail = /[ \t]*$/.exec(rawCell)?.[0] ?? ' ';
+                    formatted = `${lead.length > 1 ? ' ' : lead || ' '}${desired}${trail.length > 1 ? ' ' : trail || ' '}`;
+                  }
+                  pushSpan(row.line, targetCell.start, targetCell.end, formatted);
+                }
               }
             }
             const missingKeys = Object.keys(op.values).filter((k) => !matchedKeys.has(k));
@@ -720,7 +850,7 @@ export function proveSingleTargetUnit(
   root: string,
   unit: PassedUnit,
   write: boolean,
-  options: { hasConfig?: boolean } = {},
+  options: { hasConfig?: boolean; updateHint?: string } = {},
 ): { ok: boolean; written: boolean; error?: string } {
   const { file, heading } = parseTarget(unit.target!);
   let full = root;
@@ -771,14 +901,10 @@ export function proveSingleTargetUnit(
   if (!res.problems.length) {
     return { ok: true, written: res.file.state === 'written' };
   }
+  const updateHint = options.updateHint ?? 'Set `SKILLUNIT_WRITE=1` when running your tests to update it.';
   const formatted = res.problems
     .map((p) => {
-      const msg = options.hasConfig
-        ? p.message
-        : p.message.replace(
-            'Run `skillunit proof --write` to update it.',
-            'Run `vitest run -u` (or set `SKILLUNIT_WRITE=1`) to update it.',
-          );
+      const msg = options.hasConfig ? p.message : p.message.replace('Run `skillunit proof --write` to update it.', updateHint);
       const loc = p.line ? `${p.file}:${p.line}` : p.file;
       if (!p.lines) return `${loc}: ${msg}`;
       return `${loc}: ${msg}\n  Expected: ${p.lines.build ?? '(empty)'}\n  Actual:   ${p.lines.skill ?? '(empty)'}`;

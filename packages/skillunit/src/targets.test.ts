@@ -829,6 +829,112 @@ it('syncs fenced code blocks from executable #region skill:<id> blocks with u.sy
   expect(missingRegion.proof().problems[0]?.message).toContain('region `skill:missing-reg` not found');
 });
 
+it('preserves Prettier/oxfmt column alignment in padded tables for keyed and full u.syncTable', async () => {
+  const prettier = await import('prettier');
+  const formatMd = (md: string) => prettier.format(md, { parser: 'markdown' });
+
+  // 1. Keyed column sync: value grows wider, shrinks narrower, and stays within existing width (with right/center alignment).
+  const padded = await formatMd(
+    [
+      '# CLI',
+      '',
+      '## Render options',
+      '',
+      '| Flag | Default | Count | Note |',
+      '| :--- | --- | ---: | :---: |',
+      '| `--quality` | `standard` | 10 | ok |',
+      '| `--format` | `mp4` | 1000 | longer |',
+      '',
+    ].join('\n'),
+  );
+
+  // 1a. Value grows wider (`ultra-high` > `standard`): header, delimiter, and all rows in `Default` grow to stay Prettier-clean.
+  const grew = await project(
+    ({ unit }) => {
+      unit('opts', { target: `${target}#render-options` }, (u) => {
+        u.syncTable({ keyColumn: 'Flag', column: 'Default', values: { '--quality': '`ultra-high`', '--format': '`webm`' } });
+        u.syncTable({ keyColumn: 'Flag', column: 'Count', values: { '--quality': '50000' } });
+      });
+    },
+    { files: { [file]: padded } },
+  );
+  expect(grew.proof({ write: true }).ok, JSON.stringify(grew.proof().problems)).toBe(true);
+  const grewContent = grew.read(file);
+  expect(grewContent).toBe(await formatMd(grewContent));
+  expect(grewContent).toContain('| `--quality` | `ultra-high` | 50000 |   ok   |');
+  expect(grewContent).toContain('| `--format`  | `webm`       |  1000 | longer |');
+
+  // 1b. Value shrinks (`standard` -> `low`, header `Default` becomes widest at 7): column shrinks cleanly to Prettier width.
+  const shrunk = await project(
+    ({ unit }) => {
+      unit('opts', { target: `${target}#render-options` }, (u) => {
+        u.syncTable({ keyColumn: 'Flag', column: 'Default', values: { '--quality': '`low`' } });
+      });
+    },
+    { files: { [file]: padded } },
+  );
+  expect(shrunk.proof({ write: true }).ok).toBe(true);
+  const shrunkContent = shrunk.read(file);
+  expect(shrunkContent).toBe(await formatMd(shrunkContent));
+  expect(shrunkContent).toContain('| Default |');
+  expect(shrunkContent).toContain('| ------- |');
+
+  // 1c. Value changes within existing column width (`mp4` -> `webm`, `standard` stays widest): untouched rows stay byte-identical.
+  const sameWidth = await project(
+    ({ unit }) => {
+      unit('opts', { target: `${target}#render-options` }, (u) => {
+        u.syncTable({ keyColumn: 'Flag', column: 'Default', values: { '--format': '`webm`' } });
+      });
+    },
+    { files: { [file]: padded } },
+  );
+  expect(sameWidth.proof({ write: true }).ok).toBe(true);
+  const sameWidthContent = sameWidth.read(file);
+  expect(sameWidthContent).toBe(await formatMd(sameWidthContent));
+
+  // 2. Full table sync on a padded table stays Prettier-clean and preserves column alignment.
+  const fullSync = await project(
+    ({ unit }) => {
+      unit('opts', { target: `${target}#render-options` }, (u) => {
+        u.syncTable({
+          headers: ['Flag', 'Default', 'Count', 'Note'],
+          rows: [
+            ['`--quality`', '`ultra-high`', '42', 'ok'],
+            ['`--format`', '`mov`', '10000', 'alpha'],
+          ],
+        });
+      });
+    },
+    { files: { [file]: padded } },
+  );
+  expect(fullSync.proof({ write: true }).ok).toBe(true);
+  const fullContent = fullSync.read(file);
+  expect(fullContent).toBe(await formatMd(fullContent));
+
+  // 3. Irregular hand-padded table where one row overflows delimiter: editing a padded row keeps its pipe aligned to the delimiter.
+  const irregular = [
+    '# Lambda',
+    '',
+    '## Deploy',
+    '',
+    '| Flag            | Default                         | Description            |',
+    '| --------------- | ------------------------------- | ---------------------- |',
+    '| `--concurrency` | unset (keeps existing on redeploy) | Lambda concurrency  |',
+    '| `--memory`      | `10240`                         | Lambda memory in MB    |',
+    '',
+  ].join('\n');
+  const irregSync = await project(
+    ({ unit }) => {
+      unit('deploy', { target: `${target}#deploy` }, (u) => {
+        u.syncTable({ keyColumn: 'Flag', column: 'Default', values: { '--memory': '`4096`' } });
+      });
+    },
+    { files: { [file]: irregular } },
+  );
+  expect(irregSync.proof({ write: true }).ok).toBe(true);
+  expect(irregSync.read(file)).toContain('| `--memory`      | `4096`                          | Lambda memory in MB    |');
+});
+
 it.each([
   'Unclosed <!-- su:frame --> inline',
   'Stray <!-- /su --> closing',

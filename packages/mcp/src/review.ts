@@ -279,7 +279,7 @@ export const PROTECT_ALL_METHOD: readonly string[] = [
 export const PROTECT_ALL_THEN: readonly string[] = [
   'Prefer `#heading` targets (`target: "file.md#section-slug"`, zero HTML comments) over comment markers, and never mirror hand-written prose in `sync*` or `u.markdown()`.',
   TESTS_WHERE_CHECKED,
-  'For Vitest repos using only `target` units, zero-config mode works directly with `vitest run` (`vitest run -u` updates synced structures in place) without `skillunit.yaml`; when using `skillunit.yaml` (`setup()`/`ask()`/`skillunit proof`), keep SkillUnit tests outside the default unit-test glob and run them from `proof.run`.',
+  'For Node test runners (Vitest, `node:test`, Jest, Bun, Mocha, Jasmine, Playwright) using only `target` units, zero-config mode works directly with the runner (`vitest run -u`, `jest -u`, `node --test --test-update-snapshots`, or `SKILLUNIT_WRITE=1` updates synced structures in place) without `skillunit.yaml`; when using `skillunit.yaml` (`setup()`/`ask()`/`skillunit proof`), keep SkillUnit tests outside the default unit-test glob and run them from `proof.run`.',
 ];
 
 /** The report Protect the rest asks for. */

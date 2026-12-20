@@ -136,7 +136,7 @@
     "jasmine": "*",
     "mocha": "*",
     "typescript": "*",
-    "vitest": ">=5"
+    "vitest": "*"
   },
   "peerDependenciesMeta": {
     "@jest/globals": {

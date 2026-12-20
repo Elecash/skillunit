@@ -169,7 +169,7 @@ describe('review.md', () => {
     );
   });
 
-  unit('protect-the-rest', { when: `the user chose ${PROTECT_BUTTONS.rest} or ${PROTECT_BUTTONS.all}, in the App or in the chat.` }, async (u) => {
+  unit('protect-the-rest', { when: `the user chose ${PROTECT_BUTTONS.rest} or ${PROTECT_BUTTONS.all}, in the App or in the chat.`, values: { writeEnv: 1 } }, async (u) => {
     const { data } = await built();
     const message = buildProtectAllMessage(data.review, FILES);
     expect(message).toContain(data.review.reviewId);

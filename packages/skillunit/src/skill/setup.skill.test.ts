@@ -93,8 +93,8 @@ describe('setup.md', () => {
   );
 
   unit('zero-config-target-tests', {
-    when: 'verifying or syncing an existing Markdown skill inside Vitest without `setup()` or decision-model questions.',
-    do: 'import `unit` from `skillunit/vitest` directly inside a normal Vitest test file with heading targets (`target: "skills/my-skill/SKILL.md#section"`): no `skillunit.yaml`, no separate Vitest config, and no cache files are needed. `vitest run` fails on drift and `vitest run -u` (or `SKILLUNIT_WRITE=1`) updates `u.syncCodeBlock()`, `u.syncTable()`, and `u.syncList()` in place.',
+    when: 'verifying or syncing an existing Markdown skill inside a Node test runner (Vitest, `node:test`, Jest, Bun, Mocha, Jasmine, Playwright) without `setup()` or decision-model questions.',
+    do: 'import `unit` from the runner entry (for example `skillunit/vitest`, `skillunit/node-test`, `skillunit/jest`, or `skillunit/bun`) directly inside a normal test file with heading targets (`target: "skills/my-skill/SKILL.md#section"`): no `skillunit.yaml`, no separate runner config, and no cache files are needed. Running the tests fails on drift, and `vitest run -u`, `jest -u`, `node --test --test-update-snapshots`, or `SKILLUNIT_WRITE=1` updates `u.syncCodeBlock()`, `u.syncRegion()`, `u.syncTable()`, `u.syncList()`, and `u.syncMatch()` in place.',
     evenWhen: 'the repository has no `skillunit.yaml` yet: add `skillunit.yaml` only when you want whole-file `setup()` builds, cross-file `skillunit proof` reports, or decision-model `ask()` checks.',
   });
 

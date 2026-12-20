@@ -6,13 +6,13 @@
  */
 import { it, type TestContext } from 'node:test';
 import { createUnit, ownFile, runSteps, SKIPPED, testOf } from './unit/create.js';
-import { removeUnit, writeUnit } from './unit/write.js';
+import { nodeUnitOptions } from './unit/write.js';
 
 ownFile(import.meta.url);
 
 export const { unit, ask, setup } = createUnit<TestContext>(it as never, {
-  write: writeUnit,
-  remove: removeUnit,
+  ...nodeUnitOptions({ updateHint: 'Run `node --test --test-update-snapshots` (or set `SKILLUNIT_WRITE=1`) to update it.' }),
+  isUpdate: () => process.execArgv.includes('--test-update-snapshots'),
   // Node takes the options of a test before its function.
   test: (register, title, steps, ...options) =>
     void (register as (...args: unknown[]) => unknown)(

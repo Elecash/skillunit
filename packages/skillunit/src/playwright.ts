@@ -7,13 +7,12 @@
  */
 import { test as it, type TestInfo } from '@playwright/test';
 import { createUnit, ownFile, runSteps, SKIPPED } from './unit/create.js';
-import { removeUnit, writeUnit } from './unit/write.js';
+import { nodeUnitOptions } from './unit/write.js';
 
 ownFile(import.meta.url);
 
 export const { unit, ask, setup } = createUnit<TestInfo>(it as never, {
-  write: writeUnit,
-  remove: removeUnit,
+  ...nodeUnitOptions(),
   // Playwright takes the details of a test before its function, whose first parameter must be a
   // destructuring pattern: it says which fixtures the test needs, and this one needs none.
   test: (register, title, steps, ...details) =>

@@ -6,11 +6,14 @@
  */
 import { it } from 'bun:test';
 import { createUnit, ownFile } from './unit/create.js';
-import { removeUnit, writeUnit } from './unit/write.js';
+import { nodeUnitOptions } from './unit/write.js';
 
 ownFile(import.meta.url);
 
-export const { unit, ask, setup } = createUnit<undefined>(it as never, { write: writeUnit, remove: removeUnit });
+export const { unit, ask, setup } = createUnit<undefined>(
+  it as never,
+  nodeUnitOptions({ updateHint: 'Set `SKILLUNIT_WRITE=1` when running `bun test` to update it.' }),
+);
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';

@@ -7,7 +7,7 @@
  */
 import { createUnit, ownFile, testOf, type UnitSteps } from './unit/create.js';
 import { globalIt } from './unit/global-it.js';
-import { removeUnit, writeUnit } from './unit/write.js';
+import { nodeUnitOptions } from './unit/write.js';
 
 ownFile(import.meta.url);
 
@@ -44,8 +44,7 @@ try {
 export const { unit, ask, setup } = createUnit<JasmineContext>(
   globalIt('jasmine', (g) => ({ it: g.it, skip: g.xit, only: g.fit })),
   {
-    write: writeUnit,
-    remove: removeUnit,
+    ...nodeUnitOptions(),
     test: (register, title, steps, ...rest) =>
       void register(
         title,
