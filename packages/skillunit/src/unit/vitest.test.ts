@@ -306,18 +306,18 @@ question('which-file', { file: 'features/index.md', scenario: 's.', question: 'W
         `  u.syncCodeBlock('sh', 'demo --new');`,
         `  u.syncRegion({ lang: 'ts' });`,
         `});`,
-        `unit('components', { target: 'SKILL.md#components' }, (u) => {`,
+        `unit('components', { target: 'SKILL.md#components', ask: { scenario: 'User wants Lambda slug.', question: 'Which slug?', options: { lambda: 'aws-lambda', other: 'lambda' }, expect: 'lambda' } }, (u) => {`,
         `  expect(u.section.table('Slug')).toEqual(['aws-lambda']);`,
         `  u.syncTable({ keyColumn: 'Slug', column: 'Icon', values: { 'aws-lambda': '<img src="new.svg" />' } });`,
         `});`,
       ].join('\n'),
     );
 
-    const runVitest = (args: string[]) =>
+    const runVitest = (args: string[], extraEnv: Record<string, string | undefined> = {}) =>
       spawnSync(process.execPath, [VITEST, ...args], {
         cwd: root,
         encoding: 'utf8',
-        env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', SKILLUNIT_PROOF: undefined, SKILLUNIT_WRITE: undefined },
+        env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', SKILLUNIT_PROOF: undefined, SKILLUNIT_WRITE: undefined, ...extraEnv },
       });
 
     // 1. Plain `vitest run` fails on drift and leaves SKILL.md untouched (and creates no tmp/ or sidecar files).
@@ -344,10 +344,16 @@ question('which-file', { file: 'features/index.md', scenario: 's.', question: 'W
     const clean = runVitest(['run']);
     expect(clean.status, clean.stdout + clean.stderr).toBe(0);
 
-    // 4. Even when `skillunit.yaml` is present, normal `vitest run` on target units writes no cache files.
+    // 4. Even when `skillunit.yaml` is present and a target unit declares `ask`, normal `vitest run` writes no cache files.
     writeFileSync(join(root, 'skillunit.yaml'), 'skill: .\nproof:\n  units: ./tmp/skill-units\n');
     const withConfig = runVitest(['run']);
     expect(withConfig.status, withConfig.stdout + withConfig.stderr).toBe(0);
     expect(existsSync(join(root, 'tmp'))).toBe(false);
+
+    // 5. Under `SKILLUNIT_PROOF=1` (used by `skillunit proof`/`test`/`check`), records including `ask` ARE written.
+    const underProof = runVitest(['run'], { SKILLUNIT_PROOF: '1' });
+    expect(underProof.status, underProof.stdout + underProof.stderr).toBe(0);
+    const written = readdirSync(join(root, 'tmp/skill-units'));
+    expect(written.some((n) => n.startsWith('components.'))).toBe(true);
   });
 });

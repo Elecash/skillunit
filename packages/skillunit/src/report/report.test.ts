@@ -401,5 +401,54 @@ describe('reporters', () => {
       expect(render(report, 'github', options)).toContain(`::notice title=SkillUnit proof::${line}\n`);
       expect(render(report, 'junit', options)).toContain(`<system-out>${line}</system-out>`);
     });
+
+    it('table and github: renders --baseline lift and flags redundant questions without failing the run', () => {
+      const baseReport = buildReport('test', {
+        units,
+        test: {
+          ...test,
+          ok: true,
+          baseline: true,
+          problems: [],
+          requests: [
+            {
+              ...test.requests[0]!,
+              verdicts: [
+                {
+                  ...test.requests[0]!.verdicts[0]!,
+                  baseline: { answer: 'none', expectedProb: 0.12, pass: false, lift: 0.83, redundant: false },
+                },
+                {
+                  ...test.requests[0]!.verdicts[1]!,
+                  borderline: false,
+                  confidence: 0.94,
+                  expectedProb: 0.94,
+                  baseline: { answer: 'yes', expectedProb: 0.9, pass: true, lift: 0.04, redundant: true },
+                },
+              ],
+            },
+          ],
+          summary: {
+            tests: 2,
+            passed: 2,
+            borderline: 0,
+            skipped: 0,
+            leftOut: 0,
+            baseline: { measured: 2, passed: 1, redundant: 1, avgLift: 0.435 },
+            usage: { input_tokens: 3000, output_tokens: 300 },
+          },
+        },
+      });
+      const out = render(baseReport, 'table', options);
+      expect(out).toContain('· with --baseline');
+      expect(out).toContain('post-retry  stop 0.92  (no-skill 0.12, lift +83%)');
+      expect(out).toContain('~ src/retry.skill.test.ts:12  get-retry  yes P(yes) 0.94  (no-skill 0.90, lift +4%, redundant)');
+      expect(out).toContain('passed without the skill too (yes, expected prob 0.90, lift +4%)');
+      expect(out).toContain('baseline 1/2 passed without skill · avg lift +44% · 1 redundant');
+      expect(out).toContain('OK  test 2/2 passed (1 redundant)');
+
+      const gh = render(baseReport, 'github', options);
+      expect(gh).toContain('::warning file=src/retry.skill.test.ts,line=12,title=SkillUnit test%3A get-retry passed without skill::');
+    });
   });
 });

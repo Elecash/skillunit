@@ -32,6 +32,7 @@ or the list of entries when it finds none or several.
 | `--changed` | test, check | ask only the questions about what changed in git since `--base` |
 | `--base <ref>` | test, check | with `--changed`: the ref whose merge base with HEAD the working tree is compared with |
 | `--advisory` | test, check | report a question that fails, and do not fail the run for it; see [Exit codes](#exit-codes) |
+| `--baseline` | test, check | also ask each skill question without the skill text, to measure the skill's lift and flag redundant questions that already pass without it |
 | `--provider <name>` | test, check | the decision model provider, `typesafe`, `openai`, `gemini` or `cloudflare`, instead of the one in the settings, with its default model unless `--model` is given too |
 | `--model <name>` | test, check | the model of the provider in use (defaults: `jev-latest` for `typesafe`, `gpt-6-luna` for `openai`, `gemini-decision-1` for `gemini`, `@cf/cloudflare/clef` for `cloudflare`; `cloudflare` also takes short aliases `clef`, `clef-flash` and `clef-omni`) |
 | `--choice`, `--yes`, `--no`, `--margin <0-1>` | test, check | thresholds, as in the [configuration](configuration.md): `--yes` 0.5 or more and `--no` under 0.5, so a yes/no question passes only on the answer it expects |

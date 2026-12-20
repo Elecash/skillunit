@@ -1,36 +1,102 @@
 # SkillUnit
 
-[![CI](https://github.com/Elecash/skillunit/actions/workflows/ci.yml/badge.svg)](https://github.com/Elecash/skillunit/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/skillunit)](https://www.npmjs.com/package/skillunit) [![Docs](https://img.shields.io/badge/docs-skillunit.dev-4ADE80)](https://skillunit.dev/docs/)
+[![CI](https://github.com/Elecash/skillunit/actions/workflows/ci.yml/badge.svg)](https://github.com/Elecash/skillunit/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/skillunit)](https://www.npmjs.com/package/skillunit) [![MCP](https://img.shields.io/npm/v/%40skillunit%2Fmcp?label=%40skillunit%2Fmcp)](https://www.npmjs.com/package/@skillunit/mcp) [![Docs](https://img.shields.io/badge/docs-skillunit.dev-4ADE80)](https://skillunit.dev/docs/)
 
-### SkillUnit generates your agent skill (`SKILL.md`) from your tests.
+### Catch outdated agent instructions (`SKILL.md`) before they reach your users.
 
-**[Website & Documentation: skillunit.dev](https://skillunit.dev)** · **[Example skill](https://skillunit.dev/docs/example/)**
+**[Website & Documentation: skillunit.dev](https://skillunit.dev)** · **[Benchmarks](https://skillunit.dev/benchmarks/)** · **[Audit MCP (`@skillunit/mcp`)](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme)** · **[Example skill](https://skillunit.dev/docs/example/)**
 
-SkillUnit is for skills that describe code, such as a library, an API, a CLI or an SDK. You write unit tests with your favorite runner and SkillUnit generates a skill from them. This way your skill is always up to date against your API, it is type-checked, and the examples in the skill are always validated.
+Audit an existing `SKILL.md` against your source code with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme). It adds no dependencies to your repository, needs no config, and works with any language (TypeScript, Python, Go, Rust, or anything else). Every reported contradiction cites lines from the skill and the code.
 
-It works in two layers, and each covers what the other cannot:
-- **Proof** covers your code: a default value, what an error carries, the shape of your API. You check your code and you get a skill in markdown format.
-- **Test** covers descriptions: everything else that is not code like library's philosophy, best practices or guidelines. A decision model reads the skill and has to reach the right answer. **Test** says the skill is clear enough to be understood.
+To catch drift in CI, tie sections of your existing `SKILL.md` to unit tests with `skillunit` (targeting Markdown headings with no HTML comments, or building whole skills from tests). For prose rules that unit tests cannot check, run `skillunit test --baseline` to see whether the skill changes the model's answer compared to general knowledge alone.
 
-Compatibility
-- [Runners](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#runners): Vitest, `node:test`, Jest, Mocha, Jasmine, Bun, Playwright Test and Cypress.
-- [Decision Models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models): TypeSafe, OpenAI, Gemini and Cloudflare (Clef).
+In [a study of nine active 2026 repositories](https://skillunit.dev/benchmarks/) (1,728 runs on Claude Opus 5.5 and Sonnet 5.5), SkillUnit-protected skills reached 78% accuracy compared to 48% with the existing hand-written skills, and full builds cut average prompt tokens by 61% (7.9k vs. 20.4k, up to 85% less on large skills). On drifted APIs, SkillUnit reached 77% while stale prose dropped to 15%, worse than no skill at all (18%).
 
-**SKILLUNIT DOES NOT CHECK WHETHER AN AGENT FOLLOWS THE SKILL.** No check can promise that: an
-agent can read a true and clear skill and still do something else. SkillUnit checks the skill itself.
+Compatibility:
+- **Audit MCP (`@skillunit/mcp`)**: any language, any repo (Claude Code, Codex, Grok Build, VS Code, Gemini CLI, Antigravity, Claude Desktop, Windsurf).
+- **[Test runners](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#runners)**: Vitest, `node:test`, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, or any language via the JSON contract.
+- **[Decision models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models)**: TypeSafe, OpenAI (`gpt-6-luna`), Gemini (`gemini-decision-1`), and Cloudflare Workers AI (Clef).
 
-In [a study of six projects](https://skillunit.dev/benchmarks/), GPT-4.1 passed 104 of 144 runs with full skills built from tests and 102 of 144 when SkillUnit only updated marked `target` blocks inside each project's existing skill (keeping 80% of the original lines untouched), compared to 71 with the existing skills alone. The study also shows blind scores across two models, which changes CI caught, and what each check cost.
+**SKILLUNIT DOES NOT CHECK WHETHER AN AGENT FOLLOWS THE SKILL.** No check can promise that: an agent can read a true and clear skill and still do something else. SkillUnit checks the skill itself.
+
+## Audit your existing `SKILL.md` (zero dependencies)
+
+Add [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme) to your coding agent. Nothing is added to your repository, and the server only reads files (it never runs code or writes):
+
+```sh
+npx add-mcp @skillunit/mcp --name skillunit-audit
+```
+
+Then ask your agent:
+
+```
+Audit the skills in this repository against the code with the SkillUnit Audit tools.
+Follow the method that audit_start returns, and show me the review at the end.
+```
+
+The server checks that every reported contradiction cites lines that exist in the skill and the code, then opens a review where you accept or skip each finding. Pick **Fix only** to apply the Markdown edits with no repo dependencies, or **Fix & protect** to add SkillUnit tests so those sections stay in sync.
 
 ## Quick start
 
-SkillUnit is made to be used by your coding agent. Install the package, and the skill that teaches the agent to use it, with [skills.sh](https://skills.sh):
+To keep `SKILL.md` in sync from your test suite and CI, install the package and the agent skill with [skills.sh](https://skills.sh):
 
 ```sh
 npm install --save-dev skillunit
 npx skills add https://github.com/Elecash/skillunit --skill skillunit
 ```
 
-Then ask the agent:
+### Keep an existing document (no HTML comments, zero config)
+
+Target any Markdown heading (`target: './SKILL.md#export-formats'`) without adding HTML comments to your skill or README. Human prose stays in Markdown:
+
+```md
+## Export formats
+
+Every command defaults to `json` output unless `--format` is passed.
+
+| Format | Default extension | Notes |
+| --- | --- | --- |
+| `csv` | `.csv` | Tabular spreadsheet output |
+| `json` | `.json` | Machine-readable records |
+```
+
+Check prose with `u.section`, sync inline counts or defaults with `u.syncMatch`, keep code examples executable and type-checked with `u.syncRegion`, and sync code-derived columns, tables, lists, or code blocks in place without touching human descriptions:
+
+```ts
+import { unit } from 'skillunit/vitest';
+import { expect } from 'vitest';
+import { DEFAULT_FORMAT, EXPORT_FORMATS, FORMAT_EXT } from './src/export.js';
+
+unit('export-formats', { target: './SKILL.md#export-formats' }, (u) => {
+  u.syncMatch(/defaults to `[a-z]+`/, `defaults to \`${DEFAULT_FORMAT}\``);
+  expect(u.section.table().column('Format').codes()).toEqual(EXPORT_FORMATS);
+  u.syncTable({ keyColumn: 'Format', column: 'Default extension', values: FORMAT_EXT });
+});
+```
+
+Under Node test runners (Vitest, `node:test`, Jest, Bun, Mocha, Jasmine, Playwright), `target` units run with no `skillunit.yaml`: `npx vitest run` fails on drift, and `npx vitest run -u` (or `npx skillunit proof --write` with `skillunit.yaml`) updates synced tables, code blocks, and lists in place. See [target sections and optional inline slots](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#update-one-block). No model key, `setup()`, or HTML comments are required.
+
+### Measure skill lift with `--baseline`
+
+For rules and guidelines that unit tests cannot prove, attach closed `ask()` questions and run them with `--baseline`:
+
+```sh
+npx skillunit test --baseline
+```
+
+SkillUnit asks each question twice in parallel, once with your skill and once with `skill: null`. The report shows the lift over general knowledge and warns on rules the model already passed without reading the skill:
+
+```
+    retry-idempotent-only  rule
+      test   ~ src/skill/retries.test.ts:149  post-no-retry  no-retry 1.00  (no-skill 0.54, lift +46%, redundant)
+      test   ✓ src/skill/retries.test.ts:149  put-may-retry  retry 0.97  (no-skill 0.11, lift +86%)
+
+  10 tests · baseline 1/10 passed without skill · avg lift +69% · 1 redundant
+```
+
+### Or generate a whole skill from tests
+
+Ask your coding agent:
 
 ```
 Add SkillUnit to this project and write a skill for it in skills/<my-skill>.
@@ -50,37 +116,6 @@ npx skillunit check             # asks the decision model
 The second command needs a decision model and its credentials. SkillUnit has adapters for [TypeSafe](https://typesafe.ai), the default, [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions), [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) and [Cloudflare Workers AI (Clef)](https://developers.cloudflare.com/workers-ai/models/clef/), and takes one of your own: see [Decision models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models).
 
 To set a project up by hand, see [Setting up by hand](https://github.com/Elecash/skillunit/blob/main/docs/index.md#setting-up-by-hand).
-
-## Keep an existing document
-
-Target any Markdown heading (`target: './SKILL.md#export-formats'`) with **zero HTML comments** in your skill or README — keep all human prose in Markdown.
-
-```md
-## Export formats
-
-Every command defaults to `json` output unless `--format` is passed.
-
-| Format | Default extension | Notes |
-| --- | --- | --- |
-| `csv` | `.csv` | Tabular spreadsheet output |
-| `json` | `.json` | Machine-readable records |
-```
-
-Check prose with `u.section`, sync inline counts/defaults with `u.syncMatch`, keep code examples executable & type-checked with `u.syncRegion`, and sync code-derived columns, tables, lists, or code blocks in place without touching human descriptions:
-
-```ts
-import { unit } from 'skillunit/vitest';
-import { expect } from 'vitest';
-import { DEFAULT_FORMAT, EXPORT_FORMATS, FORMAT_EXT } from './src/export.js';
-
-unit('export-formats', { target: './SKILL.md#export-formats' }, (u) => {
-  u.syncMatch(/defaults to `[a-z]+`/, `defaults to \`${DEFAULT_FORMAT}\``);
-  expect(u.section.table().column('Format').codes()).toEqual(EXPORT_FORMATS);
-  u.syncTable({ keyColumn: 'Format', column: 'Default extension', values: FORMAT_EXT });
-});
-```
-
-With Vitest, this runs with **zero config** (no `skillunit.yaml` needed): `npx vitest run` fails on drift, and `npx vitest run -u` (or `npx skillunit proof --write` with `skillunit.yaml`) updates synced tables, code blocks, and lists in place. [See target sections and optional inline slots](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#update-one-block) — no model key, `setup()`, or HTML comments required.
 
 ## How it works
 

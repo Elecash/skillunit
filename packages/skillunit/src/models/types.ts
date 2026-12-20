@@ -5,6 +5,8 @@
  * with SkillUnit.
  */
 
+export class ModelError extends Error {}
+
 export interface DecisionOption {
   id: string;
   /** What the option means. Left out, the model sees only the label. */

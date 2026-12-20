@@ -57,6 +57,22 @@ export interface Verdict {
   variants?: number[];
   /** For a test with several phrasings: whether each passed, in the same order as `variants`. */
   variantsPass?: boolean[];
+  /** With `--baseline`: how the model answered without the skill text, and the lift the skill added. */
+  baseline?: VerdictBaseline;
+}
+
+/** Result of asking the same question without the skill text (`--baseline`). */
+export interface VerdictBaseline {
+  /** The option picked without the skill, or "yes" / "no". */
+  answer: string;
+  /** Probability given to the expected answer without the skill, from 0 to 1. */
+  expectedProb: number;
+  /** Whether the question already passed without the skill. */
+  pass: boolean;
+  /** Skill lift: `verdict.expectedProb - baseline.expectedProb` (from -1 to 1). */
+  lift: number;
+  /** True when the question passed both with and without the skill (except when `expect` is `none`). */
+  redundant: boolean;
 }
 
 export interface ReaderResult {
@@ -148,6 +164,46 @@ export function buildRequest(
   const state: Record<string, unknown> = { skill: skillText };
   if (withReferences) state.references = references;
   return { instructions: instructions(false), state, questions };
+}
+
+/** Description of `none` when asking a baseline question with no skill document. */
+export const BASELINE_NONE_DESCRIPTION =
+  'None of the options above fits, or this is a tool-specific detail that cannot be known without documentation';
+
+const BASELINE_FRAMING =
+  'No skill document is provided (`skill` is null). Answer from what an AI coding agent would ' +
+  'choose using general knowledge alone. If the question asks about a tool-specific detail you ' +
+  'cannot know without documentation, or none of the options fits, answer `none`.';
+
+const BASELINE_YES_NO_FRAMING =
+  'No skill document is provided (`skill` is null). Answer from what an AI coding agent would ' +
+  'do using general knowledge alone. If the question asks about a tool-specific detail you ' +
+  'cannot know without documentation, give yes and no the same probability.';
+
+/** Framing for a `--baseline` ablation question asked without the skill text. */
+export function baselineFraming(context?: string, yesNo = false): string {
+  const base = yesNo ? BASELINE_YES_NO_FRAMING : BASELINE_FRAMING;
+  return context ? `${base} What the project is about: ${context}` : base;
+}
+
+/** Builds a `--baseline` decision request that omits the skill text and reference files. */
+export function buildBaselineRequest(tests: TestCase[], context?: string): DecisionRequest {
+  const questions: DecisionQuestion[] = [];
+  for (const test of tests) {
+    test.scenarios.forEach((scenario, i) => {
+      const question: DecisionQuestion = { id: questionKey(test, i), text: `Situation: ${scenario}\nQuestion: ${test.question}` };
+      if (test.options) {
+        question.options = [
+          ...Object.entries(test.options).map(([id, description]) => (description === null ? { id } : { id, description })),
+          { id: NONE, description: BASELINE_NONE_DESCRIPTION },
+        ];
+      } else {
+        question.instructions = baselineFraming(context, true);
+      }
+      questions.push(question);
+    });
+  }
+  return { instructions: baselineFraming(context, false), state: { skill: null }, questions };
 }
 
 /**

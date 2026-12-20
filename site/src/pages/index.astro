@@ -13,7 +13,7 @@ const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL || 'https://cloud.umami
 
 const title = 'SkillUnit — Catch Outdated Agent Instructions Before They Reach Your Users';
 const description =
-  'Keep existing SKILL.md files in sync with zero HTML comments or generate whole skills from your unit tests, and test skills and MCP servers with a decision model in CI.';
+  'Audit any SKILL.md against source code with @skillunit/mcp (zero dependencies, any language), keep sections synced from unit tests without HTML comments, and measure skill lift with --baseline in CI.';
 
 const faqs = [
   {
@@ -238,13 +238,14 @@ const models = [
           <div class="hero-copy">
             <h1>Catch outdated agent instructions before they reach your users.</h1>
             <p class="lead">
-              Keep the <code>SKILL.md</code> you already write by hand. Use your unit tests to update
-              just the blocks you mark, or generate the whole skill. CI catches changes to the flags,
-              defaults, and examples your tests cover.
+              Audit any repository's <code>SKILL.md</code> with <code>@skillunit/mcp</code>. It adds
+              no dependencies, works in any language, and verifies every cited line. When you want CI
+              to stop drift, sync sections from your unit tests without HTML comments and check lift
+              with <code>--baseline</code>.
             </p>
             <div class="cta-row">
-              <a href="/docs/" class="btn-primary">Quick Start</a>
-              <a href="#target" class="btn-secondary">Watch how it works</a>
+              <a href="#audit" class="btn-primary">Audit your SKILL.md</a>
+              <a href="/docs/" class="btn-secondary">CI &amp; Proof Docs</a>
             </div>
           </div>
 
@@ -295,7 +296,7 @@ const models = [
               </div>
             </div>
             <div class="bench-footer">
-              <span>Reads your checkout. Never runs or writes to it.</span>
+              <span>Zero repo dependencies · Any language · Read-only checkout.</span>
               <a href="https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme" class="bench-link"
                 >How it works →</a
               >
@@ -378,13 +379,12 @@ const models = [
 
         <section id="target" class="section">
           <p class="eyebrow">01 · in action</p>
-          <h2>Your SKILL.md, now always updated.</h2>
+          <h2>Your SKILL.md, synced with no HTML comments.</h2>
           <p class="section-lead">
-            Place two HTML comments around a list, table, or example in an existing
-            <code>SKILL.md</code> or <code>README.md</code>. Wrap a unit test in
-            <a href="/docs/proof/#update-one-block"><code>unit(id, &#123; target &#125;)</code></a>.
-            When the test passes, <code>skillunit proof --write</code> fills that block and leaves the
-            rest of your file untouched.
+            Target any heading in an existing <code>SKILL.md</code> or <code>README.md</code> with
+            <a href="/docs/proof/#update-one-block"><code>unit(id, &#123; target: './SKILL.md#exporting-rows' &#125;)</code></a>.
+            Sync inline counts, tables, lists, and executable <code>#region</code> examples from
+            your tests. Under Vitest it needs no config, and <code>vitest run -u</code> updates in place.
           </p>
 
           <div class="demo-walkthrough" data-active-step="1" data-playing="true">
@@ -433,11 +433,11 @@ const models = [
 <span class="demo-line" style="--i:1"><span class="hl-bright">import</span> &#123; expect &#125; <span class="hl-bright">from</span> <span class="hl-str">'vitest'</span>;</span>
 <span class="demo-line" style="--i:2"><span class="hl-bright">import</span> &#123; EXPORT_FORMATS, exportRows &#125; <span class="hl-bright">from</span> <span class="hl-str">'./src/export.js'</span>;</span>
 <span class="demo-line demo-typed" style="--i:3"> </span>
-<span class="demo-line demo-typed" style="--i:4"><span class="hl-bright">unit</span>(<span class="hl-str">'export-formats'</span>, &#123; target: <span class="hl-str">'./SKILL.md'</span> &#125;, (u) =&gt; &#123;</span>
+<span class="demo-line demo-typed" style="--i:4"><span class="hl-bright">unit</span>(<span class="hl-str">'export-formats'</span>, &#123; target: <span class="hl-str">'./SKILL.md#exporting-rows'</span> &#125;, (u) =&gt; &#123;</span>
 <span class="demo-line demo-typed" style="--i:5">  <span class="hl-bright">for</span> (<span class="hl-bright">const</span> format <span class="hl-bright">of</span> EXPORT_FORMATS) &#123;</span>
 <span class="demo-line demo-typed" style="--i:6">    expect(() =&gt; exportRows([], &#123; format &#125;)).not.toThrow();</span>
 <span class="demo-line demo-typed" style="--i:7">  &#125;</span>
-<span class="demo-line demo-typed" style="--i:8">  u.value(EXPORT_FORMATS.map((f) =&gt; <span class="hl-str">`\`$&#123;f&#125;\``</span>).join(<span class="hl-str">', '</span>));</span>
+<span class="demo-line demo-typed" style="--i:8">  u.syncMatch(/accepts .+?\./, <span class="hl-str">`accepts $&#123;EXPORT_FORMATS.map((f) =&gt; \`\\\`$&#123;f&#125;\\\`\`).join(<span class="hl-str">', '</span>)&#125;.`</span>);</span>
 <span class="demo-line demo-typed" style="--i:9">&#125;);<span class="demo-cursor" aria-hidden="true"></span></span></pre>
                 </div>
 
@@ -447,22 +447,22 @@ const models = [
                     <span class="demo-badge demo-badge-term">
                       <span class="term-state-1">idle</span>
                       <span class="term-state-2 accent">running vitest…</span>
-                      <span class="term-state-3 accent">exit 0 · no API key needed</span>
+                      <span class="term-state-3 accent">exit 0 · zero config</span>
                     </span>
                   </div>
-                  <pre class="code-body demo-term-body"><span class="term-line term-cmd"><span class="muted">$</span> <span class="term-cmd-text">npx skillunit proof --write</span><span class="term-idle-cursor" aria-hidden="true"></span></span>
-<span class="term-line term-out-1"><span class="muted">RUN</span>  vitest run export.skill.test.ts</span>
-<span class="term-line term-out-2"><span class="accent"> ✓</span> export.skill.test.ts &gt; fact export-formats <span class="muted">12ms</span></span>
-<span class="term-line term-out-3"><span class="term-building muted">Syncing slot export-formats in SKILL.md…</span><span class="term-done"><span class="accent">OK</span>  proof ok, wrote 1 file: SKILL.md</span></span></pre>
+                  <pre class="code-body demo-term-body"><span class="term-line term-cmd"><span class="muted">$</span> <span class="term-cmd-text">npx vitest run -u</span><span class="term-idle-cursor" aria-hidden="true"></span></span>
+<span class="term-line term-out-1"><span class="muted">RUN</span>  vitest run export.skill.test.ts -u</span>
+<span class="term-line term-out-2"><span class="accent"> ✓</span> export.skill.test.ts &gt; export-formats <span class="muted">12ms</span></span>
+<span class="term-line term-out-3"><span class="term-building muted">Syncing #exporting-rows in SKILL.md…</span><span class="term-done"><span class="accent">PASS</span>  1 passed · updated SKILL.md</span></span></pre>
                 </div>
               </div>
 
               <div class="code-card demo-md-card">
                 <div class="code-header demo-card-header">
-                  <span>SKILL.md <span class="muted">· your existing file</span></span>
+                  <span>SKILL.md <span class="muted">· your existing file (no markers)</span></span>
                   <span class="demo-badge demo-badge-md">
-                    <span class="md-state-1-2">waiting for build</span>
-                    <span class="md-state-3 accent">✓ slot updated in place</span>
+                    <span class="md-state-1-2">waiting for test</span>
+                    <span class="md-state-3 accent">✓ synced in place</span>
                   </span>
                 </div>
                 <pre class="code-body demo-md-body"><span class="hl-heading"># acme-cli</span>
@@ -471,11 +471,11 @@ Hand-written workflow notes and examples stay as you wrote them.
 
 <span class="hl-heading">## Exporting rows</span>
 
-<span class="demo-slot"><span class="demo-slot-empty">`--format` accepts <span class="demo-marker">&lt;!-- su:export-formats --&gt;</span>`json`, `csv`<span class="demo-marker">&lt;!-- /su --&gt;</span>.</span><span class="demo-slot-filled"><span class="demo-diff-plus">+</span>`--format` accepts <span class="demo-marker">&lt;!-- su:export-formats --&gt;</span>`json`, `csv`, `parquet`<span class="demo-marker">&lt;!-- /su --&gt;</span>.</span></span>
+<span class="demo-slot"><span class="demo-slot-empty">`--format` accepts `json`, `csv`.</span><span class="demo-slot-filled"><span class="demo-diff-plus">+</span>`--format` accepts `json`, `csv`, `parquet`.</span></span>
 
 Pipe `--stdout` into `jq` when filtering large tables.</pre>
                 <div class="demo-md-footer">
-                  <span>In CI, <code>npx skillunit proof</code> fails the PR whenever <code>EXPORT_FORMATS</code> changes without updating <code>SKILL.md</code>.</span>
+                  <span>In CI, <code>npx vitest run</code> (or <code>npx skillunit proof</code>) fails the PR whenever <code>EXPORT_FORMATS</code> changes without updating <code>SKILL.md</code>.</span>
                   <a href="/docs/example/" class="bench-link">Or generate whole files with setup() →</a>
                 </div>
               </div>
@@ -731,7 +731,8 @@ Decide: where `unit()` comes from.
             reads the built skill and answers its question with a probability for each option.
           </p>
           <p class="section-lead second-para">
-            It passes when the expected option wins: <strong>the skill is clear enough to be understood</strong>.
+            Add <code>--baseline</code> to ask every question without the skill too. It shows how
+            much the skill lifts each answer and flags rules the model already knew.
           </p>
           <div class="split-code test-split">
             <div class="code-card code-card-test">
@@ -753,9 +754,13 @@ Decide: where `unit()` comes from.
             </div>
             <div class="verdict-stack">
               <div class="card">
-                <h3>A clear rule</h3>
-                <pre class="output-box">test  <span class="accent">✓</span> post-no-retry  no-retry 1.00
-  expected:  no-retry</pre>
+                <h3>With <code>--baseline</code> ablation</h3>
+                <p>
+                  Compares each answer against general knowledge alone and flags rules the model
+                  already passes without reading the skill.
+                </p>
+                <pre class="output-box">test  <span class="accent">✓</span> put-may-retry  retry 0.97  (no-skill 0.11, lift +86%)
+test  <span class="muted">~</span> post-no-retry  no-retry 1.00  (no-skill 0.54, +46%, redundant)</pre>
               </div>
               <div class="card">
                 <h3>The same rule, made vague</h3>

@@ -43,7 +43,8 @@ function byUnit(report: CheckReport, options: ReportOptions, c: Painter, out: st
     const asked = [test.provider, model].filter(Boolean).join(' · ');
     const label = test.requests.length === 0 ? 'nothing to ask' : test.dryRun ? 'dry run: nothing sent' : asked;
     const since = test.changed ? ` · changed since ${test.changed.ref} (${test.changed.commit.slice(0, 7)})` : '';
-    header.push(`test ${test.run ? `${runLine(test.run)} · ` : ''}${label}${since}`);
+    const base = test.baseline ? ' · with --baseline' : '';
+    header.push(`test ${test.run ? `${runLine(test.run)} · ` : ''}${label}${since}${base}`);
   }
   out.push('', `${c.bold('Units')}  ${c.dim(header.join(' · '))}`);
 
@@ -107,11 +108,15 @@ function byUnit(report: CheckReport, options: ReportOptions, c: Painter, out: st
   if (proof) notes.push(proofSummary(proof, differ ? ' the tests declare' : ''));
   if (test) {
     const s = test.summary;
+    const baseNote = s.baseline
+      ? `baseline ${s.baseline.passed}/${s.baseline.measured} passed without skill · avg lift ${signedPct(s.baseline.avgLift)}${s.baseline.redundant ? ` · ${s.baseline.redundant} redundant` : ''}`
+      : '';
     notes.push(
       [
         plural(s.tests, 'test'),
         s.skipped ? `${plural(s.skipped, 'question')} left out by --changed` : '',
         s.borderline ? `${s.borderline} borderline: within ${test.thresholds.margin} of the threshold` : '',
+        baseNote,
         test.dryRun || s.tests === 0 ? '' : `${s.usage.input_tokens.toLocaleString('en-US')} in / ${s.usage.output_tokens.toLocaleString('en-US')} out tokens`,
       ]
         .filter(Boolean)
@@ -188,7 +193,14 @@ function describe(line: Line, report: CheckReport, options: ReportOptions, c: Pa
     case 'verdict': {
       const v = line.verdict;
       const place = `${v.declared ? `${shown(v.declared.file, options)}:${v.declared.line}` : skillFile(skill, line.request.file, options)}  ${v.id}`;
-      const details = !v.pass ? testFailure(v, report) : v.borderline ? [`${decidingNumber(v, report)} · borderline: the next run may fail it`] : [];
+      const details: string[] = [];
+      if (!v.pass) details.push(...testFailure(v, report));
+      else {
+        if (v.borderline) details.push(`${decidingNumber(v, report)} · borderline: the next run may fail it`);
+        if (v.baseline?.redundant) {
+          details.push(`passed without the skill too (${v.baseline.answer}, expected prob ${v.baseline.expectedProb.toFixed(2)}, lift ${signedPct(v.baseline.lift)}) · the model already knows this without reading the skill`);
+        }
+      }
       return { text: `${place}  ${answer(v, report)}`, details, short: place };
     }
     case 'request': {
@@ -207,11 +219,17 @@ function describe(line: Line, report: CheckReport, options: ReportOptions, c: Pa
   }
 }
 
+function signedPct(delta: number): string {
+  const n = Math.round(delta * 100);
+  return `${n >= 0 ? '+' : ''}${n}%`;
+}
+
 /** The answer and the number that decided it: `stop 0.92`, or `yes P(yes) 0.76` for a yes/no test. */
 function answer(v: Verdict, report: CheckReport): string {
   if (report.test?.dryRun) return 'ready';
-  if (v.refused) return 'refused';
-  return `${answered(v)} ${v.probabilities ? '' : 'P(yes) '}${v.confidence.toFixed(2)}`;
+  const base = v.baseline ? `  (no-skill ${v.baseline.expectedProb.toFixed(2)}, lift ${signedPct(v.baseline.lift)}${v.baseline.redundant ? ', redundant' : ''})` : '';
+  if (v.refused) return `refused${base}`;
+  return `${answered(v)} ${v.probabilities ? '' : 'P(yes) '}${v.confidence.toFixed(2)}${base}`;
 }
 
 /** A request as the report names it: its file, and its sections and `with` files when it has them. */
@@ -230,6 +248,7 @@ function testFailure(v: Verdict, report: CheckReport): string[] {
     `question:  ${v.question}`,
     `expected:  ${v.expect}`,
     ...(v.refused ? [`got:       nothing: the model refused to answer`] : [`got:       ${answered(v)} · ${decidingNumber(v, report)} · ${verdict}`, `           ${distribution(v)}`]),
+    ...(v.baseline ? [`baseline:  ${v.baseline.answer} (expected prob ${v.baseline.expectedProb.toFixed(2)}, lift ${signedPct(v.baseline.lift)})${v.baseline.pass ? ' · passed without the skill' : ''}`] : []),
     ...(phrasings ? [`phrasings: ${phrasings.join('  ')} (probability of "${v.expect}" for each${passed})`] : []),
   ];
 }

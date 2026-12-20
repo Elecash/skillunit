@@ -106,12 +106,12 @@ export function readTargetSection(target: string, from = process.cwd(), skillDir
 }
 
 /**
- * Target units without `ask` questions are verified inline by `verifyTargetInline` during
- * normal test runs, so skip writing record files unless `skillunit proof` (`SKILLUNIT_PROOF=1`)
- * is orchestrating the run.
+ * Target units are verified inline by `verifyTargetInline` during normal test runs, so skip
+ * writing record files unless `skillunit proof`, `skillunit test`, or `skillunit check`
+ * (`SKILLUNIT_PROOF=1`) is orchestrating the run.
  */
 export const skipTargetRecord = (record: UnitRecord): boolean =>
-  'target' in record && Boolean(record.target) && process.env.SKILLUNIT_PROOF !== '1' && !('ask' in record && record.ask?.length);
+  'target' in record && Boolean(record.target) && process.env.SKILLUNIT_PROOF !== '1';
 
 /** Shared `write`, `remove`, and inline `verifyTarget` options for Node-based test runners. */
 export function nodeUnitOptions(options: { updateHint?: string } = {}) {

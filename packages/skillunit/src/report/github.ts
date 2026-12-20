@@ -41,6 +41,10 @@ export function github(report: CheckReport, options: ReportOptions): string {
         // With `--advisory`, a question that fails is a warning: it does not fail the run.
         if (!v.pass) annotate(report.test.advisory ? 'warning' : 'error', file, line, `SkillUnit test: ${v.id}`, `${got}\nscenario: ${v.scenario}${origin ? `\n${origin}` : ''}`);
         else if (v.borderline) annotate('warning', file, line, `SkillUnit test: ${v.id} is borderline`, `passed near its threshold, so a later run may fail it: ${got}`);
+        else if (v.baseline?.redundant) {
+          const lift = Math.round(v.baseline.lift * 100);
+          annotate('warning', file, line, `SkillUnit test: ${v.id} passed without skill`, `passed without the skill too (no-skill ${v.baseline.expectedProb.toFixed(2)}, with-skill ${v.expectedProb.toFixed(2)}, lift ${lift >= 0 ? '+' : ''}${lift}%): the model already answers this without reading the skill`);
+        }
       }
     }
   }

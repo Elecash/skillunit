@@ -479,3 +479,71 @@ describe('--changed', () => {
     expect(changedSkillFiles(join(root, 'skill'), 'main').files.sort()).toEqual(['features/a.md', 'features/new.md']);
   });
 });
+
+describe('--baseline', () => {
+  it('asks skill questions a second time without the skill text, computes lift, and flags redundant passes', async () => {
+    const config = project();
+    const silent = question('silent-rule', {
+      scenarios: ['A feature is unspecified.'],
+      question: 'What does the skill say?',
+      options: { a: 'Option A', b: 'Option B' },
+      expect: 'none',
+      sections: ['Retries'],
+    });
+    const { model, calls } = stub((request) => {
+      const noSkill = request.state.skill === null;
+      if (noSkill) {
+        return {
+          'post-retry#1': { probabilities: { stop: 0.15, retry: 0.15, none: 0.7 } },
+          'post-retry#2': { probabilities: { stop: 0.1, retry: 0.2, none: 0.7 } },
+          'post-retry#3': { probabilities: { stop: 0.2, retry: 0.1, none: 0.7 } },
+          'get-ok': { probabilities: { yes: 0.88, no: 0.12 } },
+          'silent-rule': { probabilities: { a: 0.05, b: 0.05, none: 0.9 } },
+        };
+      }
+      return {
+        'post-retry#1': { probabilities: { stop: 0.95, retry: 0.03, none: 0.02 } },
+        'post-retry#2': { probabilities: { stop: 0.9, retry: 0.05, none: 0.05 } },
+        'post-retry#3': { probabilities: { stop: 0.92, retry: 0.04, none: 0.04 } },
+        'get-ok': { probabilities: { yes: 0.93, no: 0.07 } },
+        'silent-rule': { probabilities: { a: 0.05, b: 0.05, none: 0.9 } },
+      };
+    });
+
+    const report = await runAll(config, model, collected(postRetry, getOk, silent), { baseline: true });
+    expect(calls).toHaveLength(2);
+    expect(calls.some((c) => c.state.skill === null && c.instructions.includes('No skill document is provided'))).toBe(true);
+    expect(report.ok).toBe(true);
+    expect(report.baseline).toBe(true);
+
+    const [vPost, vGet, vSilent] = report.requests[0]!.verdicts;
+    expect(vPost!.baseline).toEqual({ answer: 'none', expectedProb: 0.15, pass: false, lift: 0.77, redundant: false });
+    expect(vGet!.baseline).toEqual({ answer: 'yes', expectedProb: 0.88, pass: true, lift: 0.05, redundant: true });
+    // `expect: 'none'` passing without a skill is expected, not redundant.
+    expect(vSilent!.baseline).toEqual({ answer: 'none', expectedProb: 0.9, pass: true, lift: 0, redundant: false });
+
+    expect(report.summary.baseline).toEqual({
+      measured: 3,
+      passed: 2,
+      redundant: 1,
+      avgLift: Number(((0.77 + 0.05 + 0) / 3).toFixed(4)),
+    });
+    expect(report.summary.usage).toEqual({ input_tokens: 200, output_tokens: 20 });
+  });
+
+  it('skips baseline for state-only requests and counts baseline tokens in --dry-run', async () => {
+    const config = project();
+    const { model, calls } = stub(() => ({ s: { probabilities: { yes: 0.1, no: 0.9 } } }));
+    const stateOnly = question('s', { state: { tools: ['a'] } });
+
+    const stateReport = await runAll(config, model, collected(stateOnly), { baseline: true });
+    expect(calls).toHaveLength(1);
+    expect(stateReport.requests[0]!.verdicts[0]!.baseline).toBeUndefined();
+    expect(stateReport.summary.baseline).toBeUndefined();
+
+    const dryNormal = await runAll(config, model, collected(getOk), { dryRun: true });
+    const dryBaseline = await runAll(config, model, collected(getOk), { dryRun: true, baseline: true });
+    expect(dryBaseline.baseline).toBe(true);
+    expect(dryBaseline.requests[0]!.estimatedTokens).toBeGreaterThan(dryNormal.requests[0]!.estimatedTokens);
+  });
+});

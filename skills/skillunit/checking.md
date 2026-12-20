@@ -10,7 +10,7 @@ What each command checks, the options it takes, and what it reports.
 
 When: an agent runs a command of `skillunit` with options.
 
-Value: `proof` takes `--compact`, `--write` and `--no-run`. `test` and `check` take `--compact`, `--no-run`, `--base`, `--dry-run`, `--changed`, `--advisory`, `--provider`, `--model`, `--choice`, `--yes`, `--no` and `--margin`. Each of them also takes `--config`, `--skill`, `--reporter` and `--json`. Any other option is refused, with exit code 2.
+Value: `proof` takes `--compact`, `--write` and `--no-run`. `test` and `check` take `--compact`, `--no-run`, `--base`, `--dry-run`, `--changed`, `--advisory`, `--baseline`, `--provider`, `--model`, `--choice`, `--yes`, `--no` and `--margin`. Each of them also takes `--config`, `--skill`, `--reporter` and `--json`. Any other option is refused, with exit code 2.
 
 ### fact: proof-compares
 
@@ -83,6 +83,12 @@ Value: `skillunit` exits with 0 when every check passed, borderline verdicts inc
 When: CI asks the questions, and a question that fails should not block the merge.
 
 Value: with `--advisory`, a question that fails is reported as it is without it, and does not fail the run: `check` exits with 0 when only questions failed (1 without the flag) and with 1 when the proof fails, and `test` with 0. What is not a verdict still fails it: a provider that answers with an error exits with 1. The status line ends with `, advisory`, so a green run is not read as questions that passed; the `github` reporter writes those failures as warnings, and the JSON report has `advisory: true` in `test`. It is a flag only, with no key in `skillunit.yaml`, so it shows where CI calls the command.
+
+### fact: baseline
+
+When: an agent checks whether the skill changes the decision model's answers to `ask()` questions.
+
+Value: `--baseline` asks each skill-file question a second time with `skill: null` (general knowledge alone), reports the no-skill probability and lift on every verdict, and warns on questions that already pass without the skill without failing the run. State-only questions skip the baseline.
 
 ### fact: reporters
 

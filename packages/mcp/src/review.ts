@@ -143,11 +143,11 @@ export const PROOF_COMMAND = 'skillunit proof' as const;
 export const OWN_CHECKS =
   "Before you report, run the project's own checks on what you changed (its formatter, linter, type-check and tests, whichever it has) and fix what fails." as const;
 
-/** What Fix only leaves unchecked: the server checks the citations of a finding, not the text of its fix. */
-export const FIX_UNCHECKED = "Fix only applies the agent's text as written: nothing checks it against the code." as const;
+/** What Fix only does: zero repo dependencies, applies the accepted Markdown fixes directly. */
+export const FIX_UNCHECKED = 'Fix only applies the accepted Markdown replacements with no repo dependencies. Future drift is not checked automatically.' as const;
 
 /** The same, as the App's Fix only says it. */
-export const FIX_UNCHECKED_SHORT = "Apply the agent's text as written. Nothing checks it against the code." as const;
+export const FIX_UNCHECKED_SHORT = 'Apply the accepted Markdown fixes with no dependencies added to your repo. Future drift will not be checked automatically.' as const;
 
 /** The outcomes the App offers after the review, in its order, each with the line under it. */
 export const CHOICES = {

@@ -5,12 +5,15 @@
  * adapter sends them: a choice question becomes a `choice`, a yes/no question a `predicate`.
  * OpenAI's `confidence` field is left out: SkillUnit judges every choice on its probabilities.
  */
-import type { DecisionAnswer, DecisionModel, DecisionRequest, DecisionResult } from './types.js';
+import { ModelError, type DecisionAnswer, type DecisionModel, type DecisionRequest, type DecisionResult } from './types.js';
 
 export const OPENAI_ENDPOINT = 'https://api.openai.com/v1/decisions';
 
 /** The only model the Decisions API takes, as of November 2026. */
 export const OPENAI_DEFAULT_MODEL = 'gpt-6-luna';
+
+/** Models accepted by OpenAI's Decisions API (`gpt-6-luna` and dated snapshots). */
+const OPENAI_DECISION_MODEL = /^gpt-\d+(?:\.\d+)?-luna(?:-|$)/;
 
 /**
  * Limits of a request: 922,000 input tokens for `gpt-6-luna` (its model page), 400 questions and
@@ -141,6 +144,9 @@ function retryAfterMs(res: Response): number {
 
 export function openai(options: OpenAIOptions = {}): DecisionModel {
   const model = options.name ?? OPENAI_DEFAULT_MODEL;
+  if (options.name !== undefined && !OPENAI_DECISION_MODEL.test(options.name)) {
+    throw new ModelError(`OpenAI's Decisions API does not support \`${options.name}\`; use \`${OPENAI_DEFAULT_MODEL}\` (or leave \`model.name\` unset)`);
+  }
   return {
     id: 'openai',
     limits: OPENAI_LIMITS,

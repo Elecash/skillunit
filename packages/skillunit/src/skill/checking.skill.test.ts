@@ -404,6 +404,26 @@ describe('checking.md', () => {
     },
   );
 
+  unit(
+    'baseline',
+    {
+      when: `an agent checks whether the skill changes the decision model's answers to \`ask()\` questions.`,
+      value: `\`${option('test', '--baseline')}\` asks each skill-file question a second time with \`skill: null\` (general knowledge alone), reports the no-skill probability and lift on every verdict, and warns on questions that already pass without the skill without failing the run. State-only questions skip the baseline.`,
+    },
+    async () => {
+      const p = await built(`skill: ./skill\nmodel: ./model.mjs\nproof: {}\n`);
+      const baseline = option('test', '--baseline');
+      p.write(
+        'model.mjs',
+        `export default {\n  id: 'ablation',\n  limits: { perQuestionTokens: 100000, perRequestTokens: 100000 },\n  async decide(req) {\n    const noSkill = req.state.skill === null;\n    const answers = Object.fromEntries(req.questions.map((q) => [q.id, { probabilities: noSkill ? { wait: 0.1, now: 0.1, none: 0.8 } : { wait: 0.9, now: 0.05, none: 0.05 } }]));\n    return { answers, usage: { inputTokens: 10, outputTokens: 1 }, model: 'ablation-1' };\n  },\n};\n`,
+      );
+      const ran = await cli(p.root, [command('test'), baseline, '--json']);
+      expect(ran.status).toBe(EXIT.passed);
+      const json = report(ran);
+      expect(json.test).toMatchObject({ baseline: true, summary: { baseline: { measured: 2, passed: 0, redundant: 0, avgLift: 0.8 } } });
+    },
+  );
+
   unit('reporters', { when: `a person, a script or CI reads what \`${BIN}\` reports.`, values: { schema: REPORT_SCHEMA } }, async (u) => {
     const p = await built();
     edit(p);

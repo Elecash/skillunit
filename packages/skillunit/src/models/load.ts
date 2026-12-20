@@ -6,9 +6,9 @@
 import { pathToFileURL } from 'node:url';
 import type { ModelConfig } from '../config.js';
 import { PROVIDERS } from './providers.js';
-import type { DecisionModel } from './types.js';
+import { ModelError, type DecisionModel } from './types.js';
 
-export class ModelError extends Error {}
+export { ModelError };
 
 export async function loadModel(config: ModelConfig): Promise<DecisionModel> {
   if (config.provider !== 'module') return PROVIDERS[config.provider].create(config.name ? { name: config.name } : {});

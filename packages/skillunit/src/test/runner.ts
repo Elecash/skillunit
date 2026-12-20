@@ -7,7 +7,8 @@
 import type { Config, Thresholds } from '../config.js';
 import type { DecisionModel, DecisionRequest } from '../models/index.js';
 import type { RunReport } from '../proof/layer.js';
-import { buildRequest, estimateTokens, read, type TokenEstimate, type Verdict } from './reader.js';
+import { buildBaselineRequest, buildRequest, estimateTokens, read, type TokenEstimate, type Verdict } from './reader.js';
+import { NONE } from '../unit/contract.js';
 import type { Collected, Question, QuestionProblem, TestCase } from './questions.js';
 import { readSkillText, readWithFiles } from './skill-text.js';
 
@@ -38,6 +39,8 @@ export interface Report {
   ok: boolean;
   /** `--advisory`: a question that fails is reported and does not fail the run. */
   advisory?: true;
+  /** `--baseline`: each skill question was also asked without the skill text. */
+  baseline?: true;
   skill: string | false;
   /** The provider asked: the `id` of the decision model. */
   provider?: string;
@@ -60,6 +63,13 @@ export interface Report {
     skipped: number;
     /** Questions left out because the test that declares them failed: they are in no request. */
     leftOut: number;
+    /** With `--baseline`: aggregate ablation metrics across skill questions. */
+    baseline?: {
+      measured: number;
+      passed: number;
+      redundant: number;
+      avgLift: number;
+    };
     usage: Usage;
   };
 }
@@ -79,28 +89,50 @@ export interface RunOptions {
   leftOut?: number;
   /** A question that fails does not fail the run; one that cannot be asked still does. */
   advisory?: boolean;
+  /** Also ask each skill question without the skill text to measure skill lift. */
+  baseline?: boolean;
 }
 
 export async function runAll(config: Config, model: DecisionModel, collected: Collected, options: RunOptions = {}): Promise<Report> {
   const dryRun = options.dryRun ?? false;
+  const baseline = options.baseline === true;
   const selected = options.select ? collected.questions.filter(options.select) : collected.questions;
   const skipped = collected.questions.length - selected.length;
 
   const requests: RequestReport[] = [];
   for (const group of groups(selected)) {
     for (const chunk of chunks(group.questions, model.limits.questionsPerRequest)) {
-      requests.push(await runRequest({ ...group, questions: chunk }, config, model, dryRun));
+      requests.push(await runRequest({ ...group, questions: chunk }, config, model, dryRun, baseline));
     }
   }
   const problems = [...(options.problems ?? []), ...collected.problems];
 
-  const summary = { tests: 0, passed: 0, borderline: 0, skipped, leftOut: options.leftOut ?? 0, usage: { input_tokens: 0, output_tokens: 0 } };
+  const summary: Report['summary'] = { tests: 0, passed: 0, borderline: 0, skipped, leftOut: options.leftOut ?? 0, usage: { input_tokens: 0, output_tokens: 0 } };
+  let baseMeasured = 0;
+  let basePassed = 0;
+  let baseRedundant = 0;
+  let liftSum = 0;
   for (const r of requests) {
     summary.tests += r.verdicts.length;
     summary.passed += r.verdicts.filter((v) => v.pass).length;
     summary.borderline += r.verdicts.filter((v) => v.borderline).length;
     summary.usage.input_tokens += r.usage.input_tokens;
     summary.usage.output_tokens += r.usage.output_tokens;
+    for (const v of r.verdicts) {
+      if (!v.baseline) continue;
+      baseMeasured++;
+      if (v.baseline.pass) basePassed++;
+      if (v.baseline.redundant) baseRedundant++;
+      liftSum += v.baseline.lift;
+    }
+  }
+  if (baseline && !dryRun && baseMeasured > 0) {
+    summary.baseline = {
+      measured: baseMeasured,
+      passed: basePassed,
+      redundant: baseRedundant,
+      avgLift: Number((liftSum / baseMeasured).toFixed(4)),
+    };
   }
   // A verdict that fails fails the run unless it is advisory; what is not a verdict always does.
   const advisory = options.advisory === true;
@@ -108,6 +140,7 @@ export async function runAll(config: Config, model: DecisionModel, collected: Co
   return {
     ok,
     ...(advisory ? { advisory: true as const } : {}),
+    ...(baseline ? { baseline: true as const } : {}),
     skill: config.skill,
     provider: model.id,
     dryRun,
@@ -165,7 +198,7 @@ function chunks(questions: Question[], limit: number | undefined): Question[][] 
   return out;
 }
 
-async function runRequest(group: Group, config: Config, model: DecisionModel, dryRun: boolean): Promise<RequestReport> {
+async function runRequest(group: Group, config: Config, model: DecisionModel, dryRun: boolean, baseline: boolean): Promise<RequestReport> {
   const report: RequestReport = {
     ...(group.snapshot ? { state: true as const } : {}),
     file: group.file,
@@ -196,6 +229,14 @@ async function runRequest(group: Group, config: Config, model: DecisionModel, dr
     checkCounts(model, request);
     checkLimits(model, estimate, text, references, group.snapshot !== undefined);
 
+    const baseRequest = baseline && !group.snapshot ? buildBaselineRequest(tests, config.context) : undefined;
+    if (baseRequest) {
+      const baseEstimate = estimateTokens(baseRequest);
+      report.estimatedTokens += baseEstimate.request;
+      checkCounts(model, baseRequest);
+      checkLimits(model, baseEstimate, '', {}, false);
+    }
+
     if (dryRun) {
       report.verdicts = tests.map((t) => ({
         id: t.id,
@@ -211,6 +252,28 @@ async function runRequest(group: Group, config: Config, model: DecisionModel, dr
         ...(t.unit ? { unit: t.unit } : {}),
         ...(t.declared ? { declared: t.declared } : {}),
       }));
+      return report;
+    }
+
+    if (baseRequest) {
+      const [result, baseResult] = await Promise.all([
+        read(model, request, tests, config.thresholds),
+        read(model, baseRequest, tests, config.thresholds),
+      ]);
+      report.verdicts = result.verdicts.map((v, i) => {
+        const bv = baseResult.verdicts[i]!;
+        const lift = Number((v.expectedProb - bv.expectedProb).toFixed(4));
+        const redundant = v.expect !== NONE && v.pass && bv.pass;
+        return {
+          ...v,
+          baseline: { answer: bv.answer, expectedProb: bv.expectedProb, pass: bv.pass, lift, redundant },
+        };
+      });
+      report.model = result.model;
+      report.usage = {
+        input_tokens: result.usage.input_tokens + baseResult.usage.input_tokens,
+        output_tokens: result.usage.output_tokens + baseResult.usage.output_tokens,
+      };
       return report;
     }
 

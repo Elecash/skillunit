@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { errorMessage, fromOpenAI, openai, OPENAI_LIMITS, retryable, toOpenAI, type OpenAIResponse } from './openai.js';
 import { DEFAULT_THRESHOLDS } from '../config.js';
 import { judge } from '../test/reader.js';
-import type { DecisionRequest } from './types.js';
+import { ModelError, type DecisionRequest } from './types.js';
 
 const NONE = { id: 'none', description: 'None of the options above: the skill says something different, or it does not settle this' };
 
@@ -137,5 +137,13 @@ describe('openai', () => {
     expect(model.id).toBe('openai');
     expect(model.limits).toEqual(OPENAI_LIMITS);
     expect(model.limits).toMatchObject({ questionsPerRequest: 400, optionsPerQuestion: 255 });
+    expect(openai({ name: 'gpt-6-luna' }).id).toBe('openai');
+    expect(openai({ name: 'gpt-6-luna-2026-12-01' }).id).toBe('openai');
+  });
+
+  it('rejects non-Decisions models such as gpt-4.1-mini up front (including on --dry-run)', () => {
+    expect(() => openai({ name: 'gpt-4.1-mini' })).toThrow(ModelError);
+    expect(() => openai({ name: 'gpt-4.1-mini' })).toThrow(/does not support `gpt-4\.1-mini`; use `gpt-6-luna`/);
+    expect(() => openai({ name: 'gpt-4o' })).toThrow(ModelError);
   });
 });

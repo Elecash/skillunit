@@ -148,7 +148,7 @@ export function unitTree(report: CheckReport): UnitTree {
       if (request.error) elsewhere.push({ kind: 'request', mark: 'fail', request });
       for (const verdict of request.verdicts) {
         const node = unitOf(verdict.unit, request.file);
-        const mark: Mark = test.dryRun ? 'ready' : !verdict.pass ? 'fail' : verdict.borderline ? 'warn' : 'pass';
+        const mark: Mark = test.dryRun ? 'ready' : !verdict.pass ? 'fail' : verdict.borderline || verdict.baseline?.redundant ? 'warn' : 'pass';
         const line: Line = { kind: 'verdict', mark, request, verdict };
         (node?.lines ?? fileNode(request.file, request.state).lines).push(line);
         if (node) {

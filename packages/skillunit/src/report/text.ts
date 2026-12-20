@@ -159,7 +159,7 @@ export function statusLine(report: CheckReport): string {
     if (test.dryRun) {
       parts.push(`test dry run ${wrong || (nothing ? `ok: ${nothing}` : `ok, ${plural(s.tests, 'test')} ready`)}${left ? `, ${left}` : ''}${test.advisory ? ', advisory' : ''}`);
     } else {
-      const extra = [wrong, s.borderline ? `${s.borderline} borderline` : '', left].filter(Boolean);
+      const extra = [wrong, s.borderline ? `${s.borderline} borderline` : '', s.baseline?.redundant ? `${s.baseline.redundant} redundant` : '', left].filter(Boolean);
       if (nothing) parts.push(`test asked nothing: ${nothing}`);
       else parts.push(`test ${s.passed}/${s.tests} passed${extra.length ? ` (${extra.join(', ')})` : ''}${test.advisory ? ', advisory' : ''}`);
     }

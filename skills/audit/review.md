@@ -34,7 +34,7 @@ Value: A passage is a paragraph, a top-level list item with its nested items, a 
 
 When: the user asks what the App offers after the review.
 
-Value: After the findings, the App offers these outcomes, in this order. Fix & protect: Apply the fixes and add SkillUnit tests, so the skill stays true to the code. Installs SkillUnit if the project lacks it. Fix & protect all: Apply the fixes, then tie every passage the code backs to a test. Takes longer. Fix only: Apply the agent's text as written. Nothing checks it against the code. Leave unchanged: Finish without changing any file. Nothing is sent to your agent. Fix & protect is the default. Fix & protect all shows while a skill file has a passage no test ties, with a checkbox per such file. After any other outcome, Protect the rest sends one more message for the checked files; on a review with no finding, Protect all does. Advice and links stay untied.
+Value: After the findings, the App offers these outcomes, in this order. Fix & protect: Apply the fixes and add SkillUnit tests, so the skill stays true to the code. Installs SkillUnit if the project lacks it. Fix & protect all: Apply the fixes, then tie every passage the code backs to a test. Takes longer. Fix only: Apply the accepted Markdown fixes with no dependencies added to your repo. Future drift will not be checked automatically. Leave unchanged: Finish without changing any file. Nothing is sent to your agent. Fix & protect is the default. Fix & protect all shows while a skill file has a passage no test ties, with a checkbox per such file. After any other outcome, Protect the rest sends one more message for the checked files; on a review with no finding, Protect all does. Advice and links stay untied.
 
 ### fact: handoff
 

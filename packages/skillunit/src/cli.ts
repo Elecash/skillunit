@@ -52,6 +52,8 @@ Options for test and check
   --dry-run           check that the questions can be asked and requests fit; send nothing
   --advisory          report a question that fails, and do not fail the run for it; the proof,
                       and a question that cannot be asked, still fail it
+  --baseline          also ask each skill question without the skill text, to measure the
+                      skill's lift and flag questions the model already answers without it
   --changed           ask about changed files or declarations since the merge base with --base
                       and check state when files outside the skill changed
   --base <ref>        with --changed: the ref to take the merge base with (default: the pull
@@ -85,6 +87,8 @@ interface Args {
   dryRun: boolean;
   /** A question that fails is reported, and does not fail the run. */
   advisory: boolean;
+  /** Also ask each skill question without the skill text to measure skill lift. */
+  baseline: boolean;
   changed: boolean;
   write: boolean;
   noRun: boolean;
@@ -106,7 +110,7 @@ async function main() {
 }
 
 function parseArgs(command: Command, argv: string[]): Args {
-  const args: Args = { dryRun: false, advisory: false, changed: false, write: false, noRun: false, reporter: 'table', compact: false, thresholds: {} };
+  const args: Args = { dryRun: false, advisory: false, baseline: false, changed: false, write: false, noRun: false, reporter: 'table', compact: false, thresholds: {} };
   const positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]!;
@@ -135,6 +139,7 @@ function parseArgs(command: Command, argv: string[]): Args {
     else if (flag === '--compact') args.compact = true;
     else if (flag === '--changed') args.changed = true;
     else if (flag === '--advisory') args.advisory = true;
+    else if (flag === '--baseline') args.baseline = true;
     else if (flag === '--write') args.write = true;
     else if (flag === '--no-run') args.noRun = true;
     else if (flag === '--model') args.model = value();
@@ -234,7 +239,7 @@ async function runCommand(command: Command, args: Args) {
       if (own) {
         for (const doc of targets) for (const p of doc.problems) problems.push({ message: p.message, unit: p.unit });
       }
-      testResult = await runAll(config, model, collected, { dryRun: args.dryRun, advisory: args.advisory, problems, leftOut: leftOut(records), ...(own ? { run: own.run } : {}), ...(select ? { select } : {}) });
+      testResult = await runAll(config, model, collected, { dryRun: args.dryRun, advisory: args.advisory, baseline: args.baseline, problems, leftOut: leftOut(records), ...(own ? { run: own.run } : {}), ...(select ? { select } : {}) });
       if (changed) testResult.changed = { ref: changed.ref, commit: changed.commit };
     }
     const report = buildReport(command, {
