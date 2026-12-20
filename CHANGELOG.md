@@ -1,3 +1,13 @@
+## 0.7.6 (2026-12-20)
+
+### 🩹 Fixes
+
+- wire inline target verification across Node runners, broaden Vitest peer range, and preserve padded table alignment ([98658fb](https://github.com/Elecash/skillunit/commit/98658fb))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.5 (2026-12-19)
 
 ### 🚀 Features
