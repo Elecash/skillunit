@@ -1,51 +1,59 @@
 ---
-title: "How well did SkillUnit work on nine projects?"
-description: "Author-independent blind benchmark on Claude Opus 5.5 and Sonnet 5.5 (1,728 runs) across nine active 2026 repositories, plus CI drift checks and upstream fixes."
+title: "How well did SkillUnit work on ten projects?"
+description: "Author-independent blind benchmark on Claude Opus 5.5 and Sonnet 5.5 (1,920 runs) across ten active repositories, plus CI drift checks and upstream fixes."
 ---
 
 In `figma-use`, the skill showed how to create a frame without coordinates. The CLI
 required both `--x` and `--y`. In `heygen-com/hyperframes`, `cloud.md` cited a 200 MB
 upload limit and `POST /v3/assets`, while the CLI uploaded up to 2 GiB to
-`POST /v3/assets/direct-uploads`. We found live drift like this in every active 2026
-repository we audited. Five upstream fix PRs have been merged —
+`POST /v3/assets/direct-uploads`. In `angular/angular`, twelve reference files in
+`angular-developer` contradicted the compiler and runtime (including Signal Forms `NG8022`
+rules, `onViewTransitionCreated` URL checks, and an infinite redirect loop). We found live
+drift like this in every repository we audited. Five upstream fix PRs from the blind
+benchmark have been merged —
 [`vercel-labs/ui#2176`](https://github.com/vercel-labs/ui/pull/2176),
 [`GoogleChromeLabs/webmcp-tools#721`](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721),
 [`LTplus-AG/ifc-lite#13204`](https://github.com/LTplus-AG/ifc-lite/pull/13204),
 [`langchain-ai/openwiki#1263`](https://github.com/langchain-ai/openwiki/pull/1263),
-and [`glincker/thesvg#1789`](https://github.com/glincker/thesvg/pull/1789) — and two
-more from the latest batch are open on [`heygen-com/hyperframes#10427`](https://github.com/heygen-com/hyperframes/pull/10427)
+and [`glincker/thesvg#1789`](https://github.com/glincker/thesvg/pull/1789) — and three
+more from the latest batch are open on [`angular/angular#72624`](https://github.com/angular/angular/pull/72624),
+[`heygen-com/hyperframes#10427`](https://github.com/heygen-com/hyperframes/pull/10427),
 and [`Tencent/BrowserSkill#930`](https://github.com/Tencent/BrowserSkill/pull/930).
 
 ## Did more tasks pass?
 
-Across **9 author-independent blind projects** (1,728 single-turn runs on **Claude Opus 5.5**
+Across **10 author-independent blind projects** (1,920 single-turn runs on **Claude Opus 5.5**
 and **Claude Sonnet 5.5**, `--effort low`, 8 tasks per repo × 3 runs × 4 conditions),
 updating marked `target` blocks inside each project's existing skill lifted accuracy from
-**47.9% (207/432)** to **77.8% (336/432)** — **+29.9 percentage points** — while full
-SkillUnit generation reached **73.8% (319/432)** at **61.1% fewer input tokens**
-(`7,914` vs. `20,367` avg tokens).
+**49.2% (236/480)** to **78.5% (377/480)** — **+29.3 percentage points** — while full
+SkillUnit generation reached **74.6% (358/480)** at **68.0% fewer input tokens**
+(`8,200` vs. `25,630` avg tokens).
 
 <figure class="bench-results" aria-label="Claude Opus 5.5 and Sonnet 5.5 runs passing all checks">
-  <figcaption>Runs passing every check · Claude Opus 5.5 + Sonnet 5.5 (9 blind repos)</figcaption>
-  <div class="su-bar-target"><span>SkillUnit (target blocks)</span><strong>336 / 432 · 77.8%</strong><i aria-hidden="true" style="--score:77.8%"></i></div>
-  <div><span>SkillUnit (full build)</span><strong>319 / 432 · 73.8%</strong><i aria-hidden="true" style="--score:73.8%"></i></div>
-  <div><span>Existing skill (prose)</span><strong>207 / 432 · 47.9%</strong><i aria-hidden="true" style="--score:47.9%"></i></div>
-  <div><span>No skill</span><strong>77 / 432 · 17.8%</strong><i aria-hidden="true" style="--score:17.8%"></i></div>
+  <figcaption>Runs passing every check · Claude Opus 5.5 + Sonnet 5.5 (10 blind repos)</figcaption>
+  <div class="su-bar-target"><span>SkillUnit (target blocks)</span><strong>377 / 480 · 78.5%</strong><i aria-hidden="true" style="--score:78.5%"></i></div>
+  <div><span>SkillUnit (full build)</span><strong>358 / 480 · 74.6%</strong><i aria-hidden="true" style="--score:74.6%"></i></div>
+  <div><span>Existing skill (prose)</span><strong>236 / 480 · 49.2%</strong><i aria-hidden="true" style="--score:49.2%"></i></div>
+  <div><span>No skill</span><strong>102 / 480 · 21.3%</strong><i aria-hidden="true" style="--score:21.3%"></i></div>
 </figure>
 
 *SkillUnit's author ran this study in December 2026. [How we chose the projects](#method-and-limits) · [See how the benchmark evolved on GitHub](https://github.com/Elecash/skillunit/commits/main/site/src/content/docs/benchmarks/index.md)*
 
-On **tasks touching outdated instructions**, stale prose scored **15.1% (28/186)** —
-**worse than providing no skill at all (17.7%, 33/186)** — because frontier models trust
+On **tasks touching outdated instructions**, stale prose scored **15.7% (33/210)** —
+**worse than providing no skill at all (17.1%, 36/210)** — because frontier models trust
 the instructions in context even when those instructions contradict the current API.
-SkillUnit `target` blocks raised those drifted tasks to **76.9% (143/186)** (**+61.8 pp**),
-and full builds reached **70.4% (131/186)**. On `figma-use`, injecting the outdated prose
-skill actually dropped Claude Opus 5.5 from `11/24 (45.8%)` with no skill down to
-`9/24 (37.5%)`, while `target` blocks hit **`24/24 (100.0%)`**.
+SkillUnit `target` blocks raised those drifted tasks to **76.2% (160/210)** (**+60.5 pp**),
+and full builds reached **69.5% (146/210)**. On `figma-use`, injecting the outdated prose
+skill dropped Claude Opus 5.5 from `11/24 (45.8%)` with no skill down to
+`9/24 (37.5%)`, while `target` blocks hit **`24/24 (100.0%)`**. On `angular/angular`,
+injecting the 73k-token official prose skill dropped Claude Sonnet 5.5 on drifted tasks
+from `3/12` with no skill down to `2/12` (`87.1%` vs. `90.9%` checks), while SkillUnit
+lifted it to **`20/24 (83.3%)`** (and cut input tokens by **-85.2%** in the full build).
 
 | Project | Claude Opus 5.5: Existing | `target` | Full build | Avg tokens (Prose → Full) |
 | --- | ---: | ---: | ---: | ---: |
 | [HyperFrames](#heygen-comhyperframes) | 9/24 | **20/24** | 18/24 | 47.9k → 7.2k (-85%) |
+| [Angular](#angularangular) | 15/24 | **21/24** | 19/24 | 73.0k → 10.8k (-85%) |
 | [WebMCP Tools](#googlechromelabswebmcp-tools) | 14/24 | **24/24** | 23/24 | 22.2k → 6.6k (-70%) |
 | [figma-use](#dannotefigma-use) | 9/24 | **24/24** | 21/24 | 8.8k → 6.6k (-25%) |
 | [BrowserSkill](#tencentbrowserskill) | 15/24 | **21/24** | **21/24** | 36.6k → 8.8k (-76%) |
@@ -54,7 +62,7 @@ skill actually dropped Claude Opus 5.5 from `11/24 (45.8%)` with no skill down t
 | [OpenWiki](#langchain-aiopenwiki) | 6/24 | 12/24 | **18/24** | 6.6k → 8.6k (+31%) |
 | [IFC Lite](#ltplus-agifc-lite) | 15/24 | **18/24** | 15/24 | 14.2k → 8.3k (-42%) |
 | [Vercel UI](#vercel-labsui) | 8/24 | **9/24** | 8/24 | 30.6k → 8.0k (-74%) |
-| **9-Repo Total (Opus 5.5)** | **108/216 (50.0%)** | **169/216 (78.2%)** | **159/216 (73.6%)** | **20.4k → 7.9k (-61.1%)** |
+| **10-Repo Total (Opus 5.5)** | **123/240 (51.2%)** | **190/240 (79.2%)** | **178/240 (74.2%)** | **25.6k → 8.2k (-68.0%)** |
 
 <details>
 <summary>All four conditions (Claude Opus 5.5), live drift found, and upstream PR links</summary>
@@ -62,6 +70,7 @@ skill actually dropped Claude Opus 5.5 from `11/24 (45.8%)` with no skill down t
 | Repository | No skill (24) | Prose `SKILL.md` (24) | SkillUnit `target` (24) | SkillUnit full (24) | Live Drift Found on `main` | Upstream Fix |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | [`heygen-com/hyperframes`](#heygen-comhyperframes) | 1/24 (4.2%) | 9/24 (37.5%) | 20/24 (83.3%) | 18/24 (75.0%) | 22 live | [PR #10427](https://github.com/heygen-com/hyperframes/pull/10427) |
+| [`angular/angular`](#angularangular) | 11/24 (45.8%) | 15/24 (62.5%) | 21/24 (87.5%) | 19/24 (79.2%) | 22 live | [PR #72624](https://github.com/angular/angular/pull/72624) |
 | [`vercel-labs/ui`](#vercel-labsui) | 0/24 (0.0%) | 8/24 (33.3%) | 9/24 (37.5%) | 8/24 (33.3%) | 7 live + PR `#463` | [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
 | [`langchain-ai/openwiki`](#langchain-aiopenwiki) | 0/24 (0.0%) | 6/24 (25.0%) | 12/24 (50.0%) | 18/24 (75.0%) | 4 live | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) (merged) |
 | [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | 3/24 (12.5%) | 14/24 (58.3%) | 24/24 (100.0%) | 23/24 (95.8%) | 18 live (17 fixed) | [PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged) |
@@ -70,35 +79,35 @@ skill actually dropped Claude Opus 5.5 from `11/24 (45.8%)` with no skill down t
 | [`glincker/thesvg`](#glinckerthesvg) | 9/24 (37.5%) | 18/24 (75.0%) | 21/24 (87.5%) | 18/24 (75.0%) | 3 live | [PR #1789](https://github.com/glincker/thesvg/pull/1789) (merged) |
 | [`dannote/figma-use`](#dannotefigma-use) | 11/24 (45.8%) | 9/24 (37.5%) | 24/24 (100.0%) | 21/24 (87.5%) | 7 live | [PR #20](https://github.com/dannote/figma-use/pull/20) |
 | [`kaltwrk/spektral`](#kaltwrkspektral) | 11/24 (45.8%) | 14/24 (58.3%) | 20/24 (83.3%) | 17/24 (70.8%) | 5 live | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
-| **9-Repo Blind Total (Opus 5.5)** | **47/216 (21.8%)** | **108/216 (50.0%)** | **169/216 (78.2%)** | **159/216 (73.6%)** | **9 / 9 repos** | **9 PRs (5 merged)** |
+| **10-Repo Blind Total (Opus 5.5)** | **58/240 (24.2%)** | **123/240 (51.2%)** | **190/240 (79.2%)** | **178/240 (74.2%)** | **10 / 10 repos (106 live)** | **10 PRs (5 merged)** |
 
 </details>
 
 ## Breakdown by task type and model
 
-For every one of the nine repositories above, a separate agent authored the eight tasks and
+For every one of the ten repositories above, a separate agent authored the eight tasks and
 mechanical graders from the repository source and upstream skill, with zero access to our
 generated SkillUnit files or tests. Every repository passed the `<60%` non-contamination
 gate without a skill on both Claude Opus 5.5 (`0.0%`–`50.0%`) and Claude Sonnet 5.5
-(`0.0%`–`33.3%`).
+(`0.0%`–`58.3%`).
 
-| Condition | Core Tasks (246) | Drift Tasks (186) | Overall Tasks (432) | Claude Opus 5.5 (216) | Claude Sonnet 5.5 (216) | Individual Checks |
+| Condition | Core Tasks (270) | Drift Tasks (210) | Overall Tasks (480) | Claude Opus 5.5 (240) | Claude Sonnet 5.5 (240) | Individual Checks |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| No skill | 44/246 (17.9%) | 33/186 (17.7%) | **77/432 (17.8%)** | 47/216 (21.8%) | 30/216 (13.9%) | 1,332/2,344 (56.8%) |
-| Prose `SKILL.md` | 179/246 (72.8%) | 28/186 (15.1%) | **207/432 (47.9%)** | 108/216 (50.0%) | 99/216 (45.8%) | 1,832/2,444 (75.0%) |
-| SkillUnit (`target`) | 193/246 (78.5%) | 143/186 (76.9%) | **336/432 (77.8%)** | 169/216 (78.2%) | 167/216 (77.3%) | 2,294/2,496 (91.9%) |
-| SkillUnit (full) | 188/246 (76.4%) | 131/186 (70.4%) | **319/432 (73.8%)** | 159/216 (73.6%) | 160/216 (74.1%) | 2,231/2,452 (91.0%) |
+| No skill | 66/270 (24.4%) | 36/210 (17.1%) | **102/480 (21.3%)** | 58/240 (24.2%) | 44/240 (18.3%) | 1,568/2,608 (60.1%) |
+| Prose `SKILL.md` | 203/270 (75.2%) | 33/210 (15.7%) | **236/480 (49.2%)** | 123/240 (51.2%) | 113/240 (47.1%) | 2,065/2,708 (76.3%) |
+| SkillUnit (`target`) | 217/270 (80.4%) | 160/210 (76.2%) | **377/480 (78.5%)** | 190/240 (79.2%) | 187/240 (77.9%) | 2,543/2,760 (92.1%) |
+| SkillUnit (full) | 212/270 (78.5%) | 146/210 (69.5%) | **358/480 (74.6%)** | 178/240 (74.2%) | 180/240 (75.0%) | 2,483/2,716 (91.4%) |
 
-Updating `target` blocks inside the existing prose led overall (`336/432` vs. `319/432`)
+Updating `target` blocks inside the existing prose led overall (`377/480` vs. `358/480`)
 and on every repo where the original skill already carried rich edge-case nuance
-(`hyperframes`, `webmcp-tools`, `figma-use`, `thesvg`, `spektral`, `ifc-lite`, `vercel-ui`).
-Full SkillUnit generation led on `openwiki` (`39/48` vs. `25/48` combined) and tied or
-edged out `target` on `BrowserSkill` (`42/48` vs. `40/48`) while cutting average prompt
-tokens by **61.1%** overall — and **70% to 85%** on large multi-file skills
-(`hyperframes`, `BrowserSkill`, `vercel-ui`, `webmcp-tools`).
+(`hyperframes`, `angular`, `webmcp-tools`, `figma-use`, `thesvg`, `spektral`, `ifc-lite`,
+`vercel-ui`). Full SkillUnit generation led on `openwiki` (`39/48` vs. `25/48` combined)
+and tied or edged out `target` on `BrowserSkill` (`42/48` vs. `40/48`) while cutting average
+prompt tokens by **68.0%** overall — and **70% to 85%** on large multi-file skills
+(`angular`, `hyperframes`, `BrowserSkill`, `vercel-ui`, `webmcp-tools`).
 
 <details>
-<summary>All 72 condition runs by repository, model, and task type (1,728 runs)</summary>
+<summary>All 80 condition runs by repository, model, and task type (1,920 runs)</summary>
 
 | Repo (Blind Suite) | Model | Condition | Avg Input Tokens | Core Tasks | Drift Tasks | Overall Tasks (24) | Overall Checks |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -110,6 +119,14 @@ tokens by **61.1%** overall — and **70% to 85%** on large multi-file skills
 | `heygen-com/hyperframes` | `claude-opus-5-5` | Prose `SKILL.md` | 47,916 | 9/12 (75.0%) | 0/12 (0.0%) | 9/24 (37.5%) | 78/126 (61.9%) |
 | `heygen-com/hyperframes` | `claude-opus-5-5` | SkillUnit (`target`) | 48,047 | 9/12 (75.0%) | 11/12 (91.7%) | 20/24 (83.3%) | 122/126 (96.8%) |
 | `heygen-com/hyperframes` | `claude-opus-5-5` | SkillUnit (full) | 7,186 | 9/12 (75.0%) | 9/12 (75.0%) | 18/24 (75.0%) | 120/126 (95.2%) |
+| `angular/angular` | `claude-sonnet-5-5` | No skill | 1,295 | 11/12 (91.7%) | 3/12 (25.0%) | 14/24 (58.3%) | 120/132 (90.9%) |
+| `angular/angular` | `claude-sonnet-5-5` | Prose `SKILL.md` | 73,001 | 12/12 (100.0%) | 2/12 (16.7%) | 14/24 (58.3%) | 115/132 (87.1%) |
+| `angular/angular` | `claude-sonnet-5-5` | SkillUnit (`target`) | 73,881 | 12/12 (100.0%) | 8/12 (66.7%) | 20/24 (83.3%) | 124/132 (93.9%) |
+| `angular/angular` | `claude-sonnet-5-5` | SkillUnit (full) | 10,777 | 12/12 (100.0%) | 8/12 (66.7%) | 20/24 (83.3%) | 126/132 (95.5%) |
+| `angular/angular` | `claude-opus-5-5` | No skill | 1,291 | 11/12 (91.7%) | 0/12 (0.0%) | 11/24 (45.8%) | 116/132 (87.9%) |
+| `angular/angular` | `claude-opus-5-5` | Prose `SKILL.md` | 72,997 | 12/12 (100.0%) | 3/12 (25.0%) | 15/24 (62.5%) | 118/132 (89.4%) |
+| `angular/angular` | `claude-opus-5-5` | SkillUnit (`target`) | 73,877 | 12/12 (100.0%) | 9/12 (75.0%) | 21/24 (87.5%) | 125/132 (94.7%) |
+| `angular/angular` | `claude-opus-5-5` | SkillUnit (full) | 10,773 | 12/12 (100.0%) | 7/12 (58.3%) | 19/24 (79.2%) | 126/132 (95.5%) |
 | `vercel-labs/ui` | `claude-sonnet-5-5` | No skill | 1,756 | 3/15 (20.0%) | 0/9 (0.0%) | 3/24 (12.5%) | 57/99 (57.6%) |
 | `vercel-labs/ui` | `claude-sonnet-5-5` | Prose `SKILL.md` | 30,601 | 7/15 (46.7%) | 0/9 (0.0%) | 7/24 (29.2%) | 123/151 (81.5%) |
 | `vercel-labs/ui` | `claude-sonnet-5-5` | SkillUnit (`target`) | 32,336 | 9/15 (60.0%) | 3/9 (33.3%) | 12/24 (50.0%) | 130/156 (83.3%) |
@@ -183,7 +200,7 @@ When we re-evaluated our two earlier 2026 pilot suites on **Claude Opus 5.5**, b
 our `<60%` non-contamination gate without a skill — `dashersw/gea` scored **24/24 (100.0%)**
 with no skill (`20/24 = 83.3%` on Sonnet 5.5) and `teng-lin/agent-fetch` scored **18/24
 (75.0%)** with no skill on Opus 5.5 (`6/24 = 25.0%` on Sonnet 5.5). Both are therefore
-excluded from the 9-repo Claude 5.5 headline totals above.
+excluded from the 10-repo Claude 5.5 headline totals above.
 
 Even so, `dashersw/gea` produced a notable negative-transfer result: when Claude Opus 5.5
 already passed **24/24 (100.0%)** from training data alone, injecting the repo's outdated
@@ -244,14 +261,15 @@ remain undocumented. For example, the Gea suite missed a new restriction on reas
 ## What does a check cost?
 
 A local `skillunit proof` runs in seconds with no LLM API key or network call — compiling
-proved units directly from Vitest / `node:test` assertions. Across the nine blind
-repositories, full SkillUnit builds averaged **7,914 input tokens per run** compared to
-**20,367** for the existing prose skills (**-61.1%**), with reductions of **-70% to -85%**
-on large multi-reference skills (`heygen-com/hyperframes`, `Tencent/BrowserSkill`,
-`vercel-labs/ui`, and `GoogleChromeLabs/webmcp-tools`). With `target` blocks, average input
-stayed close to the original prose (**21,582 tokens**) because existing files kept ~80% of
-their original lines untouched while updating only the code-backed sections. We did not
-measure the time a maintainer spends writing or updating the tests.
+proved units directly from Vitest / `node:test` assertions. Across the ten blind
+repositories, full SkillUnit builds averaged **8,200 input tokens per run** compared to
+**25,630** for the existing prose skills (**-68.0%**), with reductions of **-70% to -85%**
+on large multi-reference skills (`angular/angular`, `heygen-com/hyperframes`,
+`Tencent/BrowserSkill`, `vercel-labs/ui`, and `GoogleChromeLabs/webmcp-tools`). With
+`target` blocks, average input stayed close to the original prose (**26,812 tokens**)
+because existing files kept ~80% of their original lines untouched while updating only the
+code-backed sections. We did not measure the time a maintainer spends writing or updating
+the tests.
 
 <details>
 <summary>Unit counts, token changes, and historical commit checks</summary>
@@ -261,6 +279,7 @@ P means a unit with a passing test, D means a declaration.
 | Repository | Commit · Stars · Runner | Units (P/D) | Avg Input Tokens (Prose → Full) | Upstream Fix PR |
 | :--- | :--- | :---: | :---: | :---: |
 | [`heygen-com/hyperframes`](#heygen-comhyperframes) | `c2c2879` · 109.9k ⭐ · `vitest` | 21 (21/0) | 47,916 → 7,186 (-85.0%) | [PR #10427](https://github.com/heygen-com/hyperframes/pull/10427) |
+| [`angular/angular`](#angularangular) | `ae3ba15` · 101.6k ⭐ · `vitest` | 19 (19/0) | 72,997 → 10,773 (-85.2%) | [PR #72624](https://github.com/angular/angular/pull/72624) |
 | [`vercel-labs/ui`](#vercel-labsui) | `12379238` · 20.1k ⭐ · `vitest` | 12 (11/1) | 30,597 → 8,007 (-73.8%) | [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
 | [`langchain-ai/openwiki`](#langchain-aiopenwiki) | `28fb4bc` · 18.4k ⭐ · `vitest` | 20 (20/0) | 6,551 → 8,565 (+30.7%) | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) (merged) |
 | [`Tencent/BrowserSkill`](#tencentbrowserskill) | `e311bc6` · 11.1k ⭐ · `vitest` | 20 (20/0) | 36,563 → 8,775 (-76.0%) | [PR #930](https://github.com/Tencent/BrowserSkill/pull/930) |
@@ -269,7 +288,7 @@ P means a unit with a passing test, D means a declaration.
 | [`dannote/figma-use`](#dannotefigma-use) | `7bfa9ba` · 617 ⭐ · `node:test` | 13 (12/1) | 8,838 → 6,597 (-25.4%) | [PR #20](https://github.com/dannote/figma-use/pull/20) |
 | [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | `630a20978` · 516 ⭐ · `vitest` | 19 (18/1) | 14,166 → 8,259 (-41.7%) | [PR #13204](https://github.com/LTplus-AG/ifc-lite/pull/13204) (merged) |
 | [`kaltwrk/spektral`](#kaltwrkspektral) | `4acb4c5` · 227 ⭐ · `vitest` | 18 (17/1) | 10,755 → 8,550 (-20.5%) | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
-| **9-Repo Blind Aggregate** | **9 repos · 150 units** | **150 (145/5)** | **20,365 → 7,912 (-61.1%)** | **9 PRs (5 merged)** |
+| **10-Repo Blind Aggregate** | **10 repos · 169 units** | **169 (164/5)** | **25,628 → 8,198 (-68.0%)** | **10 PRs (5 merged)** |
 
 </details>
 
@@ -277,13 +296,12 @@ P means a unit with a passing test, D means a declaration.
 
 Many teams already maintain a hand-written `SKILL.md` and only want to stop flag tables,
 package lists, API signatures or tool catalogs from drifting. With
-[`target` blocks](/docs/proof/#update-one-block), each repository keeps its own Markdown
-files and wraps only the code-backed sections in `<!-- skillunit:start <id> -->` and
-`<!-- skillunit:end <id> -->`.
+[`target` sections](/docs/proof/#update-one-block), each repository keeps its own Markdown
+files and ties specific sections to unit tests.
 
-Across the nine blind repositories, `target` blocks lifted combined Claude Opus 5.5 +
-Sonnet 5.5 accuracy from `47.9%` to **`77.8%`**, matching or beating full generation on
-seven of nine projects while preserving the existing author voice and structure. Use
+Across the ten blind repositories, `target` blocks lifted combined Claude Opus 5.5 +
+Sonnet 5.5 accuracy from `49.2%` to **`78.5%`**, matching or beating full generation on
+eight of ten projects while preserving the existing author voice and structure. Use
 `target` blocks when you already have a well-written skill you want to keep; use full
 generation with `setup()` when you are starting from scratch or want to compress a large
 multi-file skill into a shorter prompt.
@@ -311,9 +329,10 @@ unit('model-tools', { target: './mcp-tools.md' }, (u) => {
 
 ## Method and limits
 
-We selected active open-source repositories created in 2026 with a published agent skill, a
-permissive license, and source code we could verify locally. Every repository in the primary
-9-project aggregate passed a `<60%` non-contamination gate without a skill on both Claude
+We selected active open-source repositories with 2026 agent skills, a permissive license,
+and source code we could verify locally (nine repositories created in 2026 plus
+`angular/angular`'s 2026 v22 `angular-developer` skill). Every repository in the primary
+10-project aggregate passed a `<60%` non-contamination gate without a skill on both Claude
 Opus 5.5 and Claude Sonnet 5.5; two earlier 2026 pilots (`dashersw/gea` and
 `teng-lin/agent-fetch`) exceeded that threshold on Opus 5.5 and are reported separately above.
 
@@ -362,6 +381,41 @@ even though the CLI uploads up to `2 GiB` to `POST /v3/assets/direct-uploads`, d
 - **Author-independent blind eval (8 tasks, 42 checks/run):**
   - `claude-opus-5-5`: No skill `1/24` · Prose `9/24` (`0/12` drift, `47,916` avg tokens) · SkillUnit `target` `20/24` (`11/12` drift) · SkillUnit full `18/24` (`9/12` drift, `7,186` avg tokens, `-85.0%`)
   - `claude-sonnet-5-5`: No skill `0/24` · Prose `9/24` (`0/12` drift) · SkillUnit `target` `21/24` (`12/12` drift) · SkillUnit full `18/24` (`9/12` drift)
+
+</details>
+
+### `angular/angular`
+
+Twelve reference files in `skills/dev-skills/angular-developer/references/` contained 22
+verified contradictions against Angular's compiler and runtime source code, including
+Signal Forms `NG8022` rules, inverted host vs. template binding precedence, a broken
+`onViewTransitionCreated` URL check, an infinite redirect loop, and a nonexistent
+`--project` migration flag.
+
+<details>
+<summary>What the skill said and what the code did</summary>
+
+[`angular/angular`](https://github.com/angular/angular) (`MIT`) · commit `ae3ba15` (`2026-12-17`) · 101.6k ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `skills/dev-skills/angular-developer/` (45 files, 5,427 lines / 188.9 KB) · upstream fix PR: [#72624](https://github.com/angular/angular/pull/72624) (22 fixes across 12 reference files).
+
+| Ref | Claim in prose `angular-developer/references/` | Observed behavior at `ae3ba15` |
+| :--- | :--- | :--- |
+| Live drift | `signal-forms.md`: calls `FieldTree` `FormField`; claims `hidden` auto-binds to native DOM elements; marks static `value` on `<input type="checkbox">` allowed and required; forbids `min`/`max` unconditionally; marks `RootFieldContext` fields writable; binds `taxForm.invalid()`; says `<select>` only supports `string` | `form()` returns `FieldTree`; `FormField.elementAcceptsNativeProperty` returns `false` for `hidden` and logs `RENDERED_HIDDEN_FIELD`; `TcbNativeFieldOp` forbids `value` on all native `[formField]` inputs except radio (`NG8022`) and permits `min`/`max` on date/time inputs; `RootFieldContext` fields are read-only; `<select>` supports `string` or `number \| null` |
+| Live drift | `angular-aria.md`: Section 10 omits `FormField` from `@angular/forms/signals` imports while using `[formField]`, and reads `myForm.city.value()` | `FormField` must be imported; `FieldTree` nodes must be called first (`myForm.city().value()`) |
+| Live drift | `route-animations.md`, `define-routes.md`, `router-lifecycle.md`: compares `to.url === '/no-animation'`; omits `pathMatch: 'full'` on a conditional redirect to a sub-path; lists `canMatch` under `GuardsCheckStart`/`End` | `to` is `ActivatedRouteSnapshot` (`to.url` is `UrlSegment[]`, empty on root); default `'prefix'` matching loops infinitely without `pathMatch: 'full'`; `canMatch` runs earlier during route recognition before `RoutesRecognized` |
+| Live drift | `components.md`, `host-elements.md`, `component-styling.md`: puts a JS `//` comment inside an `@switch` HTML template block; says component host bindings win over template bindings; claims all `<link>` stylesheets are un-encapsulated | `validateSwitchBlock` rejects non-HTML text inside `@switch`; Ivy styling precedence puts template bindings above directive and component host bindings; relative `<link rel="stylesheet" href="./...">` resolves via `isStyleUrlResolvable` into `styleUrls` with emulated encapsulation |
+| Live drift | `hierarchical-injectors.md`, `effects.md`, `testing-fundamentals.md`, `migrations.md`: claims `@Directive()` supports `viewProviders` and `self`/`skipSelf` are `ElementInjector`-only; says `afterRenderEffect` forces phase separation; tells `TestBed` to `declare` components; documents `--project <name>` on `@angular/core` migrations | Only `@Component()` defines `viewProviders`; `self`/`skipSelf` work on `EnvironmentInjector` too (only `host` is element-only); `afterRenderEffect` has a single-callback `mixedReadWrite` overload and does not enforce phases at runtime; standalone components must go in `imports` (throw in `declarations`); no `@angular/core` migration `schema.json` defines `--project` (only `--path`) |
+
+</details>
+
+<details>
+<summary>Build and model scores</summary>
+
+- **SkillUnit full build:** 6 files (`SKILL.md` 28 lines + 5 topic files; 171 lines / 22.7 KB vs. prose 45 files / 5,427 lines / 188.9 KB), 19 units (19 proved, 0 declared), `proof` `exit 0` (`0.3 s`).
+- **SkillUnit `target` suite:** 17 heading-targeted units across all 12 updated reference files (`proof` `exit 0` in `0.2 s` on `target-skill`; fails `17/17` on unmodified `ae3ba15` prose).
+- **Author-independent blind eval (8 tasks, 44 checks/run):**
+  - `claude-opus-5-5`: No skill `11/24` (`45.8%`, `0/12` drift) · Prose `15/24` (`3/12` drift, `72,997` avg tokens) · SkillUnit `target` **`21/24`** (`87.5%`, `9/12` drift, `94.7%` checks) · SkillUnit full **`19/24`** (`79.2%`, `7/12` drift, `95.5%` checks, `10,773` avg tokens, **`-85.2%`**)
+  - `claude-sonnet-5-5`: No skill `14/24` (`58.3%`, `3/12` drift, `90.9%` checks) · Prose `14/24` (`58.3%`, **`2/12` drift**, `87.1%` checks — *worse than no skill on drift and checks*) · SkillUnit `target` **`20/24`** (`83.3%`, `8/12` drift, `93.9%` checks) · SkillUnit full **`20/24`** (`83.3%`, `8/12` drift, `95.5%` checks, `10,777` avg tokens, **`-85.2%`**)
+  - *Honesty note:* The independent benchmark author also uncovered three additional `signal-forms.md` edge-case discrepancies (`required` emptiness semantics, clearing a numeric input writing `null`, and validators returning `null`) that were outside our initial PR `#72624` audit; both `target` and full SkillUnit scored `0/3` on that task, demonstrating strict blind isolation and confirming that SkillUnit protects exactly the behaviors covered by tests.
 
 </details>
 
@@ -624,7 +678,7 @@ The skill said `matchRoute` returned a `path`. The result contained only `patter
 <details>
 <summary>What the skill said, what the code did, and scores</summary>
 
-[`dashersw/gea`](https://github.com/dashersw/gea) (MIT) · commit `46609c8` (`@geajs/core@1.5.1`, `@geajs/vite-plugin@1.5.0`) · created `2026-03-18` · 1,265 ⭐ · `node:test` · `.cursor/skills/gea-framework/SKILL.md` (556 lines) · upstream fix PR: [#249](https://github.com/dashersw/gea/pull/249).
+[`dashersw/gea`](https://github.com/dashersw/gea) (MIT) · commit `46609c8` (`@geajs/core@1.5.1`, `@geajs/vite-plugin@1.5.0`) · created `2026-03-18` · 1,265 ⭐ · `node:test` · `.cursor/skills/gea-framework/SKILL.md` (556 lines) · upstream fix PR: [#249](https://github.com/dashersw/gea/pull/249) (merged).
 
 - **Live drift found:** `this.props` is getter-only (reassignment throws `TypeError`, `#223`); compiler lowercases `on*` event attrs (`#242`); `matchRoute` returns `{ pattern, params }` with no `path`; 4 JSX patterns listed as compiler errors no longer throw in `1.5.0`.
 - **Claude 5.5 note (failed `<60%` no-skill gate):** `claude-opus-5-5`: No skill `24/24 (100.0%)` · Prose `21/24 (87.5%)` *(outdated prose degraded a 100% baseline)* · SkillUnit `target` `24/24 (100.0%)` · SkillUnit full `24/24 (100.0%)`. `claude-sonnet-5-5`: No skill `20/24 (83.3%)` · Prose `21/24 (87.5%)` · SkillUnit `target` `24/24 (100.0%)` · SkillUnit full `22/24 (91.7%)`.

@@ -11,50 +11,64 @@ import '@fontsource/jetbrains-mono/700.css';
 const umamiId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID || 'f9544494-20ba-4929-93c3-6555b8e5b047';
 const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL || 'https://cloud.umami.is/script.js';
 
-const title = 'SkillUnit — Catch Outdated Agent Instructions Before They Reach Your Users';
+const title = 'SkillUnit — Stop Outdated SKILL.md Files From Breaking AI Agents';
 const description =
-  'Audit your existing SKILL.md against your code with @skillunit/mcp, in any language and with no dependencies. Then tie sections to your unit tests so CI fails when docs go stale.';
+  'Stale SKILL.md files scored worse than no skill at all (15.7% vs. 17.1%) across 10 active repos. Audit any repo with @skillunit/mcp, then lock sections to your unit tests in CI.';
+
+const mergedUpstream = [
+  { repo: 'vercel-labs/ui', pr: '#2176', findings: '7 fixes merged', href: 'https://github.com/vercel-labs/ui/pull/2176' },
+  { repo: 'GoogleChromeLabs/webmcp-tools', pr: '#721', findings: '17 fixes merged', href: 'https://github.com/GoogleChromeLabs/webmcp-tools/pull/721' },
+  { repo: 'langchain-ai/openwiki', pr: '#1263', findings: '4 fixes merged', href: 'https://github.com/langchain-ai/openwiki/pull/1263' },
+  { repo: 'LTplus-AG/ifc-lite', pr: '#13204', findings: '6 fixes merged', href: 'https://github.com/LTplus-AG/ifc-lite/pull/13204' },
+  { repo: 'glincker/thesvg', pr: '#1789', findings: '3 fixes merged', href: 'https://github.com/glincker/thesvg/pull/1789' },
+];
 
 const faqs = [
   {
-    q: 'Can I audit my existing SKILL.md before adopting SkillUnit?',
-    a: 'Yes. Add `@skillunit/mcp` to your coding agent (`npx add-mcp @skillunit/mcp --name skillunit-audit`) and ask it to audit your repo. It works on any language with zero repo dependencies, checks that every contradiction cites lines from your skill and code, and lets you pick Fix only (just apply the Markdown edits) or Fix & protect.',
-  },
-  {
-    q: 'Do I have to rewrite my existing SKILL.md from scratch?',
-    a: 'No. Point a unit test at any heading in your existing SKILL.md or README.md with no HTML comments or markers. Under Vitest it works with no config file: `vitest run` fails on drift and `vitest run -u` updates synced text, tables, lists, and code examples in place. Whole-file generation is optional.',
-  },
-  {
-    q: 'Why generate a SKILL.md from tests instead of writing it by hand?',
-    a: 'Hand-written skills drift whenever defaults change, options are renamed, or new flags ship. In our 9-repo benchmark, stale prose scored worse than no skill at all (15% vs. 18%), while SkillUnit builds reached 74% to 78% accuracy and cut average prompt tokens by 61% on full builds.',
-  },
-  {
-    q: 'How do I know a passing guideline test is not just what the model already knew?',
-    a: 'Run `npx skillunit test --baseline`. SkillUnit asks every skill question twice in parallel, once with your SKILL.md and once without it, reports the lift for each rule, and flags questions that already pass without the skill so you can trim noise.',
-  },
-  {
-    q: 'Can I test an MCP server without a SKILL.md?',
-    a: 'Yes. Set `skill: false` in `skillunit.yaml` and use `inspectMcp` from `skillunit/inspect-mcp` to read your local stdio server instructions and `tools/list` schemas. SkillUnit tests whether a model picks the right tool for each scenario without executing any tool.',
-  },
-  {
-    q: 'Which AI coding agents support skills checked by SkillUnit?',
-    a: 'SkillUnit works with standard Agent Skills (SKILL.md and linked Markdown files) following the agentskills.io format and installable via skills.sh (`npx skills add`). They work with Claude Code, Codex, Grok Build, VS Code, Gemini CLI, Antigravity, Windsurf, Cline, and any agent that reads SKILL.md.',
-  },
-  {
-    q: 'How is SkillUnit different from Markdown linters or full-agent evals?',
-    a: 'Linters check syntax and frontmatter, not whether the skill agrees with your code. Full-agent evals run slow, expensive, non-deterministic loops. SkillUnit pairs deterministic unit tests for facts and examples with fast closed-question checks for prose guidelines and MCP tool schemas.',
-  },
-  {
     q: 'Does SkillUnit check whether an agent follows the skill?',
-    a: 'No. No check can guarantee an agent will obey every instruction. SkillUnit checks the skill itself: that stated facts, defaults, and examples match your code, and that guidelines and tool descriptions are clear enough for a model to reach the right answer.',
+    a: 'No. No tool can guarantee an agent will obey every instruction. SkillUnit checks that stated facts, defaults, and examples match your code, and that prose rules and MCP tool descriptions are unambiguous.',
   },
   {
     q: 'Can I run SkillUnit in CI without an LLM API key?',
-    a: 'Yes. Both `vitest run` (for targeted sections) and `npx skillunit proof` run locally and in GitHub Actions with no API key or network call, making them safe for pull requests from forks. Model credentials (TypeSafe, OpenAI, Gemini, or Cloudflare) are only needed for `npx skillunit test`.',
+    a: 'Yes. Both `vitest run` and `npx skillunit proof` run locally with no API key or network call, making them safe for fork pull requests. A decision-model key is only needed for `npx skillunit test`.',
   },
   {
     q: 'Does SkillUnit work with languages other than TypeScript and JavaScript?',
-    a: 'Yes. `@skillunit/mcp` audits skills in any language with zero setup. For CI sync, SkillUnit ships entries for Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, and Cypress, and tests in Python, Go, Rust, or any other language can emit JSON records using the documented contract.',
+    a: 'Yes. The audit MCP server works on any repository, and tests in Python, Go, Rust, or any other language can emit JSON records using the documented unit contract.',
+  },
+  {
+    q: 'Do I have to rewrite my existing SKILL.md from scratch?',
+    a: 'No. Tie unit tests to existing headings in your `SKILL.md`, `CLAUDE.md`, `AGENTS.md`, or `README.md` with no HTML comments or markers, and leave the rest of your prose untouched.',
+  },
+];
+
+// Section 01: three of the fixes merged in GoogleChromeLabs/webmcp-tools#721. The lines are the ones
+// the audit cited, from the skill on `main` before the PR and from the code it read.
+const auditPr = 'https://github.com/GoogleChromeLabs/webmcp-tools/pull/721';
+const auditFindings = [
+  {
+    id: 'grading',
+    title: 'grading.json uses assertion_results[], not expectations[]',
+    skillLoc: 'skill-creator/references/schemas.md:173',
+    skillLine: '`expectations[]`: The viewer strictly requires these exact keys.',
+    codeLoc: 'src/eval-viewer/app.ts:11',
+    codeLine: 'assertion_results: Array<{ text: string; passed: boolean; evidence: string }>;',
+  },
+  {
+    id: 'benchmark',
+    title: 'benchmark.json writes eval_results[], not runs[]',
+    skillLoc: 'skill-creator/references/schemas.md:240-291',
+    skillLine: '"runs": [',
+    codeLoc: 'src/evals/aggregate-benchmark.ts:226',
+    codeLine: 'eval_results: evalResults,',
+  },
+  {
+    id: 'feedback',
+    title: 'feedback.json stores a flat map, not a reviews[] wrapper',
+    skillLoc: 'skill-creator/SKILL.md:274-288',
+    skillLine: '"reviews": [',
+    codeLoc: 'src/eval-viewer/server.ts:244',
+    codeLine: 'current[eval_id] = feedback;',
   },
 ];
 
@@ -177,7 +191,7 @@ const models = [
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="SkillUnit: catch outdated agent instructions before they reach your users." />
+    <meta property="og:image:alt" content="SkillUnit: stop outdated SKILL.md files from breaking AI agents." />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@elecash" />
@@ -185,7 +199,7 @@ const models = [
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content="https://skillunit.dev/og-card.png" />
-    <meta name="twitter:image:alt" content="SkillUnit: catch outdated agent instructions before they reach your users." />
+    <meta name="twitter:image:alt" content="SkillUnit: stop outdated SKILL.md files from breaking AI agents." />
 
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
     {umamiId && <script is:inline defer src={umamiSrc} data-website-id={umamiId} />}
@@ -216,21 +230,17 @@ const models = [
             SkillUnit
           </a>
           <div class="nav-links">
-            <a href="#target">In action</a>
-            <a href="#how">Units</a>
-            <a href="#test">Guidelines</a>
-            <a href="#mcp">MCP</a>
-            <a href="#shared">Shared docs</a>
-            <a href="#faq">FAQ</a>
+            <a href="#audit-demo">Audit</a>
+            <a href="#target">Sync in CI</a>
+            <a href="#evals">Guidelines &amp; MCP</a>
             <a href="/benchmarks/">Benchmarks</a>
             <a href="/docs/">Docs</a>
             <a
               href="https://github.com/Elecash/skillunit"
-              aria-label="SkillUnit on GitHub"
-              title="GitHub"
-              class="icon-link"
+              class="nav-github"
             >
-              <img src="/logos/github.svg" alt="" width="24" height="24" />
+              <img src="/logos/github.svg" alt="" width="18" height="18" aria-hidden="true" />
+              <span>GitHub</span>
             </a>
           </div>
         </nav>
@@ -239,66 +249,66 @@ const models = [
       <main>
         <section id="top" class="hero">
           <div class="hero-copy">
-            <h1>Catch outdated agent instructions before they reach your users.</h1>
+            <h1>Stop outdated SKILL.md files from breaking AI agents.</h1>
             <p class="lead">
-              Audit your existing <code>SKILL.md</code> against your code with
-              <code>@skillunit/mcp</code>, in any language and with no dependencies. Then tie
-              sections to your unit tests so CI fails when docs go stale.
+              Stale skills scored worse than no skill at all in our 10-repo study. Audit yours
+              against your code, then let your tests keep it current.
             </p>
-            <div class="cta-row">
-              <a href="/docs/" class="btn-primary">Quick Start</a>
-              <a href="#target" class="btn-secondary">See it in action</a>
-            </div>
           </div>
 
           <div id="audit" class="hero-audit">
-            <h2 class="audit-title">Audit the SKILL.md you already have</h2>
-            <div class="audit-step" data-picker>
-              <h3>1. Install the MCP</h3>
-              <div class="agent-chips" role="group" aria-label="Your coding agent">
-                {auditAgents.map((agent) => (
+            <div class="hero-audit-head">
+              <h2 class="audit-title">Audit your existing SKILL.md</h2>
+            </div>
+
+            <div class="audit-panel-inner">
+              <div class="audit-step" data-picker>
+                <h3>1. Install the MCP</h3>
+                <div class="agent-chips" role="group" aria-label="Your coding agent">
+                  {auditAgents.map((agent) => (
+                    <button
+                      class:list={['agent-chip', { 'agent-icon': agent.logo }]}
+                      type="button"
+                      aria-pressed="false"
+                      aria-label={agent.logo ? agent.name : undefined}
+                      title={agent.logo ? agent.name : undefined}
+                      data-name={agent.ids.length ? agent.name : undefined}
+                      data-copy={agent.command}
+                      data-shown={agent.shown}
+                      data-umami-event="audit-mcp-install"
+                      data-umami-event-agent={agent.name}
+                    >
+                      {agent.logo ? (
+                        <img src={agent.logo} alt="" width="20" height="20" aria-hidden="true" />
+                      ) : (
+                        <span>{agent.name}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <div class="copied-box" aria-live="polite">
+                  <p class="copied-label" data-label>Pick your agent, or run this in your repository:</p>
+                  <pre data-command>{auditAgents.at(-1)?.shown}</pre>
+                </div>
+              </div>
+              <div class="audit-step" data-picker>
+                <div class="audit-step-head">
+                  <h3>2. Ask your agent</h3>
                   <button
-                    class:list={['agent-chip', { 'agent-icon': agent.logo }]}
+                    class="agent-chip"
                     type="button"
-                    aria-pressed="false"
-                    aria-label={agent.logo ? agent.name : undefined}
-                    title={agent.logo ? agent.name : undefined}
-                    data-name={agent.ids.length ? agent.name : undefined}
-                    data-copy={agent.command}
-                    data-shown={agent.shown}
-                    data-umami-event="audit-mcp-install"
-                    data-umami-event-agent={agent.name}
+                    data-copy="Audit the skills in this repository against the code with SkillUnit."
+                    data-idle="Copy"
+                    data-umami-event="audit-prompt-copy">Copy</button
                   >
-                    {agent.logo ? (
-                      <img src={agent.logo} alt="" width="20" height="20" aria-hidden="true" />
-                    ) : (
-                      <span>{agent.name}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              <div class="copied-box" aria-live="polite">
-                <p class="copied-label" data-label>Pick your agent, or run this in your repository:</p>
-                <pre data-command>{auditAgents.at(-1)?.shown}</pre>
+                </div>
+                <div class="copied-box">
+                  <pre>Audit the skills in this repository against the code with SkillUnit.</pre>
+                </div>
               </div>
             </div>
-            <div class="audit-step" data-picker>
-              <div class="audit-step-head">
-                <h3>2. Ask your agent</h3>
-                <button
-                  class="agent-chip"
-                  type="button"
-                  data-copy="Audit the skills in this repository against the code with the SkillUnit Audit tools. Follow the method that audit_start returns, and show me the review at the end."
-                  data-idle="Copy"
-                  data-umami-event="audit-prompt-copy">Copy</button
-                >
-              </div>
-              <div class="copied-box">
-                <pre>Audit the skills in this repository against the code with the SkillUnit Audit tools. Follow the method that audit_start returns, and show me the review at the end.</pre>
-              </div>
-            </div>
-            <div class="bench-footer">
-              <span>Zero repo dependencies · Any language · Read-only checkout.</span>
+
+            <div class="bench-footer bench-footer-end">
               <a href="https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme" class="bench-link"
                 >How it works →</a
               >
@@ -309,87 +319,121 @@ const models = [
         <section class="bench-strip" aria-label="Benchmark highlights">
           <div class="bench-strip-inner">
             <div class="bench-strip-head">
-              <span>Skills maintained with SkillUnit</span>
+              <a href="/benchmarks/" class="bench-strip-link">10 repos · 1,920 runs on Claude 5.5 →</a>
             </div>
             <div class="bench-metrics">
               <div class="bench-metric">
                 <div class="bench-metric-num">
-                  <span class="bench-metric-val">78%</span>
-                  <span class="bench-metric-vs">vs. 48% hand-written</span>
+                  <span class="bench-metric-val">76%</span>
+                  <span class="bench-metric-vs">vs. 16% stale prose</span>
                 </div>
-                <p class="bench-metric-label">Task accuracy</p>
-                <p class="bench-metric-desc">
-                  Across 9 blind repos compared to their existing skills.
-                </p>
+                <p class="bench-metric-label">Accuracy after an API change, tested vs. stale skill (no skill: 17%).</p>
               </div>
               <div class="bench-metric">
                 <div class="bench-metric-num">
-                  <span class="bench-metric-val">-61%</span>
-                  <span class="bench-metric-vs">7.9k vs. 20.4k</span>
+                  <span class="bench-metric-val">10/10</span>
+                  <span class="bench-metric-vs">106 contradictions</span>
                 </div>
-                <p class="bench-metric-label">Fewer prompt tokens</p>
-                <p class="bench-metric-desc">
-                  Average input tokens with full builds (up to -85% on large skills).
-                </p>
+                <p class="bench-metric-label">Active repos with live drift on main.</p>
               </div>
               <div class="bench-metric">
                 <div class="bench-metric-num">
-                  <span class="bench-metric-val">77%</span>
-                  <span class="bench-metric-vs">vs. 15% stale prose</span>
+                  <span class="bench-metric-val">79%</span>
+                  <span class="bench-metric-vs">vs. 49% prose</span>
                 </div>
-                <p class="bench-metric-label">Accuracy when APIs drift</p>
-                <p class="bench-metric-desc">
-                  Stale prose scored worse than no skill (18%) on Claude 5.5; CI blocks drift.
-                </p>
+                <p class="bench-metric-label">Overall task accuracy across all 10 blind repos.</p>
               </div>
             </div>
-            <div class="bench-strip-foot">
-              <span>Measured on 9 active 2026 repos with Claude Opus 5.5 &amp; Sonnet 5.5 (1,728 runs).</span>
-              <a href="/benchmarks/" class="bench-link">Read the benchmark →</a>
+            <div class="wild-strip">
+              <span class="wild-label">These projects merged fixes found by SkillUnit</span>
+              <div class="wild-links">
+                {mergedUpstream.map((item) => (
+                  <a href={item.href} class="wild-chip" title={`${item.repo} ${item.pr} (${item.findings})`}>
+                    <span class="wild-repo">{item.repo}</span>
+                    <span class="wild-pr">{item.pr}</span>
+                  </a>
+                ))}
+              </div>
             </div>
           </div>
         </section>
 
-        <section class="works-with" aria-label="Supported test runners and decision models">
-          <div class="works-with-inner">
-            <span class="works-label">WORKS WITH</span>
-            <div class="logos-grid">
-              {runners.map((runner) => (
-                <a href={runner.href} class="tool-chip" title={`SkillUnit for ${runner.name}`}>
-                  <img
-                    src={runner.logo}
-                    alt=""
-                    width={runner.width}
-                    height={runner.height}
-                    aria-hidden="true"
-                  />
-                  <span>{runner.name}</span>
-                </a>
-              ))}
-              {models.map((model) => (
-                <a href={model.href} class="tool-chip" title={`SkillUnit with ${model.name}`}>
-                  <img
-                    src={model.logo}
-                    alt=""
-                    width={model.width}
-                    height={model.height}
-                    aria-hidden="true"
-                  />
-                  <span>{model.name}</span>
-                </a>
-              ))}
+        <section id="audit-demo" class="section">
+          <p class="eyebrow">01 · audit</p>
+          <h2>Find where your skill contradicts your code.</h2>
+          <p class="section-lead">
+            The MCP server reads your checkout without changing it, in any language. It shows a
+            finding only when the cited lines exist in both the skill and the code.
+          </p>
+
+          <div class="code-card audit-review">
+            <div class="code-header demo-card-header">
+              <span>GoogleChromeLabs/webmcp-tools</span>
+              <a href={auditPr} class="demo-badge accent">17 fixes merged in PR #721 →</a>
             </div>
+            <div class="audit-review-body" data-tabs>
+              <div class="review-col">
+                <div class="review-list" role="tablist" aria-orientation="vertical" aria-label="Findings">
+                  {auditFindings.map((finding, i) => (
+                    <button
+                      type="button"
+                      role="tab"
+                      class="review-item"
+                      id={`finding-tab-${finding.id}`}
+                      aria-controls={`finding-panel-${finding.id}`}
+                      aria-selected={i === 0 ? 'true' : 'false'}
+                      data-tab={finding.id}
+                    >
+                      <strong>{finding.title}</strong>
+                      <span>{finding.skillLoc.split('/').at(-1)} → {finding.codeLoc.split('/').at(-1)}</span>
+                    </button>
+                  ))}
+                </div>
+                <a href={auditPr} class="bench-link review-more">+14 more in PR #721 →</a>
+              </div>
+              <div class="tab-panels-stack audit-detail">
+                {auditFindings.map((finding, i) => (
+                  <div
+                    role="tabpanel"
+                    id={`finding-panel-${finding.id}`}
+                    aria-labelledby={`finding-tab-${finding.id}`}
+                    data-tabpanel={finding.id}
+                    hidden={i === 0 ? undefined : 'until-found'}
+                  >
+                    <div class="audit-cites">
+                      <div class="audit-cite audit-cite-err">
+                        <div class="audit-cite-head">
+                          <span>{finding.skillLoc}</span>
+                          <span class="err">skill says</span>
+                        </div>
+                        <pre class="code-body audit-cite-pre"><span class="demo-diff-err">-</span>{finding.skillLine}</pre>
+                      </div>
+                      <div class="audit-cite audit-cite-ok">
+                        <div class="audit-cite-head">
+                          <span>{finding.codeLoc}</span>
+                          <span class="accent">code reads</span>
+                        </div>
+                        <pre class="code-body audit-cite-pre"><span class="demo-diff-plus">+</span>{finding.codeLine}</pre>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <p class="audit-next">
+              Your agent then asks: fix the Markdown only, or fix it and
+              <a href="#target">add tests</a> so CI catches the next change.
+            </p>
           </div>
         </section>
 
         <section id="target" class="section">
-          <p class="eyebrow">01 · in action</p>
-          <h2>Keep your existing SKILL.md in sync.</h2>
+          <p class="eyebrow">02 · sync in ci</p>
+          <h2>Keep your existing Markdown in sync.</h2>
           <p class="section-lead">
-            Point a unit test at any heading in your <code>SKILL.md</code> or <code>README.md</code>.
-            When your code changes, <code>vitest run</code> fails on drift and
-            <code>vitest run -u</code> updates the matching text, table, list, or code block in
-            place. No markers in your Markdown, no config file needed.
+            Point a test at a heading in <code>SKILL.md</code>, <code>CLAUDE.md</code>,
+            <code>AGENTS.md</code>, or <code>README.md</code>. <code>vitest run</code> fails when
+            the code changes; <code>vitest run -u</code> rewrites the text.
           </p>
 
           <div class="demo-walkthrough" data-active-step="1" data-playing="true">
@@ -466,7 +510,7 @@ const models = [
                     <span class="demo-badge">
                       <span class="md-state-1">In sync</span>
                       <span class="md-state-2 err">✗ Outdated</span>
-                      <span class="md-state-3 accent">✓ Never outdated</span>
+                      <span class="md-state-3 accent">✓ Updated</span>
                     </span>
                   </div>
                   <pre class="code-body demo-md-body"><span class="hl-heading"># acme-cli</span>
@@ -493,16 +537,12 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
                 <div class="demo-stack demo-bridge-stack">
                   <div class="demo-stack-pane bridge-pane-1">
                     <p class="demo-bridge-copy">
-                      Right now <code>src/export.ts</code> and <code>SKILL.md</code> agree on
-                      <code>json</code> and <code>csv</code>. Watch what happens when a developer
-                      ships a new format.
+                      <code>src/export.ts</code> and <code>SKILL.md</code> both list <code>json</code> and <code>csv</code>.
                     </p>
                   </div>
                   <div class="demo-stack-pane bridge-pane-2">
                     <p class="demo-bridge-copy demo-bridge-copy-err">
-                      <code>EXPORT_FORMATS</code> now supports <code>parquet</code>, but
-                      <code>SKILL.md</code> still lists only <code>json</code> and <code>csv</code>.
-                      AI agents reading this skill will tell users <code>parquet</code> does not exist.
+                      <code>EXPORT_FORMATS</code> now includes <code>parquet</code>, but <code>SKILL.md</code> still lists only <code>json</code> and <code>csv</code>.
                     </p>
                   </div>
                   <div class="demo-stack-pane bridge-pane-3">
@@ -512,214 +552,90 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
 &#125;);</pre>
                   </div>
                 </div>
-                <div class="demo-md-footer">
-                  <span>In CI, <code>npx vitest run</code> fails the PR whenever <code>EXPORT_FORMATS</code> changes without updating <code>SKILL.md</code>.</span>
-                  <a href="/docs/example/" class="bench-link">Or generate whole files with setup() →</a>
+                <div class="demo-md-footer demo-md-footer-end">
+                  <a href="/docs/proof/#update-one-block" class="bench-link">Target sections reference →</a>
                 </div>
               </div>
             </div>
           </div>
-        </section>
 
-        <section id="how" class="section">
-          <p class="eyebrow">02 · generate from tests</p>
-          <h2>Or build a whole SKILL.md from your tests.</h2>
-          <p class="section-lead">
-            Starting from scratch or trimming a bloated skill? Put facts, rules, and decisions right
-            on top of your tests. Passing tests compile into compact Markdown: in our
-            <a href="/benchmarks/">9-repo benchmark</a>, full builds reached 74% accuracy (vs. 48%
-            for hand-written prose) using 61% fewer prompt tokens.
-          </p>
-
-          <div class="unit-tabs">
-            <div role="tablist" aria-label="Kinds of unit" class="tablist">
-              <button
-                type="button"
-                role="tab"
-                id="tab-fact"
-                aria-controls="panel-fact"
-                aria-selected="true"
-                data-kind="fact"
-                class="tab"
-              >
-                <strong>fact</strong> <span class="tab-meta">· value</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-rule"
-                aria-controls="panel-rule"
-                aria-selected="false"
-                data-kind="rule"
-                class="tab"
-              >
-                <strong>rule</strong> <span class="tab-meta">· do</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-decision"
-                aria-controls="panel-decision"
-                aria-selected="false"
-                data-kind="decision"
-                class="tab"
-              >
-                <strong>decision</strong> <span class="tab-meta">· decide</span>
-              </button>
-            </div>
-
-            <div role="tabpanel" id="panel-fact" aria-labelledby="tab-fact" data-panel="fact">
-              <div class="panel-inner">
-                <p class="panel-copy">
-                  A fact states what the code does: defaults, return values, or thrown errors.
-                  Numbers come straight from your source constants.
-                </p>
-                <div class="split-code">
-                  <div class="code-card code-card-wide">
-                    <div class="code-header">src/skill/retries.test.ts</div>
-                    <pre class="code-body"><span class="hl-bright">unit</span>(
-  <span class="hl-str">'retry-delay'</span>,
-  &#123;
-    when: <span class="hl-str">'a request with `retry` fails and is sent again.'</span>,
-    value: <span class="hl-str">`waits $&#123;DEFAULT_RETRY_DELAY&#125; ms by default, then $&#123;RETRY_TIMES&#125;x on each attempt.`</span>,
-  &#125;,
-  <span class="hl-bright">async</span> () =&gt; &#123;
-    <span class="muted">// #region skill:retry-delay</span>
-    <span class="hl-bright">const</span> users = tf.get(<span class="hl-str">'https://api.example.com/users'</span>, &#123; retry: 3, retryDelay: 1_000 &#125;);
-    <span class="muted">// #endregion</span>
-    <span class="hl-bright">await</span> waits(users, 1_000);
-  &#125;,
-);</pre>
-                  </div>
-                  <div class="code-card code-card-narrow">
-                    <div class="code-header">
-                      skill/features/retries.md <span class="accent">· built</span>
-                    </div>
-                    <pre class="code-body"><span class="hl-heading">### fact: retry-delay</span>
-
-When: a request with `retry` fails and is sent again.
-
-Value: waits <span class="accent">300</span> ms by default, then <span class="accent">2</span>x on each attempt.
-
-<span class="muted">```ts</span>
-const users = tf.get("https://api.example.com/users", &#123;
-  retry: 3,
-  retryDelay: 1_000,
-&#125;);
-<span class="muted">```</span></pre>
-                  </div>
-                </div>
+          <div class="more-modes">
+            <a href="/docs/units/" class="more-mode-card">
+              <div class="more-mode-head">
+                <strong>Generate a full SKILL.md from tests</strong>
+                <span class="accent">-68% prompt tokens →</span>
               </div>
-            </div>
-
-            <div
-              role="tabpanel"
-              id="panel-rule"
-              aria-labelledby="tab-rule"
-              data-panel="rule"
-              hidden="until-found"
-            >
-              <div class="panel-inner">
-                <p class="panel-copy">
-                  A rule tells the agent what to do, or what not to do, when the code allows a common mistake.
-                </p>
-                <div class="split-code">
-                  <div class="code-card code-card-wide">
-                    <div class="code-header">src/skill/requests.test.ts</div>
-                    <pre class="code-body"><span class="hl-bright">unit</span>(
-  <span class="hl-str">'send-a-body'</span>,
-  &#123;
-    when: <span class="hl-str">'sending JSON with `post`, `put`, or `patch`.'</span>,
-    do: <span class="hl-str">'pass the object directly as `body`, not `JSON.stringify(value)`.'</span>,
-  &#125;,
-  <span class="hl-bright">async</span> () =&gt; &#123;
-    serve(&#123; body: &#123;&#125; &#125;);
-    <span class="muted">// #region skill:send-a-body</span>
-    <span class="hl-bright">await</span> tf.post(<span class="hl-str">'https://api.example.com/users'</span>, &#123; name: <span class="hl-str">'Ada'</span> &#125;);
-    <span class="muted">// #endregion</span>
-    expect(calls[0]!.init.body).toBe(JSON.stringify(&#123; name: <span class="hl-str">'Ada'</span> &#125;));
-  &#125;,
-);</pre>
-                  </div>
-                  <div class="code-card code-card-narrow">
-                    <div class="code-header">
-                      skill/features/requests.md <span class="accent">· built</span>
-                    </div>
-                    <pre class="code-body"><span class="hl-heading">### rule: send-a-body</span>
-
-When: sending JSON with `post`, `put`, or `patch`.
-
-Do: pass the object directly as `body`, not `JSON.stringify(value)`.
-
-Right:
-
-<span class="muted">```ts</span>
-await tf.post("https://api.example.com/users", &#123; name: "Ada" &#125;);
-<span class="muted">```</span></pre>
-                  </div>
-                </div>
+              <p>Compile compact Markdown directly from passing unit tests instead of maintaining prose by hand.</p>
+            </a>
+            <a href="/docs/proof/" class="more-mode-card">
+              <div class="more-mode-head">
+                <strong>Shared docs for Skill + MCP</strong>
+                <span class="accent">Write once →</span>
               </div>
-            </div>
+              <p>Generate reference files once from tests and import the exact same <code>.md</code> files into your MCP server.</p>
+            </a>
+          </div>
 
-            <div
-              role="tabpanel"
-              id="panel-decision"
-              aria-labelledby="tab-decision"
-              data-panel="decision"
-              hidden="until-found"
-            >
-              <div class="panel-inner">
-                <p class="panel-copy">
-                  A decision maps a choice to the condition that selects each path.
-                </p>
-                <div class="split-code">
-                  <div class="code-card code-card-wide">
-                    <div class="code-header">src/skill/clients.test.ts</div>
-                    <pre class="code-body"><span class="hl-bright">unit</span>(
-  <span class="hl-str">'pick-a-client'</span>,
-  &#123;
-    when: <span class="hl-str">'calling an HTTP API with tinyfetch.'</span>,
-    decide: <span class="hl-str">'whether to call `tf` directly or create a client.'</span>,
-    paths: [
-      &#123; path: <span class="hl-str">'one-off'</span>, when: <span class="hl-str">'a single request: call `tf.get(url)` directly.'</span> &#125;,
-      &#123; path: <span class="hl-str">'shared-api'</span>, when: <span class="hl-str">'several calls to one API: use `tf.create(&#123; baseUrl &#125;)`.'</span> &#125;,
-    ],
-  &#125;,
-  <span class="hl-bright">async</span> () =&gt; &#123;
-    <span class="hl-bright">const</span> api = tf.create(&#123; baseUrl: <span class="hl-str">'https://api.example.com'</span> &#125;);
-    expect(<span class="hl-bright">await</span> api.get(<span class="hl-str">'/users'</span>)).toEqual([]);
-  &#125;,
-);</pre>
-                  </div>
-                  <div class="code-card code-card-narrow">
-                    <div class="code-header">
-                      skill/features/clients.md <span class="accent">· built</span>
-                    </div>
-                    <pre class="code-body"><span class="hl-heading">### decision: pick-a-client</span>
-
-When: calling an HTTP API with tinyfetch.
-
-Decide: whether to call `tf` directly or create a client.
-
-- **one-off** — a single request: call `tf.get(url)` directly.
-
-- **shared-api** — several calls to one API: use `tf.create(&#123; baseUrl &#125;)`. </pre>
-                  </div>
-                </div>
-              </div>
+          <div class="section-works" aria-label="Supported test runners">
+            <span class="works-label">TEST RUNNERS</span>
+            <div class="logos-grid">
+              {runners.map((runner) => (
+                <a href={runner.href} class="tool-chip" title={`SkillUnit for ${runner.name}`}>
+                  <img
+                    src={runner.logo}
+                    alt=""
+                    width={runner.width}
+                    height={runner.height}
+                    aria-hidden="true"
+                  />
+                  <span>{runner.name}</span>
+                </a>
+              ))}
             </div>
           </div>
         </section>
 
-        <section id="test" class="section">
-          <p class="eyebrow">03 · guidelines</p>
-          <h2>Test rules that unit tests cannot check.</h2>
+        <section id="evals" class="section" data-tabs>
+          <p class="eyebrow">03 · guidelines &amp; mcp</p>
+          <h2>Cut dead rules and test MCP tool routing.</h2>
           <p class="section-lead">
-            Some instructions are prose guidelines, not code. Give SkillUnit a scenario and check
-            whether an AI model reads your <code>SKILL.md</code> and picks the right answer.
+            For prose guidelines and MCP tool descriptions that unit tests cannot check, run closed
+            multiple-choice checks and use <code>--baseline</code> to flag redundant rules.
           </p>
 
-          <div class="eval-story" data-eval-step="1">
+          <div
+            class="mode-tablist"
+            role="tablist"
+            focusgroup="tablist nomemory"
+            aria-label="Decision model checks"
+          >
+            <button
+              type="button"
+              role="tab"
+              id="eval-mode-prose"
+              class="mode-tab"
+              aria-selected="true"
+              focusgroupstart
+              data-tab="prose"
+            >
+              Prose rules &amp; --baseline
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="eval-mode-mcp"
+              class="mode-tab"
+              aria-selected="false"
+              data-tab="mcp"
+            >
+              MCP tool routing
+            </button>
+          </div>
+
+          <div class="tab-panels-stack">
+            <div role="tabpanel" aria-labelledby="eval-mode-prose" data-tabpanel="prose">
+              <div class="mode-panel-inner">
+                <div class="eval-story" data-eval-step="1">
             <div class="eval-steps" role="tablist" aria-label="Guideline check examples">
               <button
                 type="button"
@@ -769,31 +685,25 @@ Decide: whether to call `tf` directly or create a client.
 
 <span class="eval-hl eval-hl-err"><span class="demo-diff-err">!</span>Think about whether `retry` suits the HTTP method before adding it.</span></pre>
                     <p class="eval-note">
-                      Sounds reasonable to a human, but never says whether <code>PUT</code> is safe to retry.
+                      Never says whether <code>PUT</code> is safe to retry.
                     </p>
                   </div>
                   <div class="demo-stack-pane eval-doc-p2">
                     <pre class="code-body eval-md-pre"><span class="hl-heading">## Retries</span>
 
 <span class="eval-hl eval-hl-ok"><span class="demo-diff-plus">+</span>Pass `retry` only to `GET`, `HEAD`, `PUT`, and `DELETE`. Leave it off `POST` and `PATCH`.</span></pre>
-                    <p class="eval-note">
-                      Explicit rule: every HTTP method has an unambiguous answer.
-                    </p>
                   </div>
                   <div class="demo-stack-pane eval-doc-p3">
                     <div class="eval-compare-docs">
                       <div class="eval-mini-doc eval-mini-empty">
                         <span class="eval-mini-label">Run A: without SKILL.md</span>
-                        <p>No skill file is sent. The model answers using general knowledge alone.</p>
+                        <p>No skill file sent; general knowledge only.</p>
                       </div>
                       <div class="eval-mini-doc eval-mini-with">
                         <span class="eval-mini-label accent">Run B: with your SKILL.md</span>
                         <p><code>Pass retry only to GET, HEAD, PUT, and DELETE...</code></p>
                       </div>
                     </div>
-                    <p class="eval-note">
-                      Both runs happen in parallel so you can see whether your skill changes the model's answer.
-                    </p>
                   </div>
                 </div>
               </div>
@@ -843,7 +753,7 @@ Decide: whether to call `tf` directly or create a client.
                       </div>
                     </div>
                     <p class="eval-verdict err">
-                      ✗ CI fails: the skill did not clearly settle whether <code>PUT</code> can be retried.
+                      ✗ CI fails: unclear whether <code>PUT</code> can be retried.
                     </p>
                   </div>
 
@@ -872,7 +782,7 @@ Decide: whether to call `tf` directly or create a client.
                       </div>
                     </div>
                     <p class="eval-verdict accent">
-                      ✓ Passed: the model read the rule and picked <code>Pass retry</code> with 97% confidence.
+                      ✓ Passed: picked <code>Pass retry</code> (97%).
                     </p>
                   </div>
 
@@ -894,7 +804,7 @@ Decide: whether to call `tf` directly or create a client.
                       </div>
                     </div>
                     <p class="eval-verdict eval-verdict-muted">
-                      Probability of picking <code>Pass retry</code>. If a rule already passes without your skill, <code>--baseline</code> flags it as redundant so you can cut noise.
+                      Rules that already pass without your skill are flagged as redundant.
                     </p>
                   </div>
                 </div>
@@ -913,19 +823,22 @@ Decide: whether to call `tf` directly or create a client.
 &#125;);</pre>
               </div>
             </details>
-          </div>
-        </section>
+                </div>
+              </div>
+            </div>
 
-        <section id="mcp" class="section">
-          <p class="eyebrow">04 · mcp tool routing</p>
-          <h2>Can a model pick the right MCP tool?</h2>
-          <p class="section-lead">
-            SkillUnit reads live instructions and <code>tools/list</code> schemas from your local
-            MCP server and checks which tool a model chooses for each scenario, without running any
-            tool. Works even with no <code>SKILL.md</code>.
-          </p>
-
-          <div class="eval-story" data-eval-step="1">
+            <div
+              role="tabpanel"
+              aria-labelledby="eval-mode-mcp"
+              data-tabpanel="mcp"
+              hidden="until-found"
+            >
+              <div class="mode-panel-inner">
+                <p class="mode-panel-note">
+                  Reads live instructions and <code>tools/list</code> schemas from your local MCP
+                  server without executing any tool.
+                </p>
+                <div class="eval-story" data-eval-step="1">
             <div class="eval-steps" role="tablist" aria-label="MCP tool routing examples">
               <button
                 type="button"
@@ -975,7 +888,7 @@ Decide: whether to call `tf` directly or create a client.
                       </div>
                     </div>
                     <p class="eval-note">
-                      Someone added "or title" to <code>catalog_open</code>, even though its schema only accepts <code>docId</code>.
+                      <code>catalog_open</code> mentions "or title", but its schema only accepts <code>docId</code>.
                     </p>
                   </div>
 
@@ -994,9 +907,6 @@ Decide: whether to call `tf` directly or create a client.
                         <p>"Update a document by <code>docId</code>."</p>
                       </div>
                     </div>
-                    <p class="eval-note">
-                      Now the boundary is explicit: the agent knows to search first when it only has a title.
-                    </p>
                   </div>
                 </div>
               </div>
@@ -1045,7 +955,7 @@ Decide: whether to call `tf` directly or create a client.
                       </div>
                     </div>
                     <p class="eval-verdict err">
-                      ✗ CI fails: the model tries <code>catalog_open</code> before it has a <code>docId</code>.
+                      ✗ CI fails: picks <code>catalog_open</code> without a <code>docId</code>.
                     </p>
                   </div>
 
@@ -1074,7 +984,7 @@ Decide: whether to call `tf` directly or create a client.
                       </div>
                     </div>
                     <p class="eval-verdict accent">
-                      ✓ Passed: inspected live via <code>inspectMcp</code> without executing any tool.
+                      ✓ Passed: picks <code>catalog_search</code> first (96%).
                     </p>
                   </div>
                 </div>
@@ -1082,7 +992,7 @@ Decide: whether to call `tf` directly or create a client.
             </div>
 
             <details class="eval-code-toggle">
-              <summary>See the test code (<code>inspectMcp</code> · <code>skill: false</code>)</summary>
+              <summary>See the test code behind this MCP check</summary>
               <div class="code-card eval-code-card">
                 <pre class="code-body"><span class="hl-bright">import</span> &#123; ask &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/vitest'</span>;
 <span class="hl-bright">import</span> &#123; inspectMcp &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/inspect-mcp'</span>;
@@ -1097,64 +1007,32 @@ Decide: whether to call `tf` directly or create a client.
 &#125;);</pre>
               </div>
             </details>
-          </div>
-        </section>
-
-        <section id="shared" class="section">
-          <p class="eyebrow">05 · shared docs</p>
-          <h2>Write docs once. Ship to SKILL.md and your MCP.</h2>
-          <p class="section-lead">
-            Shipping both an agent skill and an MCP server? Generate component docs once from your
-            tests, keep <code>SKILL.md</code> short with a nested index, and import the exact same
-            Markdown files into your MCP bundle.
-          </p>
-
-          <div class="shared-flow">
-            <div class="code-card shared-source">
-              <div class="code-header demo-card-header">
-                <span>1. Tested once · src/skill/date-picker.skill.test.ts</span>
-                <span class="demo-badge accent">→ builds references/widgets/date-picker.md</span>
+                </div>
               </div>
-              <pre class="code-body"><span class="hl-bright">setup</span>(<span class="hl-str">'date-picker'</span>, &#123; file: <span class="hl-str">'references/widgets/date-picker.md'</span>, index: <span class="hl-str">'references/widgets.md'</span>, title: <span class="hl-str">'DatePicker'</span> &#125;);
-
-<span class="hl-bright">unit</span>(<span class="hl-str">'date-value-format'</span>, &#123;
-  when: <span class="hl-str">'setting a default `value` on `date-picker`.'</span>,
-  value: <span class="hl-str">`pass an ISO date string matching \`$&#123;DATE_FORMAT&#125;\`.`</span>,
-&#125;, () =&gt; &#123;
-  expect(parseDate(<span class="hl-str">'2026-12-13'</span>)).toEqual(&#123; year: 2026, month: 12, day: 13 &#125;);
-&#125;);</pre>
             </div>
+          </div>
 
-            <div class="shared-outputs">
-              <div class="card">
-                <h3>2. Linked in a compact SKILL.md</h3>
-                <p>
-                  <code>SKILL.md</code> gets one index row for all widgets instead of fifty rows,
-                  keeping the agent's initial prompt small.
-                </p>
-                <pre class="output-box"><span class="hl-heading">## Where to look</span>
-
-| Task | File |
-| --- | --- |
-| Choose a form widget | [references/widgets.md](references/widgets.md) |</pre>
-              </div>
-              <div class="card">
-                <h3>3. Imported into your MCP server</h3>
-                <p>
-                  Load the same generated Markdown with <code>?raw</code> or
-                  <code>readFileSync</code> so your MCP docs never drift from your skill.
-                </p>
-                <pre class="output-box"><span class="hl-bright">import</span> datePickerMd <span class="hl-bright">from</span>
-  <span class="hl-str">'./skill/references/widgets/date-picker.md?raw'</span>;
-
-<span class="hl-bright">export const</span> WIDGET_DOCS = &#123; <span class="hl-str">'date-picker'</span>: datePickerMd &#125;;</pre>
-              </div>
+          <div class="section-works" aria-label="Supported decision models">
+            <span class="works-label">DECISION MODELS</span>
+            <div class="logos-grid">
+              {models.map((model) => (
+                <a href={model.href} class="tool-chip" title={`SkillUnit with ${model.name}`}>
+                  <img
+                    src={model.logo}
+                    alt=""
+                    width={model.width}
+                    height={model.height}
+                    aria-hidden="true"
+                  />
+                  <span>{model.name}</span>
+                </a>
+              ))}
             </div>
           </div>
         </section>
 
         <section id="faq" class="section" aria-labelledby="faq-heading">
-          <p class="eyebrow">06 · faq</p>
+          <p class="eyebrow">04 · faq</p>
           <h2 id="faq-heading">Frequently asked questions</h2>
           <div class="faq-list">
             {faqs.map((item) => (
@@ -1165,6 +1043,27 @@ Decide: whether to call `tf` directly or create a client.
                 </div>
               </details>
             ))}
+          </div>
+        </section>
+
+        <section class="section final-cta-section" aria-labelledby="final-cta-heading">
+          <div class="final-cta-card">
+            <div class="final-cta-copy">
+              <h2 id="final-cta-heading">Check whether your skill agrees with your code.</h2>
+            </div>
+            <div class="final-cta-cmd" data-picker>
+              <pre>npx add-mcp @skillunit/mcp --name skillunit-audit</pre>
+              <button
+                type="button"
+                class="agent-chip"
+                data-copy="npx add-mcp @skillunit/mcp --name skillunit-audit"
+                data-idle="Copy"
+                data-umami-event="footer-mcp-copy">Copy</button
+              >
+            </div>
+            <div class="cta-row final-cta-links">
+              <a href="https://github.com/Elecash/skillunit" class="btn-primary">View on GitHub</a>
+            </div>
           </div>
         </section>
       </main>
@@ -1189,36 +1088,57 @@ Decide: whether to call `tf` directly or create a client.
     </div>
 
     <script>
-      const unitTabs = document.querySelector('.unit-tabs');
-      if (unitTabs) {
-        const tabs = Array.from(unitTabs.querySelectorAll<HTMLButtonElement>('.tab'));
-        const panels = Array.from(unitTabs.querySelectorAll<HTMLElement>('[data-panel]'));
+      // Accessible tab groups (Modern Web Guidance: aria-selected, focusgroupstart, hidden=until-found + beforematch)
+      document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((group) => {
+        const tabs = Array.from(group.querySelectorAll<HTMLButtonElement>(':scope > div > [role="tablist"] > [role="tab"], :scope > [role="tablist"] > [role="tab"]'));
+        const panels = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tab-panels-stack > [data-tabpanel]'));
+        if (!tabs.length || !panels.length) return;
         const supportsUntilFound = 'onbeforematch' in HTMLElement.prototype;
 
-        const activate = (kind: string) => {
-          tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.kind === kind)));
-          panels.forEach((p) => {
-            if (p.dataset.panel === kind) {
-              p.removeAttribute('hidden');
+        const activate = (key: string, focusTab = false) => {
+          tabs.forEach((tab) => {
+            const selected = tab.dataset.tab === key;
+            tab.setAttribute('aria-selected', String(selected));
+            tab.toggleAttribute('focusgroupstart', selected);
+            tab.tabIndex = selected ? 0 : -1;
+            if (selected && focusTab) tab.focus();
+          });
+          panels.forEach((panel) => {
+            if (panel.dataset.tabpanel === key) {
+              panel.removeAttribute('hidden');
             } else if (supportsUntilFound) {
-              p.setAttribute('hidden', 'until-found');
+              panel.setAttribute('hidden', 'until-found');
             } else {
-              p.hidden = true;
+              panel.hidden = true;
             }
           });
         };
 
-        tabs.forEach((tab) => {
+        tabs.forEach((tab, idx) => {
+          tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
           tab.addEventListener('click', () => {
-            if (tab.dataset.kind) activate(tab.dataset.kind);
+            if (tab.dataset.tab) activate(tab.dataset.tab);
+          });
+          tab.addEventListener('keydown', (event) => {
+            let nextIdx = -1;
+            const vertical = tab.parentElement?.getAttribute('aria-orientation') === 'vertical';
+            if (event.key === (vertical ? 'ArrowDown' : 'ArrowRight')) nextIdx = (idx + 1) % tabs.length;
+            else if (event.key === (vertical ? 'ArrowUp' : 'ArrowLeft')) nextIdx = (idx - 1 + tabs.length) % tabs.length;
+            else if (event.key === 'Home') nextIdx = 0;
+            else if (event.key === 'End') nextIdx = tabs.length - 1;
+            if (nextIdx >= 0) {
+              event.preventDefault();
+              const nextKey = tabs[nextIdx]?.dataset.tab;
+              if (nextKey) activate(nextKey, true);
+            }
           });
         });
 
-        unitTabs.addEventListener('beforematch', (event) => {
-          const panel = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-panel]');
-          if (panel?.dataset.panel) activate(panel.dataset.panel);
+        group.addEventListener('beforematch', (event) => {
+          const panel = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-tabpanel]');
+          if (panel?.dataset.tabpanel) activate(panel.dataset.tabpanel);
         });
-      }
+      });
 
       document.querySelectorAll<HTMLElement>('.eval-story').forEach((evalStory) => {
         const evalBtns = Array.from(evalStory.querySelectorAll<HTMLButtonElement>('[data-eval-btn]'));
@@ -1532,38 +1452,80 @@ Decide: whether to call `tf` directly or create a client.
     color: #4ADE80;
   }
 
-  .icon-link {
+  .nav-github {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 14px;
+    border: 1px solid #2B342D;
+    border-radius: 999px;
+    background: #0E1210;
+    color: #E7ECE8 !important;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    font-weight: 500;
+    transition: border-color 0.2s ease, color 0.2s ease;
   }
 
-  .icon-link img {
+  .nav-github:hover {
+    border-color: #4ADE80;
+    color: #4ADE80 !important;
+  }
+
+  .nav-github img {
     display: block;
+  }
+
+  .hero-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(74, 222, 128, 0.3);
+    background: rgba(74, 222, 128, 0.07);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    color: #86EFAC;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .hero-eyebrow:hover {
+    border-color: #4ADE80;
+    background: rgba(74, 222, 128, 0.12);
+    color: #4ADE80;
+  }
+
+  .hero-eyebrow-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #4ADE80;
+    flex: none;
+  }
+
+  .hero-eyebrow-arrow {
+    color: #4ADE80;
   }
 
   @media (max-width: 720px) {
     .nav {
       padding: 12px 16px;
-      gap: 10px;
+      gap: 10px 16px;
     }
 
     .nav-links {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      max-width: 100%;
-      scrollbar-width: none;
-      gap: 16px;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 13px;
     }
 
-    .nav-links::-webkit-scrollbar {
-      display: none;
-    }
-
-    .nav-links a {
-      white-space: nowrap;
+    .nav-github {
+      min-height: 32px;
+      padding: 0 10px;
+      font-size: 12px;
     }
   }
 
@@ -1651,15 +1613,182 @@ Decide: whether to call `tf` directly or create a client.
     overflow: hidden;
   }
 
+  .hero-audit-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 14px 20px;
+    border-bottom: 1px solid #1E2620;
+    background: #0D110E;
+  }
+
   .audit-title {
     margin: 0;
-    padding: 18px 20px 0;
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 16px;
-    font-weight: 500;
+    font-size: 14px;
+    font-weight: 600;
     line-height: 1.4;
     letter-spacing: 0;
     color: #E7ECE8;
+  }
+
+  .card-tablist {
+    display: flex;
+    gap: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .card-tablist::-webkit-scrollbar {
+    display: none;
+  }
+
+  .card-tab {
+    position: relative;
+    flex: none;
+    padding: 0 2px 12px;
+    border: 0;
+    background: transparent;
+    color: #9BA79F;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: color 0.18s ease;
+  }
+
+  .card-tab:hover {
+    color: #E7ECE8;
+  }
+
+  .card-tab[aria-selected='true'] {
+    color: #4ADE80;
+  }
+
+  .card-tab[aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    border-block-end: 2px solid #4ADE80;
+  }
+
+  /* Tab panels share one grid cell with zero padding/borders on the [hidden=until-found] element */
+  .tab-panels-stack {
+    display: grid;
+  }
+
+  .tab-panels-stack > [role='tabpanel'] {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .tab-panels-stack > [role='tabpanel'][hidden] {
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .tab-panels-stack > [role='tabpanel']:not([hidden]) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .audit-panel-inner {
+    padding-bottom: 18px;
+  }
+
+  .audit-preview-inner {
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .preview-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+  }
+
+  .preview-repo {
+    color: #E7ECE8;
+    font-weight: 600;
+  }
+
+  .preview-badge {
+    flex: none;
+    white-space: nowrap;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(74, 222, 128, 0.14);
+    color: #86EFAC;
+    font-size: 11px;
+  }
+
+  .preview-compare {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .preview-cite {
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #0A0D0B;
+    border-left: 2px solid #2B342D;
+  }
+
+  .preview-cite-err {
+    border-left-color: #F87171;
+  }
+
+  .preview-cite-ok {
+    border-left-color: #4ADE80;
+  }
+
+  .preview-loc {
+    display: block;
+    margin-bottom: 6px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    color: #7C8880;
+  }
+
+  .preview-cite pre {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #E7ECE8;
+  }
+
+  .preview-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding-top: 4px;
+  }
+
+  .preview-summary {
+    font-size: 12px;
+    color: #9BA79F;
+  }
+
+  .preview-more {
+    margin-left: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    color: #4ADE80;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .preview-more:hover {
+    color: #86EFAC;
   }
 
   .audit-step {
@@ -1667,10 +1796,6 @@ Decide: whether to call `tf` directly or create a client.
     flex-direction: column;
     gap: 10px;
     padding: 16px 20px 0;
-  }
-
-  .audit-step + .bench-footer {
-    margin-top: 18px;
   }
 
   .audit-step h3 {
@@ -1938,6 +2063,20 @@ Decide: whether to call `tf` directly or create a client.
     color: #9BA79F;
   }
 
+  .bench-footer-end,
+  .demo-md-footer-end {
+    justify-content: flex-end;
+  }
+
+  .bench-strip-link {
+    color: #B4BEB7;
+    transition: color 0.15s ease;
+  }
+
+  .bench-strip-link:hover {
+    color: #4ADE80;
+  }
+
   .bench-link {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 13px;
@@ -2014,30 +2153,384 @@ Decide: whether to call `tf` directly or create a client.
   }
 
   .bench-metric-label {
-    margin: 0 0 4px;
-    font-size: 15px;
-    font-weight: 600;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    font-weight: 400;
+    color: #B4BEB7;
+  }
+
+  .wild-strip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 24px;
+    border-top: 1px solid #1E2620;
+    background: #0D110E;
+    font-size: 13px;
+    color: #9BA79F;
+  }
+
+  .wild-label {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    color: #9BA79F;
+    flex: none;
+  }
+
+  .wild-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .wild-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid #222A24;
+    background: #0A0D0B;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11.5px;
+    transition: border-color 0.2s ease;
+  }
+
+  .wild-chip:hover {
+    border-color: #4ADE80;
+  }
+
+  .wild-repo {
     color: #E7ECE8;
   }
 
-  .bench-metric-desc {
+  .wild-pr {
+    color: #4ADE80;
+  }
+
+  /* Section 01 · audit review: findings on the left, cited lines on the right */
+  .audit-review {
+    margin-top: 40px;
+  }
+
+  .audit-review-body {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .review-col {
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border-right: 1px solid #1E2620;
+  }
+
+  .review-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .review-item {
+    appearance: none;
+    width: 100%;
     margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #1E2620;
+    border-left-width: 3px;
+    background: #0A0D0B;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .review-item:hover {
+    border-color: #2E3A31;
+  }
+
+  .review-item[aria-selected='true'] {
+    border-color: rgba(74, 222, 128, 0.5);
+    border-left-color: #4ADE80;
+    background: rgba(74, 222, 128, 0.06);
+  }
+
+  .review-item:focus-visible {
+    outline: 2px solid #4ADE80;
+    outline-offset: 2px;
+  }
+
+  .review-item strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: #E7ECE8;
+  }
+
+  .review-item span {
+    display: block;
+    margin-top: 2px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    color: #7C8880;
+  }
+
+  .review-more {
+    align-self: flex-start;
+  }
+
+  .audit-cites {
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .audit-cite {
+    border-radius: 8px;
+    border: 1px solid #1E2620;
+    border-left-width: 3px;
+    background: #0A0D0B;
+    overflow: hidden;
+  }
+
+  .audit-cite-err {
+    border-left-color: #F87171;
+  }
+
+  .audit-cite-ok {
+    border-left-color: #4ADE80;
+  }
+
+  .audit-cite-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px;
+    border-bottom: 1px solid #18201A;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    color: #9BA79F;
+  }
+
+  .audit-cite-head > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .audit-cite-head > span:last-child {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .audit-cite-pre {
+    margin: 0;
+    padding: 12px 14px;
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .audit-next {
+    margin: 0;
+    padding: 12px 20px;
+    border-top: 1px solid #1E2620;
     font-size: 13px;
     line-height: 1.5;
     color: #9BA79F;
   }
 
-  .bench-strip-foot {
+  .audit-next a {
+    color: #4ADE80;
+  }
+
+  /* Compact callouts under Section 02 (full builds + shared MCP docs) */
+  .more-modes {
+    margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .more-mode-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 18px 20px;
+    border-radius: 12px;
+    border: 1px solid #222A24;
+    background: #0E1210;
+    transition: border-color 0.2s ease;
+  }
+
+  .more-mode-card:hover {
+    border-color: #4ADE80;
+    color: #E7ECE8;
+  }
+
+  .more-mode-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px 16px;
-    padding: 13px 24px;
-    border-top: 1px solid #1E2620;
-    background: #0D110E;
+    gap: 6px 12px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 13px;
+  }
+
+  .more-mode-head strong {
+    color: #E7ECE8;
+    font-weight: 600;
+  }
+
+  .more-mode-head .accent {
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .more-mode-card p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
     color: #9BA79F;
+  }
+
+  /* Section 03 · unified mode tabs */
+  .mode-tablist {
+    margin-top: 32px;
+    display: flex;
+    gap: 24px;
+    border-bottom: 1px solid #1E2620;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .mode-tablist::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mode-tab {
+    position: relative;
+    flex: none;
+    min-height: 44px;
+    padding: 0 4px 12px;
+    border: 0;
+    background: transparent;
+    color: #9BA79F;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 0.18s ease;
+  }
+
+  .mode-tab:hover {
+    color: #E7ECE8;
+  }
+
+  .mode-tab[aria-selected='true'] {
+    color: #4ADE80;
+  }
+
+  .mode-tab[aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    border-block-end: 3px solid #4ADE80;
+  }
+
+  .mode-panel-inner {
+    padding-top: 24px;
+  }
+
+  .mode-panel-inner .eval-story {
+    margin-top: 0;
+  }
+
+  .mode-panel-note {
+    margin: 0 0 20px;
+    font-size: 15px;
+    color: #B4BEB7;
+    max-width: 760px;
+  }
+
+  /* Final CTA card */
+  .final-cta-section {
+    padding-top: clamp(72px, 8vw, 112px);
+  }
+
+  .final-cta-card {
+    padding: clamp(28px, 4vw, 44px);
+    border-radius: 14px;
+    border: 1px solid #222A24;
+    background: linear-gradient(180deg, #0E1410 0%, #0C100D 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .final-cta-copy h2 {
+    max-width: 680px;
+  }
+
+  .final-cta-copy p {
+    margin: 12px 0 0;
+    font-size: 16px;
+    color: #B4BEB7;
+    max-width: 620px;
+  }
+
+  .final-cta-cmd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    max-width: 620px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid #222A24;
+    background: #0A0D0B;
+  }
+
+  .final-cta-cmd pre {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    color: #86EFAC;
+  }
+
+  .final-cta-links {
+    margin-top: 4px;
+  }
+
+  @media (max-width: 520px) {
+    .mode-tablist {
+      gap: 14px;
+    }
+
+    .mode-tab {
+      font-size: 12.5px;
+    }
+  }
+
+  @media (max-width: 820px) {
+    .more-modes,
+    .audit-review-body {
+      grid-template-columns: 1fr;
+    }
+
+    .review-col {
+      border-right: 0;
+      border-bottom: 1px solid #1E2620;
+    }
   }
 
   @media (max-width: 760px) {
@@ -2055,20 +2548,16 @@ Decide: whether to call `tf` directly or create a client.
     }
   }
 
-  /* Works with strip */
-  .works-with {
-    border-top: 1px solid #1E2620;
-    border-bottom: 1px solid #1E2620;
+  /* Section-scoped compatibility strip (runners in 02, decision models in 03) */
+  .section-works {
+    margin-top: 24px;
+    padding: 12px 20px;
+    border: 1px solid #1E2620;
+    border-radius: 10px;
     background: #0D110E;
-  }
-
-  .works-with-inner {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 18px 24px;
     display: flex;
     flex-wrap: wrap;
-    gap: 12px 32px;
+    gap: 8px 24px;
     align-items: center;
   }
 
