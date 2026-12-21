@@ -105,8 +105,8 @@ The key never goes in `skillunit.yaml` or in a test: both are committed.
 | --- | --- | --- | --- | --- |
 | [TypeSafe](https://typesafe.ai) | `typesafe`, the default | `jev-latest`, or any model TypeSafe lists | `TYPESAFE_API_KEY` | 32,000 tokens for the state plus one question, 64,000 for a request |
 | [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) | `openai` | `gpt-6-luna`, the only model the endpoint takes | `OPENAI_API_KEY` | 922,000 tokens, 400 questions and 255 options per question in a request |
-| [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) | `gemini` | `gemini-decision-1`, the only model the endpoint takes | `GEMINI_API_KEY` | 262,144 tokens, 1,000 questions and 255 options per question in a request |
-| [Cloudflare Workers AI (Clef)](https://developers.cloudflare.com/workers-ai/models/clef/) | `cloudflare` | `@cf/cloudflare/clef` (default, alias `clef`), `clef-flash` (`@cf/cloudflare/clef-flash`), `clef-omni` (`@cf/cloudflare/clef-omni`), or any `@cf/...` id | `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` | 65,536 tokens (`clef`), 24,576 (`clef-flash`), 64,000 (`clef-omni`); 64 questions and 255 options per question in a request |
+| [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) | `gemini` | `gemini-decision-2` (default), `gemini-decision-1` | `GEMINI_API_KEY` | 262,144 tokens, 1,000 questions and 255 options per question in a request |
+| [Cloudflare Workers AI (Clef)](https://developers.cloudflare.com/workers-ai/models/clef-2/) | `cloudflare` | `@cf/cloudflare/clef-2` (default, alias `clef-2`), `clef` (`@cf/cloudflare/clef`), `clef-flash` (`@cf/cloudflare/clef-flash`), `clef-omni` (`@cf/cloudflare/clef-omni`), or any `@cf/...` id | `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` | 65,536 tokens (`clef-2`, `clef`), 24,576 (`clef-flash`), 64,000 (`clef-omni`); 64 questions and 255 options per question in a request |
 
 The framing of the questions, the automatic `none` option, the thresholds and the token checks
 are SkillUnit's, not the adapter's, so every model is asked the same way. A yes/no question has a

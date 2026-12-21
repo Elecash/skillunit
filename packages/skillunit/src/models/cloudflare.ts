@@ -1,6 +1,6 @@
 /**
  * The `cloudflare` adapter: Cloudflare Workers AI Clef decision models
- * (`POST /client/v4/accounts/{account_id}/ai/run/{model}`, developers.cloudflare.com/workers-ai/models/clef).
+ * (`POST /client/v4/accounts/{account_id}/ai/run/{model}`, developers.cloudflare.com/workers-ai/models/clef-2).
  * One `decide` call is one request, with plain `fetch`. Each question carries its framing and its
  * own text, as the other adapters send them: a choice question becomes a `choice` with `criteria`,
  * a yes/no question a `noul`.
@@ -13,10 +13,11 @@ import type { DecisionAnswer, DecisionModel, DecisionRequest, DecisionResult } f
 
 export const CLOUDFLARE_API_BASE = 'https://api.cloudflare.com/client/v4';
 
-export const CLOUDFLARE_DEFAULT_MODEL = '@cf/cloudflare/clef';
+export const CLOUDFLARE_DEFAULT_MODEL = '@cf/cloudflare/clef-2';
 
 /** Short names accepted in `model.name` / `--model`, resolved to their Workers AI model id. */
 export const CLOUDFLARE_MODEL_ALIASES: Readonly<Record<string, string>> = {
+  'clef-2': '@cf/cloudflare/clef-2',
   clef: '@cf/cloudflare/clef',
   'clef-flash': '@cf/cloudflare/clef-flash',
   'clef-omni': '@cf/cloudflare/clef-omni',
@@ -26,16 +27,18 @@ const CLEF_QUESTION_LIMITS = { questionsPerRequest: 64, optionsPerQuestion: 255 
 
 /**
  * Context windows for the Clef models on Workers AI (developers.cloudflare.com/workers-ai/models):
- * 65,536 input tokens for `@cf/cloudflare/clef`, 24,576 for `@cf/cloudflare/clef-flash`, and
- * 64,000 for `@cf/cloudflare/clef-omni`, with 64 questions and 255 options per choice question.
+ * 65,536 input tokens for `@cf/cloudflare/clef-2` and `@cf/cloudflare/clef`, 24,576 for
+ * `@cf/cloudflare/clef-flash`, and 64,000 for `@cf/cloudflare/clef-omni`, with 64 questions and
+ * 255 options per choice question.
  */
 export const CLOUDFLARE_MODEL_LIMITS: Readonly<Record<string, DecisionModel['limits']>> = {
+  '@cf/cloudflare/clef-2': { perQuestionTokens: 65_536, perRequestTokens: 65_536, ...CLEF_QUESTION_LIMITS },
   '@cf/cloudflare/clef': { perQuestionTokens: 65_536, perRequestTokens: 65_536, ...CLEF_QUESTION_LIMITS },
   '@cf/cloudflare/clef-flash': { perQuestionTokens: 24_576, perRequestTokens: 24_576, ...CLEF_QUESTION_LIMITS },
   '@cf/cloudflare/clef-omni': { perQuestionTokens: 64_000, perRequestTokens: 64_000, ...CLEF_QUESTION_LIMITS },
 };
 
-/** Limits of the default model (`@cf/cloudflare/clef`), and the fallback for unknown `@cf/...` ids. */
+/** Limits of the default model (`@cf/cloudflare/clef-2`), and the fallback for unknown `@cf/...` ids. */
 export const CLOUDFLARE_LIMITS: DecisionModel['limits'] = CLOUDFLARE_MODEL_LIMITS[CLOUDFLARE_DEFAULT_MODEL]!;
 
 const TIMEOUT_MS = 60_000;
@@ -43,11 +46,11 @@ const TIMEOUT_MS = 60_000;
 const MAX_RETRY_WAIT_MS = 20_000;
 
 export interface CloudflareOptions {
-  /** Model name or short alias (`clef`, `clef-flash`, `clef-omni`, or a full `@cf/...` id). Left out, `@cf/cloudflare/clef`. */
+  /** Model name or short alias (`clef-2`, `clef`, `clef-flash`, `clef-omni`, or a full `@cf/...` id). Left out, `@cf/cloudflare/clef-2`. */
   name?: string;
 }
 
-/** Resolves a short alias (`clef`, `clef-flash`, `clef-omni`) to its Workers AI id, or passes a full id through as written. */
+/** Resolves a short alias (`clef-2`, `clef`, `clef-flash`, `clef-omni`) to its Workers AI id, or passes a full id through as written. */
 export function resolveCloudflareModel(name?: string): string {
   if (!name) return CLOUDFLARE_DEFAULT_MODEL;
   return Object.hasOwn(CLOUDFLARE_MODEL_ALIASES, name) ? CLOUDFLARE_MODEL_ALIASES[name]! : name;
@@ -98,7 +101,7 @@ export interface CloudflareResponse {
 
 const wireKey = (index: number) => `q${index}`;
 
-/** Short model label sent inside the Clef payload (`clef`, `clef-flash`, `clef-omni`), or the id as written for other paths. */
+/** Short model label sent inside the Clef payload (`clef-2`, `clef`, `clef-flash`, `clef-omni`), or the id as written for other paths. */
 const payloadModelName = (model: string) => model.replace(/^@cf\/cloudflare\//, '');
 
 export function toCloudflare(request: DecisionRequest, model: string = CLOUDFLARE_DEFAULT_MODEL): CloudflareRequest {

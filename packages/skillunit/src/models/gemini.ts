@@ -13,13 +13,16 @@ import type { DecisionAnswer, DecisionModel, DecisionRequest, DecisionResult } f
 
 export const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/decisions';
 
-/** The only model the Decisions API takes, as of November 2026. */
-export const GEMINI_DEFAULT_MODEL = 'gemini-decision-1';
+/** Default model for Google's Gemini Decisions API. */
+export const GEMINI_DEFAULT_MODEL = 'gemini-decision-2';
+
+/** Known models accepted by Google's Gemini Decisions API. */
+export const GEMINI_MODELS = ['gemini-decision-2', 'gemini-decision-1'] as const;
 
 /**
- * Limits of a request: 262,144 input tokens for `gemini-decision-1` (its model page),
- * 1,000 questions and 255 options per choice question (the Decisions API reference). The endpoint
- * has no limit per question apart from the request's.
+ * Limits of a request: 262,144 input tokens for `gemini-decision-2` and `gemini-decision-1`
+ * (their model pages), 1,000 questions and 255 options per choice question (the Decisions API
+ * reference). The endpoint has no limit per question apart from the request's.
  */
 export const GEMINI_LIMITS = {
   perQuestionTokens: 262_144,
@@ -33,7 +36,7 @@ const TIMEOUT_MS = 60_000;
 const MAX_RETRY_WAIT_MS = 20_000;
 
 export interface GeminiOptions {
-  /** Model name. Left out, `gemini-decision-1`. Passed as written. */
+  /** Model name (`gemini-decision-2`, `gemini-decision-1`, or another Decisions API id). Left out, `gemini-decision-2`. Passed as written. */
   name?: string;
 }
 
@@ -141,7 +144,10 @@ export function retryable(error: GeminiError): boolean {
 /** The message a failed request becomes: the status and Gemini's own text, never the key. */
 export function errorMessage(error: GeminiError): string {
   const text = (error.message?.trim() || 'no message').replace(/\bAIza[A-Za-z0-9_-]+/g, 'AIza…');
-  const extra = error.code === 'model_not_found' || error.code === 'NOT_FOUND' ? ` The Decisions API takes \`${GEMINI_DEFAULT_MODEL}\`.` : '';
+  const extra =
+    error.code === 'model_not_found' || error.code === 'NOT_FOUND'
+      ? `${text.endsWith('.') ? '' : '.'} Known Decisions API models: \`${GEMINI_MODELS.join('`, `')}\`.`
+      : '';
   return `Gemini ${error.status}${error.code ? ` ${error.code}` : ''}: ${text}${extra}`;
 }
 

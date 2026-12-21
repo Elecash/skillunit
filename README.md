@@ -15,7 +15,7 @@ In [a study of nine active 2026 repositories](https://skillunit.dev/benchmarks/)
 Compatibility:
 - **Audit MCP (`@skillunit/mcp`)**: any language, any repo (Claude Code, Codex, Grok Build, VS Code, Gemini CLI, Antigravity, Claude Desktop, Windsurf).
 - **[Test runners](https://github.com/Elecash/skillunit/blob/main/docs/proof.md#runners)**: Vitest, `node:test`, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, or any language via the JSON contract.
-- **[Decision models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models)**: TypeSafe, OpenAI (`gpt-6-luna`), Gemini (`gemini-decision-1`), and Cloudflare Workers AI (Clef).
+- **[Decision models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models)**: TypeSafe, OpenAI (`gpt-6-luna`), Gemini (`gemini-decision-2`, `gemini-decision-1`), and Cloudflare Workers AI (`clef-2`, `clef`).
 
 **SKILLUNIT DOES NOT CHECK WHETHER AN AGENT FOLLOWS THE SKILL.** No check can promise that: an agent can read a true and clear skill and still do something else. SkillUnit checks the skill itself.
 
@@ -113,7 +113,7 @@ npx skillunit check --dry-run   # needs no key: the proof, and the questions wit
 npx skillunit check             # asks the decision model
 ```
 
-The second command needs a decision model and its credentials. SkillUnit has adapters for [TypeSafe](https://typesafe.ai), the default, [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions), [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) and [Cloudflare Workers AI (Clef)](https://developers.cloudflare.com/workers-ai/models/clef/), and takes one of your own: see [Decision models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models).
+The second command needs a decision model and its credentials. SkillUnit has adapters for [TypeSafe](https://typesafe.ai), the default, [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions), [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) and [Cloudflare Workers AI (Clef)](https://developers.cloudflare.com/workers-ai/models/clef-2/), and takes one of your own: see [Decision models](https://github.com/Elecash/skillunit/blob/main/docs/configuration.md#decision-models).
 
 To set a project up by hand, see [Setting up by hand](https://github.com/Elecash/skillunit/blob/main/docs/index.md#setting-up-by-hand).
 

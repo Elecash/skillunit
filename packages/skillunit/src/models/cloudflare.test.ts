@@ -38,12 +38,12 @@ const request: DecisionRequest = {
   ],
 };
 
-/** Response in the shape of Cloudflare Workers AI `/ai/run/@cf/cloudflare/clef` for these three questions. */
+/** Response in the shape of Cloudflare Workers AI `/ai/run/@cf/cloudflare/clef-2` for these three questions. */
 const response: CloudflareResponse = {
   success: true,
   errors: [],
   result: {
-    model: 'clef',
+    model: 'clef-2',
     answers: {
       q0: { type: 'choice', choice: 'no-retry', probabilities: { retry: 0.01, 'no-retry': 0.94, none: 0.05 }, confidence: 0.94 },
       q1: { type: 'noul', noul: 0.99 },
@@ -54,17 +54,25 @@ const response: CloudflareResponse = {
 };
 
 describe('model resolution and limits', () => {
-  it('defaults to @cf/cloudflare/clef, resolves short aliases, and passes full ids through', () => {
-    expect(resolveCloudflareModel()).toBe('@cf/cloudflare/clef');
+  it('defaults to @cf/cloudflare/clef-2, resolves short aliases, and passes full ids through', () => {
+    expect(resolveCloudflareModel()).toBe('@cf/cloudflare/clef-2');
+    expect(resolveCloudflareModel('clef-2')).toBe('@cf/cloudflare/clef-2');
     expect(resolveCloudflareModel('clef')).toBe('@cf/cloudflare/clef');
     expect(resolveCloudflareModel('clef-flash')).toBe('@cf/cloudflare/clef-flash');
     expect(resolveCloudflareModel('clef-omni')).toBe('@cf/cloudflare/clef-omni');
+    expect(resolveCloudflareModel('@cf/cloudflare/clef-2')).toBe('@cf/cloudflare/clef-2');
     expect(resolveCloudflareModel('@cf/cloudflare/clef-flash')).toBe('@cf/cloudflare/clef-flash');
     expect(resolveCloudflareModel('@cf/cloudflare/clef-next')).toBe('@cf/cloudflare/clef-next');
-    expect(Object.keys(CLOUDFLARE_MODEL_ALIASES)).toEqual(['clef', 'clef-flash', 'clef-omni']);
+    expect(Object.keys(CLOUDFLARE_MODEL_ALIASES)).toEqual(['clef-2', 'clef', 'clef-flash', 'clef-omni']);
   });
 
   it('picks the context window of each known Clef model, by alias or full id, and falls back for unknown ids', () => {
+    expect(limitsForCloudflareModel('@cf/cloudflare/clef-2')).toEqual({
+      perQuestionTokens: 65_536,
+      perRequestTokens: 65_536,
+      questionsPerRequest: 64,
+      optionsPerQuestion: 255,
+    });
     expect(limitsForCloudflareModel('@cf/cloudflare/clef')).toEqual({
       perQuestionTokens: 65_536,
       perRequestTokens: 65_536,
@@ -87,6 +95,9 @@ describe('model resolution and limits', () => {
   });
 
   it('builds the Workers AI REST endpoint with account id encoded and model path intact', () => {
+    expect(cloudflareEndpoint('acct-123', '@cf/cloudflare/clef-2')).toBe(
+      'https://api.cloudflare.com/client/v4/accounts/acct-123/ai/run/@cf/cloudflare/clef-2',
+    );
     expect(cloudflareEndpoint('acct-123', '@cf/cloudflare/clef-flash')).toBe(
       'https://api.cloudflare.com/client/v4/accounts/acct-123/ai/run/@cf/cloudflare/clef-flash',
     );
@@ -96,7 +107,7 @@ describe('model resolution and limits', () => {
 describe('toCloudflare', () => {
   it('keeps state as JSON, keys questions safely, and sends each with its framing and text', () => {
     const body = toCloudflare(request);
-    expect(body.model).toBe('clef');
+    expect(body.model).toBe('clef-2');
     expect(body.state).toEqual(request.state);
     expect(Object.keys(body.questions)).toEqual(['q0', 'q1', 'q2']);
     expect(body.questions.q0).toEqual({
@@ -116,6 +127,8 @@ describe('toCloudflare', () => {
     const body = toCloudflare(request, '@cf/cloudflare/clef-flash');
     expect(body.model).toBe('clef-flash');
     expect((body.questions.q2 as { criteria: Record<string, string> }).criteria['get-head-put-delete']).toBe('');
+    expect(toCloudflare(request, 'clef-2').model).toBe('clef-2');
+    expect(toCloudflare(request, 'clef').model).toBe('clef');
     expect(toCloudflare(request, 'clef-omni').model).toBe('clef-omni');
   });
 });
@@ -123,7 +136,7 @@ describe('toCloudflare', () => {
 describe('fromCloudflare', () => {
   it('unwraps the Cloudflare envelope, maps wire keys back to SkillUnit ids, turns noul into yes and no, and reads usage and model', () => {
     expect(fromCloudflare(response, request)).toEqual({
-      model: 'clef',
+      model: 'clef-2',
       usage: { inputTokens: 1820, outputTokens: 0 },
       answers: {
         'post-no-retry#1': { probabilities: { retry: 0.01, 'no-retry': 0.94, none: 0.05 } },
@@ -186,7 +199,7 @@ describe('errors', () => {
 
   it("gives the status and Cloudflare's text, and lists known Clef models on 404 or code 7000", () => {
     expect(errorMessage({ status: 404, code: 7000, message: 'No route for that URI' })).toBe(
-      'Cloudflare 404 7000: No route for that URI. Known Clef models: `clef`, `clef-flash`, `clef-omni` (or full `@cf/cloudflare/...` ids).',
+      'Cloudflare 404 7000: No route for that URI. Known Clef models: `clef-2`, `clef`, `clef-flash`, `clef-omni` (or full `@cf/cloudflare/...` ids).',
     );
     expect(errorMessage({ status: 400, code: 5006, message: 'Input exceeds 65536 tokens.' })).toBe(
       'Cloudflare 400 5006: Input exceeds 65536 tokens.',
@@ -206,11 +219,14 @@ describe('cloudflare', () => {
     expect(def.limits).toEqual(CLOUDFLARE_LIMITS);
     expect(def.limits.perRequestTokens).toBe(65_536);
 
+    expect(cloudflare({ name: 'clef-2' }).limits.perRequestTokens).toBe(65_536);
+    expect(cloudflare({ name: '@cf/cloudflare/clef-2' }).limits.perRequestTokens).toBe(65_536);
+    expect(cloudflare({ name: 'clef' }).limits.perRequestTokens).toBe(65_536);
     expect(cloudflare({ name: 'clef-flash' }).limits.perRequestTokens).toBe(24_576);
     expect(cloudflare({ name: '@cf/cloudflare/clef-flash' }).limits.perRequestTokens).toBe(24_576);
     expect(cloudflare({ name: 'clef-omni' }).limits.perRequestTokens).toBe(64_000);
     expect(cloudflare({ name: '@cf/cloudflare/clef-omni' }).limits.perRequestTokens).toBe(64_000);
     expect(cloudflare({ name: '@cf/cloudflare/clef-future' }).limits).toEqual(CLOUDFLARE_LIMITS);
-    expect(CLOUDFLARE_DEFAULT_MODEL).toBe('@cf/cloudflare/clef');
+    expect(CLOUDFLARE_DEFAULT_MODEL).toBe('@cf/cloudflare/clef-2');
   });
 });

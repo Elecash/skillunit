@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorMessage, fromGemini, gemini, GEMINI_DEFAULT_MODEL, GEMINI_LIMITS, retryable, toGemini, type GeminiResponse } from './gemini.js';
+import { errorMessage, fromGemini, gemini, GEMINI_DEFAULT_MODEL, GEMINI_LIMITS, GEMINI_MODELS, retryable, toGemini, type GeminiResponse } from './gemini.js';
 import { DEFAULT_THRESHOLDS } from '../config.js';
 import { judge } from '../test/reader.js';
 import type { DecisionRequest } from './types.js';
@@ -55,8 +55,10 @@ describe('toGemini', () => {
   });
 
   it('uses an empty string for a bare option, and passes the model name as written', () => {
-    const body = toGemini(request, 'gemini-decision-1-exp');
-    expect(body.model).toBe('gemini-decision-1-exp');
+    expect(GEMINI_DEFAULT_MODEL).toBe('gemini-decision-2');
+    expect(GEMINI_MODELS).toEqual(['gemini-decision-2', 'gemini-decision-1']);
+    const body = toGemini(request, 'gemini-decision-1');
+    expect(body.model).toBe('gemini-decision-1');
     expect((body.questions.q2 as { criteria: Record<string, string> }).criteria['get-head-put-delete']).toBe('');
   });
 });
@@ -110,9 +112,12 @@ describe('errors', () => {
     expect(retryable({ status: 404, code: 'model_not_found' })).toBe(false);
   });
 
-  it("gives the status and Gemini's text, and names the model the endpoint takes on model_not_found", () => {
+  it("gives the status and Gemini's text, and lists known models on model_not_found", () => {
     expect(errorMessage({ status: 404, code: 'model_not_found', message: 'Model `gemini-4-hydrogen` is not supported for decisions.' })).toBe(
-      'Gemini 404 model_not_found: Model `gemini-4-hydrogen` is not supported for decisions. The Decisions API takes `gemini-decision-1`.',
+      'Gemini 404 model_not_found: Model `gemini-4-hydrogen` is not supported for decisions. Known Decisions API models: `gemini-decision-2`, `gemini-decision-1`.',
+    );
+    expect(errorMessage({ status: 404, code: 'NOT_FOUND', message: 'Model not found' })).toBe(
+      'Gemini 404 NOT_FOUND: Model not found. Known Decisions API models: `gemini-decision-2`, `gemini-decision-1`.',
     );
     expect(errorMessage({ status: 400, code: 'invalid_request', message: 'Input exceeds 262144 tokens.' })).toBe(
       'Gemini 400 invalid_request: Input exceeds 262144 tokens.',

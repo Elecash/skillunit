@@ -19,7 +19,9 @@ describe('model', () => {
     expect(load('model: { provider: typesafe, name: jev-latest }\n').model).toEqual({ provider: 'typesafe', name: 'jev-latest' });
     expect(load('model: { provider: openai }\n').model).toEqual({ provider: 'openai' });
     expect(load('model: { provider: gemini }\n').model).toEqual({ provider: 'gemini' });
+    expect(load('model: { provider: gemini, name: gemini-decision-2 }\n').model).toEqual({ provider: 'gemini', name: 'gemini-decision-2' });
     expect(load('model: { provider: cloudflare }\n').model).toEqual({ provider: 'cloudflare' });
+    expect(load('model: { provider: cloudflare, name: clef-2 }\n').model).toEqual({ provider: 'cloudflare', name: 'clef-2' });
     expect(load('model: { provider: cloudflare, name: clef-flash }\n').model).toEqual({ provider: 'cloudflare', name: 'clef-flash' });
     expect(load('model: ./models/mine.mjs\n').model).toEqual({ provider: 'module', module: join(dir, 'models', 'mine.mjs') });
   });

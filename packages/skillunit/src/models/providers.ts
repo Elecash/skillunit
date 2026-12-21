@@ -32,7 +32,7 @@ export const PROVIDERS = {
     },
   },
   gemini: {
-    defaultModel: 'gemini-decision-1',
+    defaultModel: 'gemini-decision-2',
     env: ['GEMINI_API_KEY'],
     async create(options) {
       const { gemini } = await import('./gemini.js');
@@ -40,7 +40,7 @@ export const PROVIDERS = {
     },
   },
   cloudflare: {
-    defaultModel: '@cf/cloudflare/clef',
+    defaultModel: '@cf/cloudflare/clef-2',
     env: ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'],
     async create(options) {
       const { cloudflare } = await import('./cloudflare.js');

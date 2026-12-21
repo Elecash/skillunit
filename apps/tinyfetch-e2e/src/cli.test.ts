@@ -133,10 +133,12 @@ describe('the decision model provider', () => {
     expect(gemini.status).toBe(2);
     expect(gemini.stderr).toMatch(/^skillunit: GEMINI_API_KEY is not set\./);
     expect(inProject('test', '--provider', 'gemini', '--dry-run').status).toBe(0);
+    expect(inProject('test', '--provider', 'gemini', '--model', 'gemini-decision-2', '--dry-run').status).toBe(0);
     const cloudflare = inProject('test', '--provider', 'cloudflare');
     expect(cloudflare.status).toBe(2);
     expect(cloudflare.stderr).toMatch(/^skillunit: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are not set\./);
     expect(inProject('test', '--provider', 'cloudflare', '--dry-run').status).toBe(0);
+    expect(inProject('test', '--provider', 'cloudflare', '--model', 'clef-2', '--dry-run').status).toBe(0);
     expect(inProject('test', '--provider', 'cloudflare', '--model', 'clef-flash', '--dry-run').status).toBe(0);
   });
 

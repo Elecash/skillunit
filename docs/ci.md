@@ -89,8 +89,8 @@ Output tokens are free on all four providers. At the prices on each provider's p
 | --- | --- | --- | --- |
 | `typesafe`, Jev 1.14 ([models page](https://docs.typesafe.ai/models), 2026-11-21) | $0.042 | about $0.0003 | about $0.0008 |
 | `openai`, `gpt-6-luna` ([guide](https://developers.openai.com/api/docs/guides/decisions), 2026-11-23) | $0.10 | about $0.0006 | about $0.0019 |
-| `gemini`, `gemini-decision-1` ([pricing page](https://aistudio.google.com/docs/pricing#gemini-decision), 2026-12-06) | $0.10 | about $0.0006 | about $0.0019 |
-| `cloudflare`, `@cf/cloudflare/clef` ([Workers AI models](https://developers.cloudflare.com/workers-ai/models/clef/), 2026-12-11) | $0.24 | about $0.0015 | about $0.0045 |
+| `gemini`, `gemini-decision-2` / `gemini-decision-1` ([pricing page](https://aistudio.google.com/docs/pricing#gemini-decision), 2026-12-21) | $0.10 | about $0.0006 | about $0.0019 |
+| `cloudflare`, `@cf/cloudflare/clef-2` / `@cf/cloudflare/clef` ([Workers AI models](https://developers.cloudflare.com/workers-ai/models/clef-2/), 2026-12-21) | $0.24 | about $0.0015 | about $0.0045 |
 | `cloudflare`, `@cf/cloudflare/clef-flash` ([Workers AI models](https://developers.cloudflare.com/workers-ai/models/clef-flash/), 2026-12-11) | $0.038 | about $0.0002 | about $0.0007 |
 
 Gemini also has a free tier; the figures above are for its paid tier. OpenAI caches the start of a request that holds 1,024 tokens or more of skill text. A request
