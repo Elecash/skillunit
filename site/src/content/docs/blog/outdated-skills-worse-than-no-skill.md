@@ -11,12 +11,12 @@ excerpt: I audited ten active open-source repositories against their source code
 description: I audited 10 active open-source repos against their source code and ran 1,920 blind evals on Claude 5.5. 10/10 had live drift on main, and stale SKILL.md files scored worse than no skill at all (15.7% vs. 17.1%).
 ---
 
-Over the last few weeks I audited the `SKILL.md` files of ten active open-source repositories against their source code. All ten repositories had live contradictions on `main` (106 verified findings in total). Five upstream fix PRs have already been merged.
+Over the last few weeks I audited the `SKILL.md` files of ten active open-source repositories against their source code. All ten repositories had live contradictions on `main` (106 verified findings in total). Six upstream fix PRs have already been merged.
 
 Here are three examples from the audit:
 
 - **`GoogleChromeLabs/webmcp-tools`** ([PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721), merged): `skill-creator/references/schemas.md` told agents *"The viewer strictly requires these exact keys"* and documented `expectations[]`. In `webmcp-skills/src/eval-viewer/app.ts`, the viewer reads `assertion_results[]`. Writing `expectations` produced zero visible assertions.
-- **`angular/angular`** ([PR #72624](https://github.com/angular/angular/pull/72624)): twelve reference files in `skills/dev-skills/angular-developer/references/` had 22 mismatches against the compiler and runtime. `signal-forms.md` claimed `hidden` binds automatically to native DOM elements (`FormField.elementAcceptsNativeProperty` returns `false` and logs `RENDERED_HIDDEN_FIELD`) and marked static `value` on `<input type="checkbox">` as allowed and required (the template compiler rejects it with `NG8022`). `components.md` put a JS `//` comment inside an `@switch` HTML block (parse error). `define-routes.md` omitted `pathMatch: 'full'` on a conditional redirect to a sub-path, creating an infinite redirect loop under default `'prefix'` matching. `route-animations.md` compared `to.url === '/no-animation'` even though `to` is an `ActivatedRouteSnapshot` whose `url` is `UrlSegment[]`. `migrations.md` documented a `--project <name>` flag that none of the `@angular/core` migration schematics define in their `schema.json`.
+- **`angular/angular`** ([PR #72624](https://github.com/angular/angular/pull/72624), merged): twelve reference files in `skills/dev-skills/angular-developer/references/` had 22 mismatches against the compiler and runtime. `signal-forms.md` claimed `hidden` binds automatically to native DOM elements (`FormField.elementAcceptsNativeProperty` returns `false` and logs `RENDERED_HIDDEN_FIELD`) and marked static `value` on `<input type="checkbox">` as allowed and required (the template compiler rejects it with `NG8022`). `components.md` put a JS `//` comment inside an `@switch` HTML block (parse error). `define-routes.md` omitted `pathMatch: 'full'` on a conditional redirect to a sub-path, creating an infinite redirect loop under default `'prefix'` matching. `route-animations.md` compared `to.url === '/no-animation'` even though `to` is an `ActivatedRouteSnapshot` whose `url` is `UrlSegment[]`. `migrations.md` documented a `--project <name>` flag that none of the `@angular/core` migration schematics define in their `schema.json`.
 - **`heygen-com/hyperframes`** ([PR #10427](https://github.com/heygen-com/hyperframes/pull/10427)): `cloud.md` listed a `200 MB` direct-upload limit and `POST /v3/assets`. The CLI uploaded up to `2 GiB` (`DIRECT_UPLOAD_LIMIT_BYTES = 2 ** 31`) to `POST /v3/assets/direct-uploads`.
 
 ```diff
@@ -35,7 +35,7 @@ I selected active open-source repositories with permissive licenses, 2026 agent 
 | Repository | Commit | Live contradictions | Upstream fix |
 | :--- | :--- | :---: | :--- |
 | `heygen-com/hyperframes` | `c2c2879` | 22 | [PR #10427](https://github.com/heygen-com/hyperframes/pull/10427) |
-| `angular/angular` | `ae3ba15` | 22 | [PR #72624](https://github.com/angular/angular/pull/72624) |
+| `angular/angular` | `ae3ba15` | 22 | [PR #72624](https://github.com/angular/angular/pull/72624) (merged) |
 | `GoogleChromeLabs/webmcp-tools` | `bde826b` | 18 *(17 fixed)* | [PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged) |
 | `Tencent/BrowserSkill` | `e311bc6` | 12 | [PR #930](https://github.com/Tencent/BrowserSkill/pull/930) |
 | `vercel-labs/ui` | `12379238` | 7 | [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |

@@ -9,15 +9,16 @@ upload limit and `POST /v3/assets`, while the CLI uploaded up to 2 GiB to
 `POST /v3/assets/direct-uploads`. In `angular/angular`, twelve reference files in
 `angular-developer` contradicted the compiler and runtime (including Signal Forms `NG8022`
 rules, `onViewTransitionCreated` URL checks, and an infinite redirect loop). We found live
-drift like this in every repository we audited. Five upstream fix PRs from the blind
+drift like this in every repository we audited. Six upstream fix PRs from the blind
 benchmark have been merged —
+[`angular/angular#72624`](https://github.com/angular/angular/pull/72624),
 [`vercel-labs/ui#2176`](https://github.com/vercel-labs/ui/pull/2176),
 [`GoogleChromeLabs/webmcp-tools#721`](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721),
 [`LTplus-AG/ifc-lite#13204`](https://github.com/LTplus-AG/ifc-lite/pull/13204),
 [`langchain-ai/openwiki#1263`](https://github.com/langchain-ai/openwiki/pull/1263),
-and [`glincker/thesvg#1789`](https://github.com/glincker/thesvg/pull/1789) — and three
-more from the latest batch are open on [`angular/angular#72624`](https://github.com/angular/angular/pull/72624),
-[`heygen-com/hyperframes#10427`](https://github.com/heygen-com/hyperframes/pull/10427),
+and [`glincker/thesvg#1789`](https://github.com/glincker/thesvg/pull/1789) — and two
+more from the latest batch are open on
+[`heygen-com/hyperframes#10427`](https://github.com/heygen-com/hyperframes/pull/10427)
 and [`Tencent/BrowserSkill#930`](https://github.com/Tencent/BrowserSkill/pull/930).
 
 ## Did more tasks pass?
@@ -70,7 +71,7 @@ lifted it to **`20/24 (83.3%)`** (and cut input tokens by **-85.2%** in the full
 | Repository | No skill (24) | Prose `SKILL.md` (24) | SkillUnit `target` (24) | SkillUnit full (24) | Live Drift Found on `main` | Upstream Fix |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | [`heygen-com/hyperframes`](#heygen-comhyperframes) | 1/24 (4.2%) | 9/24 (37.5%) | 20/24 (83.3%) | 18/24 (75.0%) | 22 live | [PR #10427](https://github.com/heygen-com/hyperframes/pull/10427) |
-| [`angular/angular`](#angularangular) | 11/24 (45.8%) | 15/24 (62.5%) | 21/24 (87.5%) | 19/24 (79.2%) | 22 live | [PR #72624](https://github.com/angular/angular/pull/72624) |
+| [`angular/angular`](#angularangular) | 11/24 (45.8%) | 15/24 (62.5%) | 21/24 (87.5%) | 19/24 (79.2%) | 22 live | [PR #72624](https://github.com/angular/angular/pull/72624) (merged) |
 | [`vercel-labs/ui`](#vercel-labsui) | 0/24 (0.0%) | 8/24 (33.3%) | 9/24 (37.5%) | 8/24 (33.3%) | 7 live + PR `#463` | [Issue #2175](https://github.com/vercel-labs/ui/issues/2175) → [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
 | [`langchain-ai/openwiki`](#langchain-aiopenwiki) | 0/24 (0.0%) | 6/24 (25.0%) | 12/24 (50.0%) | 18/24 (75.0%) | 4 live | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) (merged) |
 | [`GoogleChromeLabs/webmcp-tools`](#googlechromelabswebmcp-tools) | 3/24 (12.5%) | 14/24 (58.3%) | 24/24 (100.0%) | 23/24 (95.8%) | 18 live (17 fixed) | [PR #721](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721) (merged) |
@@ -79,7 +80,7 @@ lifted it to **`20/24 (83.3%)`** (and cut input tokens by **-85.2%** in the full
 | [`glincker/thesvg`](#glinckerthesvg) | 9/24 (37.5%) | 18/24 (75.0%) | 21/24 (87.5%) | 18/24 (75.0%) | 3 live | [PR #1789](https://github.com/glincker/thesvg/pull/1789) (merged) |
 | [`dannote/figma-use`](#dannotefigma-use) | 11/24 (45.8%) | 9/24 (37.5%) | 24/24 (100.0%) | 21/24 (87.5%) | 7 live | [PR #20](https://github.com/dannote/figma-use/pull/20) |
 | [`kaltwrk/spektral`](#kaltwrkspektral) | 11/24 (45.8%) | 14/24 (58.3%) | 20/24 (83.3%) | 17/24 (70.8%) | 5 live | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
-| **10-Repo Blind Total (Opus 5.5)** | **58/240 (24.2%)** | **123/240 (51.2%)** | **190/240 (79.2%)** | **178/240 (74.2%)** | **10 / 10 repos (106 live)** | **10 PRs (5 merged)** |
+| **10-Repo Blind Total (Opus 5.5)** | **58/240 (24.2%)** | **123/240 (51.2%)** | **190/240 (79.2%)** | **178/240 (74.2%)** | **10 / 10 repos (106 live)** | **10 PRs (6 merged)** |
 
 </details>
 
@@ -279,7 +280,7 @@ P means a unit with a passing test, D means a declaration.
 | Repository | Commit · Stars · Runner | Units (P/D) | Avg Input Tokens (Prose → Full) | Upstream Fix PR |
 | :--- | :--- | :---: | :---: | :---: |
 | [`heygen-com/hyperframes`](#heygen-comhyperframes) | `c2c2879` · 109.9k ⭐ · `vitest` | 21 (21/0) | 47,916 → 7,186 (-85.0%) | [PR #10427](https://github.com/heygen-com/hyperframes/pull/10427) |
-| [`angular/angular`](#angularangular) | `ae3ba15` · 101.6k ⭐ · `vitest` | 19 (19/0) | 72,997 → 10,773 (-85.2%) | [PR #72624](https://github.com/angular/angular/pull/72624) |
+| [`angular/angular`](#angularangular) | `ae3ba15` · 101.6k ⭐ · `vitest` | 19 (19/0) | 72,997 → 10,773 (-85.2%) | [PR #72624](https://github.com/angular/angular/pull/72624) (merged) |
 | [`vercel-labs/ui`](#vercel-labsui) | `12379238` · 20.1k ⭐ · `vitest` | 12 (11/1) | 30,597 → 8,007 (-73.8%) | [PR #2176](https://github.com/vercel-labs/ui/pull/2176) (merged) |
 | [`langchain-ai/openwiki`](#langchain-aiopenwiki) | `28fb4bc` · 18.4k ⭐ · `vitest` | 20 (20/0) | 6,551 → 8,565 (+30.7%) | [PR #1263](https://github.com/langchain-ai/openwiki/pull/1263) (merged) |
 | [`Tencent/BrowserSkill`](#tencentbrowserskill) | `e311bc6` · 11.1k ⭐ · `vitest` | 20 (20/0) | 36,563 → 8,775 (-76.0%) | [PR #930](https://github.com/Tencent/BrowserSkill/pull/930) |
@@ -288,7 +289,7 @@ P means a unit with a passing test, D means a declaration.
 | [`dannote/figma-use`](#dannotefigma-use) | `7bfa9ba` · 617 ⭐ · `node:test` | 13 (12/1) | 8,838 → 6,597 (-25.4%) | [PR #20](https://github.com/dannote/figma-use/pull/20) |
 | [`LTplus-AG/ifc-lite`](#ltplus-agifc-lite) | `630a20978` · 516 ⭐ · `vitest` | 19 (18/1) | 14,166 → 8,259 (-41.7%) | [PR #13204](https://github.com/LTplus-AG/ifc-lite/pull/13204) (merged) |
 | [`kaltwrk/spektral`](#kaltwrkspektral) | `4acb4c5` · 227 ⭐ · `vitest` | 18 (17/1) | 10,755 → 8,550 (-20.5%) | [PR #75](https://github.com/kaltwrk/spektral/pull/75) |
-| **10-Repo Blind Aggregate** | **10 repos · 169 units** | **169 (164/5)** | **25,628 → 8,198 (-68.0%)** | **10 PRs (5 merged)** |
+| **10-Repo Blind Aggregate** | **10 repos · 169 units** | **169 (164/5)** | **25,628 → 8,198 (-68.0%)** | **10 PRs (6 merged)** |
 
 </details>
 
@@ -395,7 +396,7 @@ Signal Forms `NG8022` rules, inverted host vs. template binding precedence, a br
 <details>
 <summary>What the skill said and what the code did</summary>
 
-[`angular/angular`](https://github.com/angular/angular) (`MIT`) · commit `ae3ba15` (`2026-12-17`) · 101.6k ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `skills/dev-skills/angular-developer/` (45 files, 5,427 lines / 188.9 KB) · upstream fix PR: [#72624](https://github.com/angular/angular/pull/72624) (22 fixes across 12 reference files).
+[`angular/angular`](https://github.com/angular/angular) (`MIT`) · commit `ae3ba15` (`2026-12-17`) · 101.6k ⭐ · `vitest` · audited with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme), benchmarked on `skills/dev-skills/angular-developer/` (45 files, 5,427 lines / 188.9 KB) · upstream fix PR: [#72624](https://github.com/angular/angular/pull/72624) (merged, 22 fixes across 12 reference files).
 
 | Ref | Claim in prose `angular-developer/references/` | Observed behavior at `ae3ba15` |
 | :--- | :--- | :--- |
