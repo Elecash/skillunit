@@ -16,6 +16,7 @@
     "@astrojs/starlight": "^0.37.0",
     "@fontsource/inter": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.5",
-    "astro": "^5.17.0"
+    "astro": "^5.17.0",
+    "starlight-blog": "^0.25.0"
   }
 }
