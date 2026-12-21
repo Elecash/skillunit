@@ -59,8 +59,8 @@ I ran every task three times per condition on both **Claude Opus 5.5** and **Cla
 | :--- | :---: | :---: | :---: | :---: |
 | No skill | **17.1%** *(36/210)* | 24.4% *(66/270)* | 21.3% *(102/480)* | 1.2k |
 | Existing `SKILL.md` (prose) | **15.7%** *(33/210)* | 75.2% *(203/270)* | 49.2% *(236/480)* | 25.6k |
-| Synced sections in existing prose | **76.2%** *(160/210)* | 80.4% *(217/270)* | **78.5%** *(377/480)* | 26.8k |
-| Compact test-generated skill | **69.5%** *(146/210)* | 78.5% *(212/270)* | 74.6% *(358/480)* | **8.2k (-68%)** |
+| Synced sections in existing prose (SkillUnit) | **76.2%** *(160/210)* | 80.4% *(217/270)* | **78.5%** *(377/480)* | 26.8k |
+| Compact test-generated skill (SkillUnit) | **69.5%** *(146/210)* | 78.5% *(212/270)* | 74.6% *(358/480)* | **8.2k (-68%)** |
 
 On tasks touching outdated instructions, the existing `SKILL.md` scored **worse than giving the model no skill at all**: `15.7%` vs. `17.1%`.
 
