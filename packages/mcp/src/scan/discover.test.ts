@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkFindings, discoverSkillFiles } from '../findings.js';
-import { discoverSkillsAndReferences, isStandardSkillPath } from './discover.js';
+import { discoverSkillsAndReferences, isInstructionPath, isStandardSkillPath } from './discover.js';
 import { createFsRepoReader } from './repo-reader.js';
 
 const tempDirs: string[] = [];
@@ -64,6 +64,43 @@ describe('isStandardSkillPath', () => {
   });
 });
 
+describe('isInstructionPath', () => {
+  it('accepts CLAUDE.md and AGENTS.md in root and nested folders', () => {
+    for (const valid of [
+      'CLAUDE.md',
+      'AGENTS.md',
+      '.claude/CLAUDE.md',
+      'packages/cli/CLAUDE.md',
+      'packages/cli/AGENTS.md',
+    ]) {
+      expect(isInstructionPath(valid), valid).toBe(true);
+    }
+  });
+
+  it('excludes test, fixture, build, vendored, and wrong-case instruction files', () => {
+    for (const excluded of [
+      'node_modules/pkg/CLAUDE.md',
+      'dist/AGENTS.md',
+      'build/CLAUDE.md',
+      'vendor/AGENTS.md',
+      'test/fixtures/CLAUDE.md',
+      'tests/AGENTS.md',
+      '__tests__/CLAUDE.md',
+      'fixtures/AGENTS.md',
+      '__fixtures__/CLAUDE.md',
+      '__snapshots__/AGENTS.md',
+      'testdata/CLAUDE.md',
+      'evals/fixtures/AGENTS.md',
+      'claude.md',
+      'agents.md',
+      'SKILL.md',
+      'README.md',
+    ]) {
+      expect(isInstructionPath(excluded), excluded).toBe(false);
+    }
+  });
+});
+
 describe('discoverSkillsAndReferences', () => {
   it('discovers non-standard SKILL.md roots and follows backtick-referenced docs', () => {
     const root = makeTempRepo({
@@ -111,6 +148,8 @@ describe('discoverSkillsAndReferences', () => {
       'skills/core/references/format.md',
       'skills/cli/references/lambda.md',
     ]);
+    expect(skillFiles.instructions).toEqual([{ path: 'CLAUDE.md', references: [] }]);
+    expect(skillFiles.files.has('CLAUDE.md')).toBe(true);
 
     const outcome = checkFindings(root, [
       {
@@ -123,6 +162,43 @@ describe('discoverSkillsAndReferences', () => {
         source: 'src/cloud.ts:1',
         sourceQuote: 'DIRECT_UPLOAD_LIMIT_BYTES = 2 ** 31',
         fix: { replacement: 'Direct upload limit is 2 GiB. Also see `lambda.md`.' },
+      },
+    ]);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.accepted).toBe(1);
+  });
+
+  it('discovers CLAUDE.md and AGENTS.md with their referenced docs when no SKILL.md exists', () => {
+    const root = makeTempRepo({
+      'README.md': '# Repo readme\n',
+      'CLAUDE.md': '# Guide\nSee [testing](docs/testing.md) and `README.md`.\nDefault retries: 5.\n',
+      'AGENTS.md': '# Agents\nUse `packages/cli/AGENTS.md`.\n',
+      'packages/cli/AGENTS.md': '# CLI agents\nRuns on port 3000.\n',
+      'docs/testing.md': '# Testing\nRun `npm test`.\n',
+      'src/config.ts': 'export const DEFAULT_RETRIES = 3;\n',
+    });
+
+    const skillFiles = discoverSkillFiles(root);
+    expect(skillFiles.skills).toEqual([]);
+    expect(skillFiles.instructions).toEqual([
+      { path: 'AGENTS.md', references: [] },
+      { path: 'CLAUDE.md', references: ['docs/testing.md'] },
+      { path: 'packages/cli/AGENTS.md', references: [] },
+    ]);
+    expect(skillFiles.files.has('README.md')).toBe(false);
+    expect(skillFiles.files.has('docs/testing.md')).toBe(true);
+
+    const outcome = checkFindings(root, [
+      {
+        id: 'claude-retries',
+        kind: 'contradiction',
+        title: 'Default retries is 3, not 5',
+        explanation: 'CLAUDE.md says 5 but src/config.ts sets 3.',
+        doc: 'CLAUDE.md:3',
+        docQuote: 'Default retries: 5.',
+        source: 'src/config.ts:1',
+        sourceQuote: 'DEFAULT_RETRIES = 3',
+        fix: { replacement: 'Default retries: 3.' },
       },
     ]);
     expect(outcome.ok).toBe(true);

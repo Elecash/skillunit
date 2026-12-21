@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Rejection } from './findings.js';
@@ -83,6 +83,93 @@ describe(TOOL_NAMES.start, () => {
     const { isError, text } = await call(client, TOOL_NAMES.start, { root: outsideFolder() });
     expect(isError).toBe(true);
     expect(text).toContain('outside the allowed workspace roots');
+  });
+});
+
+describe('instruction files (CLAUDE.md and AGENTS.md)', () => {
+  const claudeDoc = [
+    '# Project guide',
+    '',
+    '```ts',
+    "import { createWidget, removedHelper } from 'acme-widget';",
+    '```',
+    '',
+    'Default retries: 5.',
+    '',
+    'See [architecture](docs/arch.md).',
+    '',
+  ].join('\n');
+
+  const claudeFinding = () =>
+    retries({
+      id: 'claude-retries',
+      doc: 'CLAUDE.md:7',
+      docQuote: 'Default retries: 5.',
+    });
+
+  it('audits CLAUDE.md and AGENTS.md automatically when the checkout has no SKILL.md', async () => {
+    const root = fixture({
+      'CLAUDE.md': claudeDoc,
+      'AGENTS.md': '# Agents\n\nDefault retries: 5.\n',
+      'docs/arch.md': '# Architecture\n\nUses widgets.\n',
+    });
+    rmSync(join(root, 'skills'), { recursive: true, force: true });
+    const client = await connect(root);
+
+    const started = await call<StartResult>(client, TOOL_NAMES.start, {});
+    expect(started.isError).toBe(false);
+    expect(started.data.skills).toEqual([]);
+    expect(started.data.instructions).toEqual([
+      { path: 'AGENTS.md', references: [] },
+      { path: 'CLAUDE.md', references: ['docs/arch.md'] },
+    ]);
+    expect(started.data.passages.map((p) => p.path)).toEqual(['AGENTS.md', 'CLAUDE.md', 'docs/arch.md']);
+    expect(started.data.hints!.items.map((h) => h.rule)).toContain('import/missing-export');
+    expect(started.data.hints!.problems).not.toContain('No SKILL.md files discovered');
+    expect(started.text).toContain('Instruction files (2):');
+    expect(started.text).toContain('- CLAUDE.md (references: docs/arch.md)');
+
+    const checked = await call<Checked>(client, TOOL_NAMES.check, { findings: [claudeFinding()] });
+    expect(checked.data).toMatchObject({ ok: true, accepted: 1, rejected: 0 });
+
+    const reviewed = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, { findings: [claudeFinding()] });
+    expect(reviewed.isError).toBe(false);
+    expect(reviewed.data.review.files[0]).toMatchObject({ path: 'CLAUDE.md', findingIds: ['claude-retries'] });
+    expect(reviewed.data.review.passages!.map((p) => p.path)).toEqual(['AGENTS.md', 'CLAUDE.md', 'docs/arch.md']);
+  });
+
+  it('keeps SKILL.md as the default when both exist, while accepting findings on CLAUDE.md if audited', async () => {
+    const root = fixture({ 'CLAUDE.md': claudeDoc, 'docs/arch.md': '# Arch\n\nUses widgets.\n' });
+    const client = await connect(root);
+
+    const started = await call<StartResult>(client, TOOL_NAMES.start, {});
+    expect(started.data.skills.map((s) => s.path)).toEqual(['skills/widget/SKILL.md']);
+    expect(started.data.instructions).toEqual([{ path: 'CLAUDE.md', references: ['docs/arch.md'] }]);
+    expect(started.data.passages.map((p) => p.path)).toEqual(['skills/widget/SKILL.md', 'skills/widget/references/api.md']);
+    expect(started.data.hints!.items.every((h) => h.doc.startsWith('skills/widget/'))).toBe(true);
+    expect(started.text).toContain('Instruction files (1, audited if asked):');
+
+    // Pure SKILL.md review omits CLAUDE.md from passages.
+    const skillReview = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, { findings: [retries()] });
+    expect(skillReview.data.review.passages!.map((p) => p.path)).toEqual(['skills/widget/SKILL.md', 'skills/widget/references/api.md']);
+
+    // Explicit CLAUDE.md review accepts findings on CLAUDE.md and scopes passages to it.
+    const claudeReview = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, { findings: [claudeFinding()] });
+    expect(claudeReview.isError).toBe(false);
+    expect(claudeReview.data.review.passages!.map((p) => p.path)).toEqual(['CLAUDE.md', 'docs/arch.md']);
+  });
+
+  it('leaves out gitignored CLAUDE.md files and rejects findings on them', async () => {
+    const root = fixture({ '.gitignore': 'CLAUDE.md\n', 'CLAUDE.md': claudeDoc }, { untracked: ['CLAUDE.md'] });
+    const client = await connect(root);
+
+    const started = await call<StartResult>(client, TOOL_NAMES.start, {});
+    expect(started.data.instructions).toEqual([]);
+    expect(started.data.ignored).toEqual(['CLAUDE.md']);
+
+    const checked = await call<Checked>(client, TOOL_NAMES.check, { findings: [claudeFinding()] });
+    expect(checked.data.results[0]).toMatchObject({ ok: false, field: 'doc' });
+    expect((checked.data.results[0] as Rejection).error).toContain(IGNORED_REASON);
   });
 });
 

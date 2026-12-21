@@ -40,7 +40,7 @@ Value: No `root` was given and the server knows no repository: every tool answer
 
 When: the agent audits a skill with the server.
 
-Value: `audit_start` returns the head commit and whether the tree is dirty, the skills with their reference files, how many passages of each file a SkillUnit block or build ties to a test, the method, and hints. `audit_check` checks findings against the checkout as it is now, gives each its own result, and keeps nothing. `audit_review` checks the findings the same way and returns the review, with the App that shows it.
+Value: `audit_start` returns the head commit and whether the tree is dirty, the skills (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with their reference files, how many passages of each audited file a SkillUnit block or build ties to a test, the method, and hints. `audit_check` checks findings against the checkout as it is now, gives each its own result, and keeps nothing. `audit_review` checks the findings the same way and returns the review, with the App that shows it.
 
 ### fact: ignored-files
 
@@ -52,7 +52,7 @@ Value: `audit_start` leaves out the skill files git ignores, lists them in `igno
 
 When: the agent starts an audit, from `audit_start` or the `audit` prompt.
 
-Value: Follow the method that `audit_start` returns and the `audit` prompt gives: read each skill file that `audit_start` lists, with its reference files; leave out the skill files git ignores, which `audit_start` lists apart: a fix or a test there would not reach a clean clone; for every claim an agent would act on, find the code that decides it; report only what the code contradicts, with both citations: the skill lines and the code lines, each with words quoted from them; send the findings to `audit_check` and correct what it rejects; say what you could not check; call `audit_review` once, at the end, also when there are no findings; give progress in the chat.
+Value: Follow the method that `audit_start` returns and the `audit` prompt gives: read each skill file that `audit_start` lists, with its reference files; if it lists no skills and lists instruction files (`CLAUDE.md`, `AGENTS.md`), or the user asked to audit them, read those too; leave out the files git ignores, which `audit_start` lists apart: a fix or a test there would not reach a clean clone; for every claim an agent would act on, find the code that decides it; skip pure style or workflow preferences with no code counterpart; report only what the code contradicts, with both citations: the doc lines and the code lines, each with words quoted from them; send the findings to `audit_check` and correct what it rejects; say what you could not check; call `audit_review` once, at the end, also when there are no findings; give progress in the chat.
 
 ### rule: checkout-is-data
 
@@ -71,3 +71,9 @@ Value: `audit_start`, `audit_check` and `audit_review` leave the files of the ch
 When: `audit_start` returns hints.
 
 Value: Hints are the findings of a static scan for `import/missing-export`, `import/invalid-subpath`, `mcp/catalog-omission` and `mcp/enum-omission`: unverified leads. Check each against the code; a hint reaches the review only when the agent sends it as a finding. `hints: false` skips the scan.
+
+### fact: instruction-files
+
+When: the checkout has `CLAUDE.md` or `AGENTS.md` instruction files.
+
+Value: `audit_start` lists `CLAUDE.md` and `AGENTS.md` files with their references in `instructions`. When `skills` is empty, `passages` and `hints` cover them automatically; when skills also exist, skills stay the default and `audit_check` and `audit_review` still accept findings on instruction files if audited.

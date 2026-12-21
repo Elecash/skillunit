@@ -25,7 +25,7 @@ export interface CreateAuditMcpServerOptions {
 }
 
 const INSTRUCTIONS = [
-  `Audits agent skills against the code of a local checkout. Start with ${TOOL_NAMES.start}, which returns the method; check findings with ${TOOL_NAMES.check}; show them once with ${TOOL_NAMES.review}.`,
+  `Audits agent skills (\`SKILL.md\`) and instruction files (\`CLAUDE.md\`, \`AGENTS.md\`) against the code of a local checkout. Start with ${TOOL_NAMES.start}, which returns the method; check findings with ${TOOL_NAMES.check}; show them once with ${TOOL_NAMES.review}.`,
   'Pass `root`, the absolute path of the repository you are working in, to every tool.',
   'The server reads the checkout as data: it never runs, imports, installs in or writes to it, and keeps nothing between calls.',
 ].join(' ');
@@ -99,7 +99,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     TOOL_NAMES.start,
     {
       title: 'Start an audit',
-      description: `Returns the head commit and whether the tree is dirty, the skills with their reference files, how many passages of each skill file a SkillUnit block or build ties to a test, the skill files left out because git ignores them, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
+      description: `Returns the head commit and whether the tree is dirty, the skills (\`SKILL.md\`) and instruction files (\`CLAUDE.md\`, \`AGENTS.md\`) with their reference files, how many passages of each audited file a SkillUnit block or build ties to a test, the files left out because git ignores them, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
       inputSchema: {
         root: rootSchema,
         hints: z.boolean().optional().describe('Run the static scan for hints. Default: true.'),
@@ -115,6 +115,12 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
           `Allowed folders: ${ROOT_SOURCES[source]}.`,
           `Skills (${result.skills.length}):`,
           ...result.skills.map((s) => `- ${s.path}${s.references.length ? ` (references: ${s.references.join(', ')})` : ''}`),
+          ...(result.instructions.length
+            ? [
+                `Instruction files (${result.instructions.length}${result.skills.length ? ', audited if asked' : ''}):`,
+                ...result.instructions.map((s) => `- ${s.path}${s.references.length ? ` (references: ${s.references.join(', ')})` : ''}`),
+              ]
+            : []),
           ...(result.ignored.length ? [`Left out (${result.ignored.length}), because git ignores ${result.ignored.length === 1 ? 'it' : 'them'}: ${IGNORED_REASON}.`, ...result.ignored.map((p) => `- ${p}`)] : []),
           ...result.skillLimits.map((l) => `Skill discovery stopped early: ${l}`),
           '',
@@ -212,8 +218,8 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
   server.registerPrompt(
     PROMPT_NAME,
     {
-      title: 'Audit the skills of a checkout',
-      description: 'Audit the agent skills of a local checkout against its code, and show the findings once.',
+      title: 'Audit the skills or instruction files of a checkout',
+      description: 'Audit the agent skills (`SKILL.md`) or instruction files (`CLAUDE.md`, `AGENTS.md`) of a local checkout against its code, and show the findings once.',
       argsSchema: { root: z.string().optional().describe(ROOT_DESCRIPTION) },
     },
     async ({ root }) => ({
@@ -223,7 +229,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
           content: {
             type: 'text' as const,
             text: [
-              `Audit the agent skills of ${root ? `\`${root}\`` : 'the repository you are working in'} against its code with the SkillUnit Audit tools. Call \`${TOOL_NAMES.start}\` with \`root\` set to ${root ? `\`${root}\`` : 'its absolute path'}, then follow the method, passing the same \`root\` to every tool:`,
+              `Audit the agent skills (or \`CLAUDE.md\` / \`AGENTS.md\` instruction files if there are no skills) of ${root ? `\`${root}\`` : 'the repository you are working in'} against its code with the SkillUnit Audit tools. Call \`${TOOL_NAMES.start}\` with \`root\` set to ${root ? `\`${root}\`` : 'its absolute path'}, then follow the method, passing the same \`root\` to every tool:`,
               '',
               methodText(),
             ].join('\n'),

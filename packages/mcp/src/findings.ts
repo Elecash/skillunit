@@ -3,7 +3,7 @@
  * the quotes and the fixes. Nothing is stored; the same input gives the same answer in any process.
  */
 import * as z from 'zod';
-import { discoverSkillsAndReferences } from './scan/discover.js';
+import { discoverSkillsAndReferences, isInstructionPath, isStandardSkillPath } from './scan/discover.js';
 import { createFsRepoReader } from './scan/repo-reader.js';
 import { gitIgnoredPaths, readSnapshotFile, resolveScopedRepoPath } from './security.js';
 import {
@@ -33,7 +33,7 @@ export const findingSchema = z.strictObject({
     .describe('`contradiction` when the code says otherwise; `needs_runtime` for a claim only running the code can settle.'),
   title: z.string().trim().min(1).max(LIMITS.titleLength).describe('Short text.'),
   explanation: z.string().trim().min(1).max(LIMITS.explanationLength).describe('Short text: what the skill says and what the code does.'),
-  doc: z.string().describe(`The skill lines: ${range}, in a skill file.`),
+  doc: z.string().describe(`The doc lines: ${range}, in a skill or instruction file.`),
   docQuote: z.string().trim().min(1).max(LIMITS.quoteLength).describe('Words that occur in the `doc` lines.'),
   source: z.string().optional().describe(`The code lines: ${range}. Required for a \`contradiction\`.`),
   sourceQuote: z.string().trim().min(1).max(LIMITS.quoteLength).optional().describe('Words that occur in the `source` lines. Required with `source`.'),
@@ -76,26 +76,27 @@ export interface CheckOutcome {
   findings: ReviewFinding[];
 }
 
-/** The skill files of a checkout: each `SKILL.md` and the Markdown files it links to, but those git ignores. */
+/** The skill and instruction files of a checkout: each `SKILL.md`, `CLAUDE.md` and `AGENTS.md` and the Markdown files they link to, but those git ignores. */
 export interface SkillFiles {
   skills: { path: string; references: string[] }[];
+  /** `CLAUDE.md` and `AGENTS.md` instruction files and the Markdown files they link to, outside gitignore. */
+  instructions: { path: string; references: string[] }[];
   files: Set<string>;
-  /** Skill files discovery found that git ignores: left out, since a clean clone does not have them. */
+  /** Skill or instruction files discovery found that git ignores: left out, since a clean clone does not have them. */
   ignored: string[];
   limits: string[];
 }
 
-/**
- * The one list `audit_start`, `audit_check` and `audit_review` use. Discovery reads the disk;
- * git, asked once per pass, says which of the files it found are ignored, and a second pass
- * leaves those out so nothing is reached through them. A file that is untracked and not ignored
- * stays; a folder that is not in a Git repository has nothing left out.
- */
-export function discoverSkillFiles(root: string): SkillFiles {
-  const reader = createFsRepoReader(root);
+function discoverGroup(
+  root: string,
+  reader: ReturnType<typeof createFsRepoReader>,
+  entryMatcher: (relPath: string) => boolean,
+  skip: ReadonlySet<string> = new Set(),
+) {
   const ignored = new Set<string>();
   const asked = new Set<string>();
-  let discovery = discoverSkillsAndReferences(reader);
+  const excluded = () => new Set([...skip, ...ignored]);
+  let discovery = discoverSkillsAndReferences(reader, { entryMatcher, exclude: excluded() });
   // Leaving files out can free room under the file limit for files git was not asked about yet.
   for (;;) {
     const fresh = discovery.files.map((f) => f.path).filter((p) => !asked.has(p));
@@ -104,7 +105,7 @@ export function discoverSkillFiles(root: string): SkillFiles {
     const found = [...gitIgnoredPaths(root, fresh)];
     if (!found.length) break;
     found.forEach((p) => ignored.add(p));
-    discovery = discoverSkillsAndReferences(reader, { exclude: ignored });
+    discovery = discoverSkillsAndReferences(reader, { entryMatcher, exclude: excluded() });
   }
   const parent = new Map(discovery.files.map((f) => [f.path, f.referencedFrom]));
   const entryOf = (path: string): string => {
@@ -116,12 +117,36 @@ export function discoverSkillFiles(root: string): SkillFiles {
     }
     return at;
   };
-  const skills = discovery.skillsDiscovered.map((path) => ({ path, references: [] as string[] }));
+  const entries = discovery.skillsDiscovered.map((path) => ({ path, references: [] as string[] }));
   for (const f of discovery.files) {
     if (f.isEntrySkill) continue;
-    skills.find((s) => s.path === entryOf(f.path))?.references.push(f.path);
+    entries.find((s) => s.path === entryOf(f.path))?.references.push(f.path);
   }
-  return { skills, files: new Set(discovery.files.map((f) => f.path)), ignored: [...ignored].sort(), limits: discovery.incompleteReasons };
+  return {
+    entries,
+    files: new Set(discovery.files.map((f) => f.path)),
+    ignored: [...ignored].sort(),
+    limits: discovery.incompleteReasons,
+  };
+}
+
+/**
+ * The one list `audit_start`, `audit_check` and `audit_review` use. Discovery reads the disk;
+ * git, asked once per pass, says which of the files it found are ignored, and a second pass
+ * leaves those out so nothing is reached through them. A file that is untracked and not ignored
+ * stays; a folder that is not in a Git repository has nothing left out.
+ */
+export function discoverSkillFiles(root: string): SkillFiles {
+  const reader = createFsRepoReader(root);
+  const skillGroup = discoverGroup(root, reader, isStandardSkillPath);
+  const instructionGroup = discoverGroup(root, reader, isInstructionPath, new Set([...skillGroup.files, ...skillGroup.ignored]));
+  return {
+    skills: skillGroup.entries,
+    instructions: instructionGroup.entries,
+    files: new Set([...skillGroup.files, ...instructionGroup.files]),
+    ignored: [...new Set([...skillGroup.ignored, ...instructionGroup.ignored])].sort(),
+    limits: [...new Set([...skillGroup.limits, ...instructionGroup.limits])],
+  };
 }
 
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -160,7 +185,10 @@ function readCited(root: string, field: string, raw: string, skillFiles?: SkillF
   }
   if (skillFiles && !skillFiles.files.has(path)) {
     const { files } = skillFiles;
-    throw new FieldError(field, `"${path}" is not a skill file. ${files.size ? `The skill files are: ${[...files].join(', ')}.` : 'This checkout has no skill files.'}`);
+    throw new FieldError(
+      field,
+      `"${path}" is not a skill or instruction file. ${files.size ? `The auditable files are: ${[...files].join(', ')}.` : 'This checkout has no skill or instruction files.'}`,
+    );
   }
   const content = readSnapshotFile(root, path, null);
   if (content === null) throw new FieldError(field, `"${path}" is not a readable file in the checkout.`);

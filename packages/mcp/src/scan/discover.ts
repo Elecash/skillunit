@@ -33,6 +33,9 @@ const REPO_META_DOCS = new Set([
   'skill.md',
 ]);
 
+const EXCLUDED_DIRS =
+  /(?:^|\/)(?:node_modules|vendor|dist|build|__tests__|__fixtures__|__snapshots__|fixtures|testdata|test|tests|evals\/fixtures|\.git)\//;
+
 /**
  * Matches `SKILL.md` files anywhere in the repository, excluding tests, fixtures,
  * snapshots, vendored trees, build outputs, and `node_modules`:
@@ -42,14 +45,23 @@ const REPO_META_DOCS = new Set([
  */
 export function isStandardSkillPath(relPath: string): boolean {
   const p = normalizeRelPath(relPath);
-  if (
-    /(?:^|\/)(?:node_modules|vendor|dist|build|__tests__|__fixtures__|__snapshots__|fixtures|testdata|test|tests|evals\/fixtures|\.git)\//.test(
-      p,
-    )
-  ) {
-    return false;
-  }
+  if (EXCLUDED_DIRS.test(p)) return false;
   return p === 'SKILL.md' || p.endsWith('/SKILL.md');
+}
+
+/**
+ * Matches `CLAUDE.md` and `AGENTS.md` instruction files anywhere in the repository,
+ * with the same excluded-directory rules as `isStandardSkillPath`.
+ */
+export function isInstructionPath(relPath: string): boolean {
+  const p = normalizeRelPath(relPath);
+  if (EXCLUDED_DIRS.test(p)) return false;
+  return (
+    p === 'CLAUDE.md' ||
+    p.endsWith('/CLAUDE.md') ||
+    p === 'AGENTS.md' ||
+    p.endsWith('/AGENTS.md')
+  );
 }
 
 function stripInlineCodeSpans(line: string): string {
@@ -120,6 +132,8 @@ export function discoverSkillsAndReferences(
   reader: RepoReader,
   options: {
     explicitSkillPaths?: string[];
+    /** Entry-file predicate when `explicitSkillPaths` is omitted. Default: `isStandardSkillPath`. */
+    entryMatcher?: (relPath: string) => boolean;
     maxMarkdownFiles?: number;
     maxMarkdownBytes?: number;
     maxReferenceDepth?: number;
@@ -130,6 +144,7 @@ export function discoverSkillsAndReferences(
   const maxFiles = options.maxMarkdownFiles ?? DEFAULT_MAX_MD_FILES;
   const maxBytes = options.maxMarkdownBytes ?? DEFAULT_MAX_MD_BYTES;
   const maxDepth = options.maxReferenceDepth ?? DEFAULT_MAX_REF_DEPTH;
+  const matchEntry = options.entryMatcher ?? isStandardSkillPath;
 
   const allRepoFiles = reader.listFiles();
   const entryPaths: string[] = [];
@@ -140,7 +155,7 @@ export function discoverSkillsAndReferences(
     }
   } else {
     for (const f of allRepoFiles) {
-      if (isStandardSkillPath(f)) entryPaths.push(f);
+      if (matchEntry(f)) entryPaths.push(f);
     }
   }
 

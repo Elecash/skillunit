@@ -1,8 +1,9 @@
 # @skillunit/mcp
 
-A local MCP server that helps a coding agent audit the agent skills of a checkout against its
-code. The agent finds what a skill gets wrong; the server checks that each finding cites real
-lines, and shows the findings once, in an MCP App where the user accepts or skips each one.
+A local MCP server that helps a coding agent audit the agent skills (`SKILL.md`) or instruction
+files (`CLAUDE.md`, `AGENTS.md`) of a checkout against its code. The agent finds what the docs get
+wrong; the server checks that each finding cites real lines, and shows the findings once, in an MCP
+App where the user accepts or skips each one.
 
 ## Run it
 
@@ -75,9 +76,12 @@ from the tests in `src/skill`.
 
 ## Tools
 
-- `audit_start({ root?, hints? })`: the head commit, whether the tree is dirty, the skills with
-  their reference files, how many passages of each skill file are tied to a test, the method,
-  and hints from a static scan, which are unverified leads.
+- `audit_start({ root?, hints? })`: the head commit, whether the tree is dirty, the skills
+  (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with their reference files, how
+  many passages of each audited file are tied to a test, the method, and hints from a static scan,
+  which are unverified leads. When a checkout has no `SKILL.md`, `audit_start` audits its
+  `CLAUDE.md` and `AGENTS.md` files automatically; when both exist, skills stay the default and
+  instruction files can still be audited on request.
 - `audit_check({ root?, findings })`: checks 1 to 50 findings against the checkout as it is now.
   Each finding cites skill lines and code lines with words quoted from them; a rejected finding
   names its field and returns the text at the cited lines now.

@@ -40,9 +40,20 @@ function reviewId(findings: ReviewFinding[], notChecked: string[], passages: Fil
   return `rev-${hash.digest('hex').slice(0, 16)}`;
 }
 
-export function buildReview(root: string, findings: ReviewFinding[], notChecked: string[], skillFiles: Pick<SkillFiles, 'skills'>): AuditReview {
+/** The entries whose passages the review counts: `skills` (or `instructions` when `skills` is empty), plus any instruction entry a finding cites. */
+function reviewedEntries(findings: ReviewFinding[], skillFiles: Pick<SkillFiles, 'skills' | 'instructions'>) {
+  if (!skillFiles.skills.length) return skillFiles.instructions;
+  if (!skillFiles.instructions.length) return skillFiles.skills;
+  const cited = new Set(findings.map((f) => f.doc.path));
+  const citedInstructions = skillFiles.instructions.filter((e) => [e.path, ...e.references].some((p) => cited.has(p)));
+  const citedSkills = skillFiles.skills.filter((e) => [e.path, ...e.references].some((p) => cited.has(p)));
+  if (citedInstructions.length && !citedSkills.length) return citedInstructions;
+  return [...skillFiles.skills, ...citedInstructions];
+}
+
+export function buildReview(root: string, findings: ReviewFinding[], notChecked: string[], skillFiles: Pick<SkillFiles, 'skills' | 'instructions'>): AuditReview {
   const snapshot = inspectSnapshot(root);
-  const passages = skillPassages(root, skillFiles.skills);
+  const passages = skillPassages(root, reviewedEntries(findings, skillFiles));
   return {
     reviewId: reviewId(findings, notChecked, passages),
     root,

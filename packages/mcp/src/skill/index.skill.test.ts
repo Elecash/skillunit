@@ -1,5 +1,6 @@
 // The file `SKILL.md` of the audit skill: its `setup()`, then its units in the order the file shows them.
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { and, code, key, or, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
@@ -128,7 +129,7 @@ describe('SKILL.md', () => {
     expect(withApp).toEqual([review]);
 
     const does: Record<keyof typeof TOOL_NAMES, string> = {
-      start: 'returns the head commit and whether the tree is dirty, the skills with their reference files, how many passages of each file a SkillUnit block or build ties to a test, the method, and hints',
+      start: 'returns the head commit and whether the tree is dirty, the skills (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with their reference files, how many passages of each audited file a SkillUnit block or build ties to a test, the method, and hints',
       check: 'checks findings against the checkout as it is now, gives each its own result, and keeps nothing',
       review: 'checks the findings the same way and returns the review, with the App that shows it',
     };
@@ -200,6 +201,30 @@ describe('SKILL.md', () => {
     expect(skipped.data.hints).toBeNull();
     u.value(
       `Hints are the findings of a static scan for ${and(code(HINT_RULES))}: unverified leads. Check each against the code; a hint reaches the review only when the agent sends it as a finding. \`hints: false\` skips the scan.`,
+    );
+  });
+
+  unit('instruction-files', { when: 'the checkout has `CLAUDE.md` or `AGENTS.md` instruction files.' }, async (u) => {
+    const claude = ['# Guide', '', '```ts', "import { createWidget, removedHelper } from 'acme-widget';", '```', '', 'Default retries: 5.', ''].join('\n');
+    const both = fixture({ 'CLAUDE.md': claude });
+    const bothStart = await call<StartResult>(await connect(both), start, { hints: false });
+    expect(bothStart.data.skills.map((s) => s.path)).toEqual(['skills/widget/SKILL.md']);
+    expect(bothStart.data.instructions).toEqual([{ path: 'CLAUDE.md', references: [] }]);
+    expect(bothStart.data.passages.map((p) => p.path)).toEqual(['skills/widget/SKILL.md', 'skills/widget/references/api.md']);
+    expect(
+      (await call<{ ok: boolean }>(await connect(both), check, { findings: [retries({ id: 'claude-retries', doc: 'CLAUDE.md:7' })] })).data.ok,
+    ).toBe(true);
+
+    const only = fixture({ 'CLAUDE.md': claude, 'AGENTS.md': '# Agents\n\nDefault retries: 5.\n' });
+    rmSync(join(only, 'skills'), { recursive: true, force: true });
+    const onlyStart = await call<StartResult>(await connect(only), start, {});
+    expect(onlyStart.data.skills).toEqual([]);
+    expect(onlyStart.data.instructions.map((i) => i.path)).toEqual(['AGENTS.md', 'CLAUDE.md']);
+    expect(onlyStart.data.passages.map((p) => p.path)).toEqual(['AGENTS.md', 'CLAUDE.md']);
+    expect(onlyStart.data.hints!.items.length).toBeGreaterThan(0);
+
+    u.value(
+      `\`${start}\` lists \`CLAUDE.md\` and \`AGENTS.md\` files with their references in \`${started('instructions')}\`. When \`${started('skills')}\` is empty, \`${started('passages')}\` and \`${started('hints')}\` cover them automatically; when skills also exist, skills stay the default and \`${check}\` and \`${review}\` still accept findings on instruction files if audited.`,
     );
   });
 });

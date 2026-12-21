@@ -10,7 +10,7 @@
 
 **[Website](https://skillunit.dev)** · **[10-Repo Benchmark](https://skillunit.dev/benchmarks/)** · **[Audit MCP (`@skillunit/mcp`)](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme)** · **[Docs](https://skillunit.dev/docs/)**
 
-Stale skills scored **worse than no skill at all (15.7% vs. 17.1%)** in our study of ten active repositories (1,920 runs on Claude Opus 5.5 and Sonnet 5.5). Audit your existing `SKILL.md` against your source code with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme) using zero repo dependencies, then tie sections to your unit tests so CI fails when code and docs drift.
+Stale skills scored **worse than no skill at all (15.7% vs. 17.1%)** in our study of ten active repositories (1,920 runs on Claude Opus 5.5 and Sonnet 5.5). Audit your existing `SKILL.md`, `CLAUDE.md`, or `AGENTS.md` against your source code with [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme) using zero repo dependencies, then tie sections to your unit tests so CI fails when code and docs drift.
 
 | Condition | Drifted APIs | Overall accuracy | Avg prompt tokens |
 | :--- | :---: | :---: | :---: |
@@ -23,7 +23,7 @@ We found live contradictions on `main` in **10 of 10 active repos** (106 finding
 
 ---
 
-## 1. Audit your existing `SKILL.md` (zero dependencies)
+## 1. Audit your existing `SKILL.md`, `CLAUDE.md`, or `AGENTS.md` (zero dependencies)
 
 Add [`@skillunit/mcp`](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme) to your coding agent (Claude Code, Codex, Grok Build, VS Code, Gemini CLI, Antigravity, Claude Desktop, or Windsurf). Nothing is added to your repository, it works in any language, and the server only reads files (never runs code or writes):
 
