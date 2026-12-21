@@ -1,3 +1,14 @@
+## 0.7.10 (2026-12-21)
+
+### 🚀 Features
+
+- **mcp:** discover and audit CLAUDE.md and AGENTS.md instruction files ([98c36e7](https://github.com/Elecash/skillunit/commit/98c36e7))
+- **skillunit:** add clef-2 and gemini-decision-2 as default decision models ([6e15f03](https://github.com/Elecash/skillunit/commit/6e15f03))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.9 (2026-12-20)
 
 ### 🚀 Features
