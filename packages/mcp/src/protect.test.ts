@@ -71,7 +71,7 @@ describe('the passages each tool returns', () => {
   });
 
   it('asks for the review also when there is no finding: the method and the tool say so', async () => {
-    expect(METHOD.at(-2)).toBe(`Call \`${TOOL_NAMES.review}\` once, at the end, also when there are no findings, passing the audited entry paths in \`auditedFiles\`.`);
+    expect(METHOD.at(-2)).toBe(`Call \`${TOOL_NAMES.review}\` once, at the end, also when there are no findings, passing the audited paths in \`auditedFiles\`.`);
     const { tools } = await (await connect(fixture())).listTools();
     expect(tools.find((t) => t.name === TOOL_NAMES.review)!.description).toContain('also when there are no findings');
   });

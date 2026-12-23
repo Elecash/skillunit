@@ -16,6 +16,27 @@ export const PROMPT_NAME = 'audit' as const;
 export const FINDING_KINDS = ['contradiction', 'needs_runtime'] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
+/** Impact of a finding, from highest to lowest: `blocking` breaks execution or causes wrong behavior; `degraded` partially works or wastes turns; `harmless` is stale wording or a moved path with unchanged behavior. */
+export const FINDING_SEVERITIES = ['blocking', 'degraded', 'harmless'] as const;
+export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
+
+const SEVERITY_ORDER: Record<FindingSeverity, number> = {
+  blocking: 0,
+  degraded: 1,
+  harmless: 2,
+};
+
+export const severityRank = (severity?: FindingSeverity): number => (severity ? SEVERITY_ORDER[severity] : 3);
+
+/** Stable sort: puts `blocking` first, then `degraded`, then `harmless`. Preserves input order when no finding has a severity. */
+export function sortFindingsBySeverity<T extends { input: Pick<FindingInput, 'severity'> }>(findings: readonly T[]): T[] {
+  if (!findings.some((f) => f.input.severity !== undefined)) return [...findings];
+  return findings
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => severityRank(a.item.input.severity) - severityRank(b.item.input.severity) || a.index - b.index)
+    .map((x) => x.item);
+}
+
 /** The limits `audit_check` and `audit_review` apply. */
 export const LIMITS = {
   /** Findings in one `audit_check` call: at least this many. */
@@ -45,6 +66,7 @@ export const DIFF_CONTEXT = 3;
 export interface FindingInput {
   id: string;
   kind: FindingKind;
+  severity?: FindingSeverity;
   title: string;
   explanation: string;
   /** `path:start-end` in a skill file. */
@@ -153,6 +175,17 @@ export interface FilePassages {
   error?: string;
 }
 
+export interface AuditStats {
+  /** Number of audited Markdown files in scope. */
+  auditedFiles: number;
+  /** Number of audited files that had at least one contradiction. */
+  staleFiles: number;
+  /** Percentage of audited files with at least one contradiction (0 to 100, 1 decimal). */
+  staleSharePct: number;
+  /** Counts of findings by severity level (for findings that set `severity`). */
+  bySeverity: Record<FindingSeverity, number>;
+}
+
 export interface AuditReview {
   reviewId: string;
   root: string;
@@ -162,8 +195,10 @@ export interface AuditReview {
   findings: ReviewFinding[];
   files: FileChange[];
   notChecked: string[];
-  /** Entry paths explicitly scoped via `auditedFiles` when provided by the caller. */
+  /** Entry or scoped Markdown paths explicitly passed via `auditedFiles`. */
   auditedFiles?: string[];
+  /** Summary counts for triage and sampling drift tracking. */
+  stats?: AuditStats;
   /** Each audited file and its passages tied to a test, declared via heading targets, or with unknown protection. A review of a server before 0.7 has none. */
   passages?: FilePassages[];
 }

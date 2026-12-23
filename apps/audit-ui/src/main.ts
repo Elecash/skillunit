@@ -5,6 +5,7 @@ import { App } from '@modelcontextprotocol/ext-apps';
 import {
   CHOICES,
   DECLARED_TARGETS_HEADING,
+  FINDING_SEVERITIES,
   PROTECTION_UNKNOWN_HEADING,
   PROTECT_BUTTONS,
   TOOL_NAMES,
@@ -21,6 +22,7 @@ import {
   type EligibleUntiedFile,
   type FileChange,
   type FilePassages,
+  type FindingSeverity,
   type ProtectAllOptions,
   type ReviewFinding,
 } from '../../../packages/mcp/src/review.js';
@@ -31,6 +33,13 @@ const UI_VERSION = typeof __SKILLUNIT_UI_VERSION__ === 'string' && __SKILLUNIT_U
 
 type Screen = 'review' | 'next' | 'done' | 'summary';
 type Decision = 'accepted' | 'skipped';
+type SeverityFilter = 'all' | FindingSeverity;
+
+const SEVERITY_LABEL: Record<FindingSeverity, string> = {
+  blocking: 'Blocking',
+  degraded: 'Degraded',
+  harmless: 'Harmless',
+};
 type Outcome =
   | { mode: 'left' }
   | { mode: 'sent'; choice: Choice; message: string; files: FileChange[] }
@@ -44,6 +53,7 @@ interface State {
   failure: string | null;
   screen: Screen;
   decisions: Map<string, Decision>;
+  severityFilter: SeverityFilter;
   open: string | null;
   choice: Choice;
   /** The maintainer picked an outcome, so going back and forth keeps it. */
@@ -64,6 +74,7 @@ const state: State = {
   failure: null,
   screen: 'review',
   decisions: new Map(),
+  severityFilter: 'all',
   open: null,
   choice: 'fix_and_protect',
   choiceMade: false,
@@ -371,11 +382,24 @@ function kicker(r: AuditReview): HTMLElement {
   return el('div', { class: 'kicker' }, bits.join(' · '));
 }
 
+function severityPill(severity: FindingSeverity): HTMLElement {
+  return el('span', { class: `sev-pill sev-${severity}`, 'data-severity': severity }, SEVERITY_LABEL[severity]);
+}
+
 function decide(f: ReviewFinding, decision: Decision, r: AuditReview): void {
   state.decisions.set(f.input.id, decision);
   const items = acceptable(r);
+  const visible = state.severityFilter === 'all' ? items : items.filter((g) => g.input.severity === state.severityFilter);
+  const atVisible = visible.indexOf(f);
+  const nextVisible =
+    atVisible >= 0
+      ? [...visible.slice(atVisible + 1), ...visible.slice(0, atVisible)].find((g) => !state.decisions.has(g.input.id))
+      : undefined;
   const at = items.indexOf(f);
-  const next = [...items.slice(at + 1), ...items.slice(0, at)].find((g) => !state.decisions.has(g.input.id));
+  const next = nextVisible ?? [...items.slice(at + 1), ...items.slice(0, at)].find((g) => !state.decisions.has(g.input.id));
+  if (next && state.severityFilter !== 'all' && next.input.severity !== state.severityFilter) {
+    state.severityFilter = 'all';
+  }
   state.open = next?.input.id ?? null;
   render();
   focus(next ? document.querySelector(`button.row-btn[data-finding-id="${CSS.escape(next.input.id)}"]`) : document.getElementById('complete-review'));
@@ -390,7 +414,12 @@ function runtimeSection(r: AuditReview): HTMLElement | null {
       el(
         'div',
         { class: 'summary-item-row', 'data-finding-id': f.input.id },
-        el('div', { class: 'summary-item-head' }, el('strong', null, f.input.title), el('span', { class: 'tag warn' }, 'Needs runtime')),
+        el(
+          'div',
+          { class: 'summary-item-head' },
+          el('strong', null, f.input.title),
+          el('span', { class: 'head-tags' }, f.input.severity ? severityPill(f.input.severity) : null, el('span', { class: 'tag warn' }, 'Needs runtime')),
+        ),
         el('p', { class: 'item-reason' }, inline(f.input.explanation)),
         cited('Skill', f.doc),
         f.source ? cited('Code', f.source) : null,
@@ -436,7 +465,16 @@ function renderReview(r: AuditReview): HTMLElement {
   }
 
   wrap.appendChild(el('h1', { class: 'screen-title', tabindex: '-1' }, 'Review changes'));
-  const strip = [plural(items.length, 'finding', 'findings'), ...(runtimeOnly(r).length ? [`${runtimeOnly(r).length} need runtime`] : []), ...(r.notChecked.length ? [`${r.notChecked.length} not checked`] : [])];
+  const staleNote =
+    r.stats && r.stats.auditedFiles > 0 && (r.stats.auditedFiles > 1 || r.auditedFiles !== undefined)
+      ? `${r.stats.staleFiles}/${r.stats.auditedFiles} files stale (${r.stats.staleSharePct}%)`
+      : null;
+  const strip = [
+    plural(items.length, 'finding', 'findings'),
+    ...(staleNote ? [staleNote] : []),
+    ...(runtimeOnly(r).length ? [`${runtimeOnly(r).length} need runtime`] : []),
+    ...(r.notChecked.length ? [`${r.notChecked.length} not checked`] : []),
+  ];
   wrap.appendChild(el('div', { class: 'summary-strip' }, el('span', null, strip.join(' · '))));
   wrap.appendChild(
     el(
@@ -448,16 +486,62 @@ function renderReview(r: AuditReview): HTMLElement {
   );
   wrap.appendChild(el('progress', { class: 'review-progress', max: String(c.total), value: String(c.decided), 'aria-label': 'Review progress' }));
 
-  items.forEach((f, i) => {
+  const hasSeverities = items.some((f) => f.input.severity !== undefined);
+  if (hasSeverities) {
+    const filterBar = el('div', { class: 'filter-bar', id: 'severity-filter', role: 'group', 'aria-label': 'Filter by severity' });
+    const filterOptions: Array<{ key: SeverityFilter; label: string }> = [
+      { key: 'all', label: `All (${items.length})` },
+      ...FINDING_SEVERITIES.map((sev) => ({
+        key: sev as SeverityFilter,
+        count: items.filter((f) => f.input.severity === sev).length,
+      }))
+        .filter((x) => x.count > 0)
+        .map((x) => ({ key: x.key, label: `${SEVERITY_LABEL[x.key as FindingSeverity]} (${x.count})` })),
+    ];
+    for (const opt of filterOptions) {
+      const active = state.severityFilter === opt.key;
+      const btn = el(
+        'button',
+        {
+          type: 'button',
+          class: `filter-chip${active ? ' active' : ''}${opt.key !== 'all' ? ` sev-${opt.key}` : ''}`,
+          'data-filter': opt.key,
+          'aria-pressed': active ? 'true' : 'false',
+        },
+        opt.label,
+      );
+      btn.addEventListener('click', () => {
+        state.severityFilter = opt.key;
+        const visible = opt.key === 'all' ? items : items.filter((f) => f.input.severity === opt.key);
+        if (state.open && !visible.some((f) => f.input.id === state.open)) {
+          state.open = visible.find((f) => !state.decisions.has(f.input.id))?.input.id ?? visible[0]?.input.id ?? null;
+        }
+        render();
+        document.querySelector<HTMLElement>(`#severity-filter [data-filter="${opt.key}"]`)?.focus({ preventScroll: true });
+      });
+      filterBar.appendChild(btn);
+    }
+    wrap.appendChild(filterBar);
+  }
+
+  const visibleItems = state.severityFilter === 'all' ? items : items.filter((f) => f.input.severity === state.severityFilter);
+
+  visibleItems.forEach((f) => {
+    const i = items.indexOf(f);
     const id = f.input.id;
     const saved = state.decisions.get(id);
     const isOpen = state.open === id;
-    const article = el('article', { class: `review-item${isOpen ? ' open' : ''}${saved === 'accepted' ? ' yes' : ''}`, 'data-finding-id': id });
+    const article = el('article', {
+      class: `review-item${isOpen ? ' open' : ''}${saved === 'accepted' ? ' yes' : ''}`,
+      'data-finding-id': id,
+      ...(f.input.severity ? { 'data-severity': f.input.severity } : {}),
+    });
     const row = el(
       'button',
       { type: 'button', class: 'row-btn', 'data-finding-id': id, 'aria-expanded': isOpen ? 'true' : 'false' },
       el('span', { class: 'ball', 'aria-hidden': 'true' }, saved === 'accepted' ? '✓' : saved === 'skipped' ? '–' : String(i + 1)),
       el('span', { class: 'row-title' }, f.input.title),
+      f.input.severity ? severityPill(f.input.severity) : null,
       el('span', { class: saved === 'accepted' ? 'row-status included' : 'row-status' }, saved === 'accepted' ? 'Accepted' : saved === 'skipped' ? 'Skipped' : 'Needs review'),
       chevron('chev', 'down'),
     );
@@ -714,7 +798,12 @@ function renderSummary(r: AuditReview): HTMLElement {
       el(
         'div',
         { class: 'summary-item-row', 'data-finding-id': f.input.id },
-        el('div', { class: 'summary-item-head' }, el('strong', null, f.input.title), el('span', { class: accepted ? 'tag accent' : 'tag' }, accepted ? 'Accepted' : 'Skipped')),
+        el(
+          'div',
+          { class: 'summary-item-head' },
+          el('strong', null, f.input.title),
+          el('span', { class: 'head-tags' }, f.input.severity ? severityPill(f.input.severity) : null, el('span', { class: accepted ? 'tag accent' : 'tag' }, accepted ? 'Accepted' : 'Skipped')),
+        ),
         el('div', { class: 'file-label', style: 'margin:0' }, formatRange(f.doc)),
         el('p', { class: 'item-reason', style: 'margin:0' }, inline(f.input.explanation)),
       ),
@@ -760,6 +849,7 @@ function receive(result: { structuredContent?: unknown; content?: unknown }): vo
     state.review = review;
     state.failure = null;
     state.decisions = new Map();
+    state.severityFilter = 'all';
     state.outcome = null;
     state.protectFiles = new Set((review.passages ?? []).filter((f) => f.untied.length).map((f) => f.path));
     state.protectOutcome = null;
