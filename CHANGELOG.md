@@ -1,3 +1,13 @@
+## 0.7.11 (2026-12-23)
+
+### 🚀 Features
+
+- **mcp:** detect existing heading targets and respect audit scope ([#31](https://github.com/Elecash/skillunit/pull/31))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.10 (2026-12-21)
 
 ### 🚀 Features
