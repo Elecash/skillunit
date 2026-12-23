@@ -13,7 +13,7 @@ const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL || 'https://cloud.umami
 
 const title = 'SkillUnit — Stop Outdated SKILL.md Files From Breaking AI Agents';
 const description =
-  'Stale SKILL.md files scored worse than no skill at all (15.7% vs. 17.1%) across 10 active repos. Audit any repo with @skillunit/mcp, then lock sections to your unit tests in CI.';
+  'Audit agent instructions with @skillunit/mcp and keep them in sync with tests. On tasks affected by stale instructions, accuracy rose from 15.7% to 76.2% in our study.';
 
 const mergedUpstream = [
   { repo: 'angular/angular', pr: '#72624', findings: '22 fixes merged', href: 'https://github.com/angular/angular/pull/72624' },
@@ -27,11 +27,11 @@ const mergedUpstream = [
 const faqs = [
   {
     q: 'Does SkillUnit check whether an agent follows the skill?',
-    a: 'No. No tool can guarantee an agent will obey every instruction. SkillUnit checks that stated facts, defaults, and examples match your code, and that prose rules and MCP tool descriptions are unambiguous.',
+    a: 'No. Your tests check facts and examples against your code. Optional questions measure how a decision model interprets your instructions and MCP tool descriptions.',
   },
   {
     q: 'Can I run SkillUnit in CI without an LLM API key?',
-    a: 'Yes. Both `vitest run` and `npx skillunit proof` run locally with no API key or network call, making them safe for fork pull requests. A decision-model key is only needed for `npx skillunit test`.',
+    a: 'Yes. Run your tests directly for heading targets, or configure `proof.run` and run `npx skillunit check --dry-run`. Neither requires a model key. Live questions in `skillunit test` and `skillunit check` use your chosen provider.',
   },
   {
     q: 'Does SkillUnit work with languages other than TypeScript and JavaScript?',
@@ -253,8 +253,8 @@ const models = [
           <div class="hero-copy">
             <h1>Stop outdated SKILL.md files from breaking AI agents.</h1>
             <p class="lead">
-              Stale skills scored worse than no skill at all in our 10-repo study. Audit yours
-              against your code, then let your tests keep it current.
+              In our 10-repo study, agents solved 16% of tasks affected by outdated instructions.
+              With those sections updated, they solved 76%.
             </p>
           </div>
 
@@ -364,9 +364,9 @@ const models = [
           <p class="eyebrow">01 · audit</p>
           <h2>Find where your skill contradicts your code.</h2>
           <p class="section-lead">
-            The MCP server reads your checkout without changing it, in any language, auditing
-            <code>SKILL.md</code>, <code>CLAUDE.md</code>, and <code>AGENTS.md</code>. It shows a
-            finding only when the cited lines exist in both the doc and the code.
+            Your coding agent compares <code>SKILL.md</code>, <code>CLAUDE.md</code>, or
+            <code>AGENTS.md</code> with your code in any language. The read-only MCP server checks
+            both quotes for each contradiction and flags claims that need a runtime check separately.
           </p>
 
           <div class="code-card audit-review">
@@ -424,7 +424,7 @@ const models = [
               </div>
             </div>
             <p class="audit-next">
-              Your agent then asks: fix the Markdown only, or fix it and
+              Review each finding, then choose which edits your agent should apply and whether to
               <a href="#target">add tests</a> so CI catches the next change.
             </p>
           </div>
@@ -436,7 +436,7 @@ const models = [
           <p class="section-lead">
             Point a test at a heading in <code>SKILL.md</code>, <code>CLAUDE.md</code>,
             <code>AGENTS.md</code>, or <code>README.md</code>. <code>vitest run</code> fails when
-            the code changes; <code>vitest run -u</code> rewrites the text.
+            the documented value changes. <code>vitest run -u</code> updates the synced text.
           </p>
 
           <div class="demo-walkthrough" data-active-step="1" data-playing="true">

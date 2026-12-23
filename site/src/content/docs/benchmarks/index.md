@@ -672,7 +672,9 @@ registered `model_*` tools.
 
 </details>
 
-### `dashersw/gea` *(earlier pilot; excluded from Claude 5.5 aggregate)*
+### `dashersw/gea`
+
+*Earlier pilot excluded from the Claude 5.5 aggregate.*
 
 The skill said `matchRoute` returned a `path`. The result contained only `pattern` and `params`.
 
@@ -686,7 +688,9 @@ The skill said `matchRoute` returned a `path`. The result contained only `patter
 
 </details>
 
-### `teng-lin/agent-fetch` *(earlier pilot; excluded from Claude 5.5 aggregate)*
+### `teng-lin/agent-fetch`
+
+*Earlier pilot excluded from the Claude 5.5 aggregate.*
 
 The quick start used `npx agent-fetch`. The published package was scoped as `@teng-lin/agent-fetch`.
 

@@ -112,6 +112,9 @@
       "build": {
         "inputs": ["production", "^production", "shipped"]
       },
+      "test": {
+        "dependsOn": ["build"]
+      },
       "contract": {
         "cache": false
       }

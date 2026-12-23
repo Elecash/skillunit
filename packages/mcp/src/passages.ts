@@ -12,6 +12,9 @@ import { isUtf8 } from 'node:buffer';
 import { readFileSync, statSync } from 'node:fs';
 import type { FilePassages, Passage, PassageKind } from './review.js';
 import { MAX_FILE_READ_BYTES, resolveScopedRepoPath } from './security.js';
+import { bodyStart, fencesOf, TABLE_DELIMITER } from './markdown-utils.js';
+import { scanDeclaredHeadingTargets, type CandidateHeadingTarget } from './targets.js';
+import { applyDeclaredHeadingTargets } from './targets/match-passages.js';
 
 export type { FilePassages, Passage, PassageKind } from './review.js';
 
@@ -30,47 +33,17 @@ interface Block {
 export const MARKER = /^<!--\s*(skillunit|su):(start|end)\s+([a-z0-9]+(?:-[a-z0-9]+)*)\s*-->$/;
 export const MARKER_PREFIX = /^<!--\s*(?:skillunit:|su:(?:start|end)\b)/;
 export const SU_COMMENT = /<!--\s*(?:su:([^>]*?)|\/su\s*)-->/g;
-export const FENCE = /^\s*(`{3,}|~{3,})/;
 export const BUILT_LINE = "<!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->";
 const VALID_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INLINE_SU = /<!--\s*su:[a-z0-9]+(?:-[a-z0-9]+)*\s*-->[\s\S]*?<!--\s*\/su\s*-->/;
 
 const PREVIEW_LENGTH = 80;
 
-/** The line after the YAML front matter, as the core finds it. */
-function bodyStart(lines: string[]): number {
-  if (lines[0]?.trim() !== '---') return 0;
-  const end = lines.findIndex((l, n) => n > 0 && (l.trim() === '---' || l.trim() === '...'));
-  return end > 0 ? end + 1 : 0;
-}
-
 /** Whether SkillUnit built the file: its first line under the front matter is `BUILT_LINE`. */
 export function isBuilt(lines: string[]): boolean {
   let i = bodyStart(lines);
   while (i < lines.length && isBlank(lines[i]!)) i++;
   return lines[i]?.trim() === BUILT_LINE;
-}
-
-/**
- * Each fence, by its zero-based opening line, with its closing line: the core's rule, so a
- * marker-like line inside it is text here as there. An unclosed fence runs to the last line.
- */
-function fencesOf(lines: string[]): Map<number, number> {
-  const fences = new Map<number, number>();
-  let open: { marker: string; line: number } | null = null;
-  for (let i = bodyStart(lines); i < lines.length; i++) {
-    const line = lines[i]!;
-    const opens = FENCE.exec(line);
-    if (!opens) continue;
-    const marker = opens[1]!;
-    if (open === null) open = { marker, line: i };
-    else if (marker[0] === open.marker[0] && marker.length >= open.marker.length && !line.trim().slice(marker.length).trim()) {
-      fences.set(open.line, i);
-      open = null;
-    }
-  }
-  if (open) fences.set(open.line, lines.length - 1);
-  return fences;
 }
 
 /** Replaces inline backtick spans with equal-length spaces so code examples never trigger marker parsing. */
@@ -222,7 +195,6 @@ const ATX_HEADING = /^ {0,3}#{1,6}(?:\s|$)/;
 const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/;
 const LIST_ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
-const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 const isComment = (line: string) => line.trim().startsWith('<!--') && !INLINE_SU.test(line);
 const isTableStart = (lines: string[], i: number) =>
   lines[i]!.includes('|') && i + 1 < lines.length && lines[i + 1]!.includes('|') && TABLE_DELIMITER.test(lines[i + 1]!);
@@ -348,7 +320,7 @@ export function passagesOf(lines: string[]): Passage[] {
 }
 
 /** The passages of one file, read from the checkout; an error in the entry instead of a throw. */
-function filePassages(root: string, path: string): FilePassages {
+function filePassages(root: string, path: string, candidates: readonly CandidateHeadingTarget[] = []): FilePassages {
   const unread = (error: string): FilePassages => ({ path, total: 0, tied: 0, untied: [], error });
   let bytes: Buffer;
   try {
@@ -365,22 +337,28 @@ function filePassages(root: string, path: string): FilePassages {
   const passages = passagesOf(lines);
   const built = isBuilt(lines);
   const problem = built ? null : blocksOf(lines).problem;
+  const declaredTargets = built ? [] : applyDeclaredHeadingTargets(lines, passages, candidates);
   const tied = passages.filter((p) => p.tied).length;
+  const targeted = passages.filter((p) => !p.tied && p.targeted).length;
   return {
     path,
     total: passages.length,
     tied,
-    untied: passages.filter((p) => !p.tied),
+    ...(targeted ? { targeted } : {}),
+    untied: passages.filter((p) => !p.tied && !p.targeted),
+    ...(declaredTargets.length ? { declaredTargets } : {}),
     ...(built ? { built: true as const } : {}),
     ...(problem ? { error: `${problem}; no passage of this file counts as tied` } : {}),
   };
 }
 
-/** Per skill file, in the order given: its passages, how many are tied, and those that are not. */
+/** Per skill file, in the order given: its passages, how many are tied or statically targeted, and the rest. */
 export function passageSummary(root: string, files: readonly string[]): FilePassages[] {
-  return files.map((path) => filePassages(root, path));
+  const unique = [...new Set(files)];
+  const targetsByFile = scanDeclaredHeadingTargets(root, unique);
+  return unique.map((path) => filePassages(root, path, targetsByFile.get(path) ?? []));
 }
 
-/** The passages of every file of `skills`: each skill file, then its references. */
+/** The passages of every file of `skills`: each skill file, then its references (deduplicated). */
 export const skillPassages = (root: string, skills: readonly { path: string; references: string[] }[]): FilePassages[] =>
   passageSummary(root, skills.flatMap((s) => [s.path, ...s.references]));

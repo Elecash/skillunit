@@ -6,39 +6,62 @@ editUrl: "https://github.com/Elecash/skillunit/edit/main/site/src/content/docs/d
 
 SkillUnit provides a Playwright Test entry at `skillunit/playwright` (tested with `@playwright/test` 1.65+).
 
+## Prerequisites
+
+- An ESM project (`"type": "module"` in `package.json`) with `@playwright/test` and `typescript` installed, and a `tsconfig.json` that includes `src/` (using `"moduleResolution": "NodeNext"` or `"Bundler"`).
+- A module to document, for example `src/index.ts`:
+
+```ts
+// src/index.ts
+export interface RequestOptions {
+  timeout?: number;
+}
+
+export const DEFAULT_TIMEOUT = 10_000;
+
+export function resolveTimeout(options: RequestOptions = {}): number {
+  return options.timeout ?? DEFAULT_TIMEOUT;
+}
+```
+
 ## Quick setup
 
-Install SkillUnit and initialize `skillunit.yaml`:
+Install SkillUnit and initialize `skillunit.yaml` at the project root:
 
 ```sh
 npm install --save-dev skillunit
 npx skillunit init skills/my-skill
 ```
 
-Configure `proof.run` in `skillunit.yaml`:
+Set `proof.run` in `skillunit.yaml`. In this example, `--config src/skill` tells Playwright where to discover tests. If you use a dedicated Playwright config file, point `--config` at that file and set its `testDir` to the skill test directory.
 
 ```yaml
+# skillunit.yaml
 skill: ./skills/my-skill
 proof:
-  run: "npx tsc --noEmit && npx playwright test src/skill"
+  run: "npx tsc --noEmit && npx playwright test --config src/skill"
 ```
 
 ## Writing a skill unit in Playwright Test
 
-Import `setup`, `unit`, `ask`, and helpers from `skillunit/playwright`:
+Create `src/skill/timeouts.spec.ts`. The root `setup()` declares `SKILL.md` and its frontmatter. The `unit()` below checks the default timeout.
 
 ```ts
+// src/skill/timeouts.spec.ts
 import { expect } from '@playwright/test';
 import { key, setup, unit } from 'skillunit/playwright';
-import { DEFAULT_TIMEOUT, resolveTimeout, type RequestOptions } from '../src/index.js';
+import { DEFAULT_TIMEOUT, resolveTimeout, type RequestOptions } from '../index.js';
 
 const opt = key<RequestOptions>;
 
-setup('timeouts', {
-  file: 'features/timeouts.md',
-  title: 'Timeouts',
-  when: `Configure request timeouts with \`${opt('timeout')}\``,
-  description: 'Default timeout behavior.',
+setup('my-skill', {
+  file: 'SKILL.md',
+  title: 'My Skill',
+  description: 'Default timeout behavior for requests.',
+  frontmatter: {
+    name: 'my-skill',
+    description: 'Use when configuring request timeouts.',
+  },
 });
 
 unit(
@@ -63,7 +86,8 @@ npx skillunit check --dry-run
 
 ## Playwright Test-specific behavior
 
-- **Context & details:** The unit body receives Playwright's `testInfo` as its second argument (no `page` fixture is passed); trailing arguments accept Playwright test details.
+- **Context & details:** The unit body receives Playwright's `testInfo` as its second argument (no `page` fixture is passed); trailing arguments accept Playwright test details (such as `{ tag: '@skill' }`).
 - **Skips & soft assertions:** Automatically tracks `test.skip()`, `test.fixme()`, `expect.soft`, and timeouts.
+- **Assertion counting:** Playwright's `expect` does not expose an assertion count, so a passing body proves the unit.
 
 See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for more details.

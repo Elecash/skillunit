@@ -34,8 +34,8 @@ describe('the runners of the docs', () => {
   });
 
   it('the README names the same runners, in the same order', () => {
-    const line = /^It works with (.+) and (.+?): see \[Runners\]/m.exec(read('README.md'))!;
-    expect([...line[1]!.split(', '), line[2]]).toEqual(runners.map((r) => r.name));
+    const names = runners.map((runner) => runner.name);
+    expect(read('README.md')).toContain(`${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
   });
 
   it('no doc names a test runner that is not in the table', () => {

@@ -8,18 +8,21 @@ editUrl: "https://github.com/Elecash/skillunit/edit/main/site/src/content/docs/d
 
 ## 1. The test that declares a skill file
 
-In `src/skill/retries.test.ts`, `setup()` declares the output Markdown file and each `unit()` declares one instruction alongside the test that proves it. Notice how option names come from `key<RequestOptions>` and defaults come directly from source constants (`DEFAULT_RETRY_DELAY`, `RETRY_TIMES`):
+In [`src/skill/retries.test.ts`](https://github.com/Elecash/skillunit/blob/main/apps/tinyfetch/src/skill/retries.test.ts), `setup()` declares the output Markdown file and `unit()` ties an instruction to a test. This excerpt uses the project's [test helpers](https://github.com/Elecash/skillunit/blob/main/apps/tinyfetch/src/skill/helpers.ts) and fake timers to check the default retry delay and a custom delay. The code inside `#region skill:retry-delay` becomes the example in the generated file.
 
 ```ts
 // #region skill:retries
 import { tf } from 'tinyfetch';
 // #endregion
 import { key, setup, unit } from 'skillunit/vitest';
-import { expect } from 'vitest';
+import { afterEach, expect, vi } from 'vitest';
+import { calls, reset, serve } from './helpers.js';
 import { DEFAULT_RETRY_DELAY, RETRY_TIMES } from '../retry.js';
 import type { RequestOptions } from 'tinyfetch';
 
 const opt = key<RequestOptions>;
+const API = 'https://api.example.com/users';
+afterEach(reset);
 
 setup('retries', {
   file: 'features/retries.md',
@@ -36,10 +39,24 @@ unit(
     values: { delay: DEFAULT_RETRY_DELAY, times: RETRY_TIMES },
   },
   async () => {
+    vi.useFakeTimers();
+    /** Checks the waits of `pending`, whose first attempt and three new ones fail but the last. */
+    const waits = async (pending: Promise<unknown>, first: number) => {
+      for (const [n, wait] of [first, first * RETRY_TIMES, first * RETRY_TIMES ** 2].entries()) {
+        await vi.advanceTimersByTimeAsync(wait - 1);
+        expect(calls).toHaveLength(n + 1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(calls).toHaveLength(n + 2);
+      }
+      expect(await pending).toBe('ok');
+    };
+    serve({ status: 503 }, { status: 503 }, { status: 503 }, { body: 'ok' });
+    await waits(tf.get(API, { retry: 3 }), DEFAULT_RETRY_DELAY);
+    serve({ status: 503 }, { status: 503 }, { status: 503 }, { body: 'ok' });
     // #region skill:retry-delay
     const users = tf.get('https://api.example.com/users', { retry: 3, retryDelay: 1_000 });
     // #endregion
-    expect(1_000).not.toBe(DEFAULT_RETRY_DELAY);
+    expect(1_000, 'the example sets a `retryDelay` of its own').not.toBe(DEFAULT_RETRY_DELAY);
     await waits(users, 1_000);
   },
 );
@@ -47,7 +64,7 @@ unit(
 
 ## 2. The generated `SKILL.md` index
 
-Running `npx skillunit proof --write` builds `skill/SKILL.md` with YAML frontmatter and a routing table pointing coding agents to each feature file on demand:
+The [index test](https://github.com/Elecash/skillunit/blob/main/apps/tinyfetch/src/skill/index.test.ts) declares the root `SKILL.md` and its frontmatter. Running `npx skillunit proof --write` builds the index. This excerpt shows how the `when` text from each feature becomes a row in the routing table.
 
 ````markdown
 ---
@@ -78,7 +95,7 @@ import { tf } from "tinyfetch";
 
 ## 3. The generated `features/retries.md`
 
-Every number, option name, and code example in the built Markdown is guaranteed to match the passing test suite:
+These excerpts show the delay checked by the test and the separate rule for choosing when to retry. The full file includes the other retry cases.
 
 ````markdown
 <!-- Built by SkillUnit from the project's tests. Edit the tests, not this file. -->
@@ -125,6 +142,8 @@ npx nx build skillunit
 cd apps/tinyfetch
 npx skillunit check --dry-run
 ```
+
+To see the check fail, change `DEFAULT_RETRY_DELAY` in `src/retry.ts` in the clone and rerun `npx skillunit check --dry-run`. The test reads the new value and SkillUnit reports the outdated one in `features/retries.md`.
 
 Browse the full source and generated skill on GitHub:
 - [apps/tinyfetch/src/skill](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch/src/skill) — the Vitest skill tests

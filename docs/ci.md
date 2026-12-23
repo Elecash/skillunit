@@ -9,10 +9,6 @@ on: [pull_request]
 jobs:
   skillunit:
     runs-on: ubuntu-latest
-    env:
-      # Credentials of the provider in use: OPENAI_API_KEY for `openai`, GEMINI_API_KEY for `gemini`,
-      # CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for `cloudflare`.
-      TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,7 +17,10 @@ jobs:
       # Runs the tests through `proof.run`, builds the skill and compares it; sends nothing.
       - run: npx skillunit check --dry-run --reporter github
       # The same, and the questions asked; `--no-run` uses the units the step above left.
-      - run: npx skillunit check --no-run --reporter github
+      - if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+        run: npx skillunit check --no-run --reporter github
 ```
 
 - The default shallow clone is enough. Only `check --changed` reads git history: with it, add
@@ -46,15 +45,10 @@ jobs:
 
 ## Questions that do not block a merge
 
-By default a question that fails fails the check, as a failing test does. A project that wants
-the questions in its pull requests without gating the merge on them runs the second step with
-`--advisory`:
+By default a failed question fails the check. To report failed questions as warnings, replace only the final step’s `run` command above. Keep its condition and provider credentials.
 
-```yaml
-      # Blocks the merge on the proof and on every question (the default).
-      - run: npx skillunit check --no-run --reporter github
-      # Blocks the merge on the proof only; a question that fails is a warning on its line.
-      - run: npx skillunit check --no-run --advisory --reporter github
+```sh
+npx skillunit check --no-run --advisory --reporter github
 ```
 
 With `--advisory` the run still fails on the proof, and on what is not a verdict: a question

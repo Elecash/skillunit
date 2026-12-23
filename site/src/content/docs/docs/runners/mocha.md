@@ -6,9 +6,23 @@ editUrl: "https://github.com/Elecash/skillunit/edit/main/site/src/content/docs/d
 
 SkillUnit provides a Mocha entry at `skillunit/mocha` (tested with Mocha 12.0+).
 
+## Prerequisites
+
+- An ESM project (`"type": "module"` in `package.json`) with `mocha` installed.
+- A module to document, for example `src/index.js`:
+
+```js
+// src/index.js
+export const DEFAULT_TIMEOUT = 10_000;
+
+export function resolveTimeout(options = {}) {
+  return options.timeout ?? DEFAULT_TIMEOUT;
+}
+```
+
 ## Quick setup
 
-Install SkillUnit and initialize `skillunit.yaml`:
+Install SkillUnit and initialize `skillunit.yaml` at the project root:
 
 ```sh
 npm install --save-dev skillunit
@@ -18,6 +32,7 @@ npx skillunit init skills/my-skill
 Configure `proof.run` in `skillunit.yaml`:
 
 ```yaml
+# skillunit.yaml
 skill: ./skills/my-skill
 proof:
   run: "npx mocha 'src/skill/**/*.test.mjs'"
@@ -25,18 +40,22 @@ proof:
 
 ## Writing a skill unit in Mocha
 
-Import `setup`, `unit`, `ask`, and helpers from `skillunit/mocha`:
+Create `src/skill/timeouts.test.mjs`. The root `setup()` declares `SKILL.md` and its frontmatter. The `unit()` below checks the default timeout.
 
 ```js
+// src/skill/timeouts.test.mjs
 import assert from 'node:assert/strict';
 import { setup, unit } from 'skillunit/mocha';
-import { DEFAULT_TIMEOUT, resolveTimeout } from '../src/index.js';
+import { DEFAULT_TIMEOUT, resolveTimeout } from '../index.js';
 
-setup('timeouts', {
-  file: 'features/timeouts.md',
-  title: 'Timeouts',
-  when: 'Configure request timeouts',
-  description: 'Default timeout behavior.',
+setup('my-skill', {
+  file: 'SKILL.md',
+  title: 'My Skill',
+  description: 'Default timeout behavior for requests.',
+  frontmatter: {
+    name: 'my-skill',
+    description: 'Use when configuring request timeouts.',
+  },
 });
 
 unit(
@@ -64,5 +83,6 @@ npx skillunit check --dry-run
 
 - **Context & timeouts:** The unit body receives Mocha's `this` context as its second argument (`ctx`). Set timeouts via `ctx.timeout(ms)` rather than a trailing argument.
 - **Skips & timeouts:** Automatically reads `ctx.skip()` and test timeouts.
+- **Assertion counting:** Mocha does not count assertions; a passing body proves the unit.
 
 See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for more details.

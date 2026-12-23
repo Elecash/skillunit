@@ -4,19 +4,24 @@
 import { App } from '@modelcontextprotocol/ext-apps';
 import {
   CHOICES,
+  DECLARED_TARGETS_HEADING,
+  PROTECTION_UNKNOWN_HEADING,
   PROTECT_BUTTONS,
   TOOL_NAMES,
   UNTIED_NOTE,
   buildHandoffMessage,
   buildProtectAllMessage,
   canAccept,
+  eligibleUntiedFiles,
   fileChanges,
   formatRange,
   type AuditReview,
   type Choice,
   type CitedLines,
+  type EligibleUntiedFile,
   type FileChange,
   type FilePassages,
+  type ProtectAllOptions,
   type ReviewFinding,
 } from '../../../packages/mcp/src/review.js';
 import { MCP_SERVER_VERSION } from '../../../packages/mcp/src/types.js';
@@ -192,15 +197,68 @@ function counts(r: AuditReview) {
 
 const acceptedFindings = (r: AuditReview) => r.findings.filter((f) => state.decisions.get(f.input.id) === 'accepted');
 
-/** The skill files with a passage no test ties; none from a server that counts no passages. */
-const untiedFiles = (r: AuditReview): FilePassages[] => (r.passages ?? []).filter((f) => f.untied.length);
-/** The checked files, in the order of the review. */
-const chosenFiles = (r: AuditReview) => untiedFiles(r).map((f) => f.path).filter((p) => state.protectFiles.has(p));
+/** The audited files with eligible passages whose protection is unknown; none from a server that counts no passages. */
+const eligibleFiles = (r: AuditReview, opts: ProtectAllOptions = {}): EligibleUntiedFile[] => eligibleUntiedFiles(r, opts);
+/** The checked files, in the order of the review, filtered by the same eligibility logic. */
+const chosenFiles = (r: AuditReview, opts: ProtectAllOptions = {}): string[] =>
+  eligibleFiles(r, opts).map((e) => e.file.path).filter((p) => state.protectFiles.has(p));
+/** Audited files where static scan found declared `#heading` targets (not verified by running tests). */
+const declaredFiles = (r: AuditReview): FilePassages[] => (r.passages ?? []).filter((f) => f.declaredTargets?.length);
 
-/** The files with untied passages, each with a checkbox, checked at first, and how many of its passages are tied. */
-function untiedList(r: AuditReview, disabled: boolean): HTMLElement {
+function fileCountText(entry: EligibleUntiedFile): string {
+  const { file: f, ranges } = entry;
+  const parts: string[] = [];
+  if (f.tied > 0) parts.push(`${f.tied} tied`);
+  if (f.targeted) parts.push(`${f.targeted} declared (not run)`);
+  parts.push(`${ranges.length} of ${f.total} protection unknown`);
+  return parts.join(' · ');
+}
+
+function fileAriaLabel(entry: EligibleUntiedFile): string {
+  const { file: f, ranges } = entry;
+  const bits: string[] = [`${ranges.length} of ${f.total} passages with protection unknown`];
+  if (f.tied > 0) bits.push(`${f.tied} tied`);
+  if (f.targeted) bits.push(`${f.targeted} declared target${f.targeted === 1 ? '' : 's'} not run`);
+  return `${f.path}: ${bits.join(', ')}`;
+}
+
+/** Informational panel for statically detected `#heading` targets (read-only server never runs tests). */
+function declaredTargetsSection(r: AuditReview): HTMLElement | null {
+  const files = declaredFiles(r);
+  if (!files.length) return null;
+  const items = files.map((f) => {
+    const refs = f
+      .declaredTargets!.map((t) => `${t.unitId ? `${t.unitId} in ` : ''}${t.testFile}:${t.line} (${t.target})`)
+      .join(', ');
+    return el(
+      'li',
+      { 'data-file-path': f.path },
+      el('code', null, f.path),
+      ` (${f.targeted ?? 0} of ${f.total} matched statically): ${refs}`,
+    );
+  });
+  return el(
+    'section',
+    { class: 'protect-section', id: 'declared-targets', 'aria-labelledby': 'declared-targets-heading' },
+    el('div', { class: 'section-kicker' }, el('h2', { id: 'declared-targets-heading', class: 'section-heading' }, DECLARED_TARGETS_HEADING)),
+    el(
+      'div',
+      { class: 'box' },
+      el(
+        'p',
+        { class: 'screen-sub', style: 'margin:0' },
+        'This read-only server does not run tests. Static scan found declared SkillUnit heading targets (inspect existing tests before adding any):',
+      ),
+      el('ul', { class: 'handoff-list' }, ...items),
+    ),
+  );
+}
+
+/** The eligible files with passages whose protection is unknown, each with a checkbox, checked at first. */
+function untiedList(entries: EligibleUntiedFile[], disabled: boolean): HTMLElement {
   const list = el('ul', { class: 'untied-list', id: 'untied-files' });
-  for (const f of untiedFiles(r)) {
+  for (const entry of entries) {
+    const f = entry.file;
     const id = `protect-${f.path.replace(/[^a-zA-Z0-9]+/g, '-')}`;
     const box = el('input', {
       id,
@@ -208,7 +266,7 @@ function untiedList(r: AuditReview, disabled: boolean): HTMLElement {
       checked: state.protectFiles.has(f.path),
       disabled,
       'data-file-path': f.path,
-      'aria-label': `${f.path}: ${f.tied} of ${f.total} passages tied to a test`,
+      'aria-label': fileAriaLabel(entry),
     });
     box.addEventListener('change', () => {
       if (box.checked) state.protectFiles.add(f.path);
@@ -225,7 +283,7 @@ function untiedList(r: AuditReview, disabled: boolean): HTMLElement {
           'label',
           { for: id, class: 'untied-label' },
           el('span', { class: 'file-row-path' }, breakablePath(f.path)),
-          el('span', { class: 'untied-count' }, `${f.tied} of ${f.total} tied`),
+          el('span', { class: 'untied-count' }, fileCountText(entry)),
         ),
       ),
     );
@@ -234,13 +292,18 @@ function untiedList(r: AuditReview, disabled: boolean): HTMLElement {
 }
 
 /**
- * "Not tied to a test": the list and a button that sends the message of Protect the rest (or,
- * with no finding, Protect all), or shows it to copy. Nothing when every passage is tied.
+ * "Protection unknown": the list and a button that sends the message of Protect the rest (or,
+ * with no finding, Protect all), or shows it to copy. Nothing when no eligible passage remains.
  */
-function protectSection(r: AuditReview, label: (typeof PROTECT_BUTTONS)[keyof typeof PROTECT_BUTTONS], fixedIds: string[], fixesProtected: boolean): HTMLElement | null {
-  if (!untiedFiles(r).length) return null;
+function protectSection(
+  r: AuditReview,
+  label: (typeof PROTECT_BUTTONS)[keyof typeof PROTECT_BUTTONS],
+  opts: ProtectAllOptions,
+): HTMLElement | null {
+  const entries = eligibleFiles(r, opts);
+  if (!entries.length && !state.protectOutcome) return null;
   const wrap = el('section', { class: 'protect-section', id: 'protect-section', 'aria-labelledby': 'protect-heading' });
-  wrap.appendChild(el('div', { class: 'section-kicker' }, el('h2', { id: 'protect-heading', class: 'section-heading' }, 'Not tied to a test')));
+  wrap.appendChild(el('div', { class: 'section-kicker' }, el('h2', { id: 'protect-heading', class: 'section-heading' }, PROTECTION_UNKNOWN_HEADING)));
   const done = state.protectOutcome;
   if (done?.mode === 'sent') {
     wrap.appendChild(
@@ -268,11 +331,11 @@ function protectSection(r: AuditReview, label: (typeof PROTECT_BUTTONS)[keyof ty
     );
     return wrap;
   }
-  wrap.appendChild(untiedList(r, state.protectSending));
+  wrap.appendChild(untiedList(entries, state.protectSending));
   wrap.appendChild(el('p', { class: 'sub untied-note' }, UNTIED_NOTE));
-  const chosen = chosenFiles(r);
+  const chosen = chosenFiles(r, opts);
   const button = el('button', { id: 'protect-rest', type: 'button', class: 'btn solid', disabled: state.protectSending || !chosen.length }, state.protectSending ? 'Sending…' : `${label} →`);
-  button.addEventListener('click', () => void handleProtect(r, label, fixedIds, fixesProtected));
+  button.addEventListener('click', () => void handleProtect(r, label, opts));
   wrap.appendChild(el('div', { class: 'protect-actions' }, button));
   return wrap;
 }
@@ -288,13 +351,13 @@ async function send(message: string): Promise<string | null> {
   }
 }
 
-async function handleProtect(r: AuditReview, label: string, fixedIds: string[], fixesProtected: boolean): Promise<void> {
-  const files = chosenFiles(r);
+async function handleProtect(r: AuditReview, label: string, opts: ProtectAllOptions): Promise<void> {
+  const files = chosenFiles(r, opts);
   if (state.protectSending || state.protectOutcome || !files.length) return;
   // Locked before the first await: a second click finds `protectSending` set and sends nothing.
   state.protectSending = true;
   render();
-  const message = buildProtectAllMessage(r, files, { fixedIds, fixesProtected });
+  const message = buildProtectAllMessage(r, files, opts);
   const note = await send(message);
   state.protectSending = false;
   state.protectOutcome = note === null ? { mode: 'sent', files } : { mode: 'copy', files, message, note };
@@ -354,12 +417,21 @@ function renderReview(r: AuditReview): HTMLElement {
   wrap.appendChild(kicker(r));
 
   if (!items.length) {
-    const untied = untiedFiles(r).length > 0;
+    const cleanOpts: ProtectAllOptions = { fixedIds: [], fixesProtected: false, skippedIds: [] };
+    const untied = eligibleFiles(r, cleanOpts).length > 0;
     wrap.appendChild(el('h1', { class: 'screen-title', tabindex: '-1' }, 'Nothing to fix'));
     wrap.appendChild(
-      el('p', { class: 'screen-sub' }, `The audit found nothing in the skills that the code contradicts. ${untied ? 'No file changes unless you protect the skill.' : 'No file will change.'}`),
+      el(
+        'p',
+        { class: 'screen-sub' },
+        `The audit found nothing in the audited documents that the code contradicts. ${untied ? 'No file changes unless you protect passages with unknown protection.' : 'No file will change.'}`,
+      ),
     );
-    wrap.append(...[protectSection(r, PROTECT_BUTTONS.all, [], false), runtimeSection(r), notCheckedSection(r)].filter((x): x is HTMLElement => x !== null));
+    wrap.append(
+      ...[declaredTargetsSection(r), protectSection(r, PROTECT_BUTTONS.all, cleanOpts), runtimeSection(r), notCheckedSection(r)].filter(
+        (x): x is HTMLElement => x !== null,
+      ),
+    );
     return wrap;
   }
 
@@ -464,8 +536,14 @@ function renderNext(r: AuditReview): HTMLElement {
     wrap.appendChild(el('div', { class: 'file-list', id: 'affected-files-list' }, ...files.map(fileRow)));
   }
 
-  // Fix & protect all only while some passage is untied and no message protects it yet.
-  const offered = (Object.keys(CHOICES) as Choice[]).filter((v) => v !== 'fix_and_protect_all' || (untiedFiles(r).length && !state.protectOutcome));
+  // Fix & protect all only while some eligible passage remains after accepted fixes and skipped exclusions.
+  const nextOpts: ProtectAllOptions = { fixedIds: c.acceptedIds, fixesProtected: true, skippedIds: c.skippedIds };
+  const nextEligible = eligibleFiles(r, nextOpts);
+  const canProtectAll = nextEligible.length > 0 && !state.protectOutcome;
+  if (state.choice === 'fix_and_protect_all' && !canProtectAll) {
+    state.choice = c.acceptedIds.length ? 'fix_and_protect' : 'leave_unchanged';
+  }
+  const offered = (Object.keys(CHOICES) as Choice[]).filter((v) => v !== 'fix_and_protect_all' || canProtectAll);
   const options = offered.map((value) => ({ value, ...CHOICES[value] }));
   const fieldset = el('fieldset', { class: 'choice-group' }, el('legend', { class: 'visually-hidden' }, 'Choose the next step'));
   for (const opt of c.acceptedIds.length ? options : options.filter((o) => o.value === 'leave_unchanged')) {
@@ -498,9 +576,9 @@ function renderNext(r: AuditReview): HTMLElement {
     fieldset.appendChild(card);
   }
   wrap.appendChild(fieldset);
-  if (c.acceptedIds.length && state.choice === 'fix_and_protect_all') {
-    wrap.appendChild(el('div', { class: 'section-kicker' }, el('span', { id: 'untied-heading' }, 'Not tied to a test')));
-    wrap.appendChild(untiedList(r, state.sending));
+  if (c.acceptedIds.length && state.choice === 'fix_and_protect_all' && nextEligible.length) {
+    wrap.appendChild(el('div', { class: 'section-kicker' }, el('span', { id: 'untied-heading' }, PROTECTION_UNKNOWN_HEADING)));
+    wrap.appendChild(untiedList(nextEligible, state.sending));
     wrap.appendChild(el('p', { class: 'sub untied-note' }, UNTIED_NOTE));
   }
 
@@ -528,7 +606,9 @@ async function handleProceed(r: AuditReview): Promise<void> {
   state.sending = true;
   render();
   const protect = choice === 'fix_and_protect_all' ? 'all' : choice === 'fix_and_protect' ? 'fixed' : 'none';
-  const message = buildHandoffMessage(r, { acceptedIds: c.acceptedIds, skippedIds: c.skippedIds, protect, files: chosenFiles(r) });
+  const protectFiles =
+    protect === 'all' ? chosenFiles(r, { fixedIds: c.acceptedIds, fixesProtected: true, skippedIds: c.skippedIds }) : [];
+  const message = buildHandoffMessage(r, { acceptedIds: c.acceptedIds, skippedIds: c.skippedIds, protect, files: protectFiles });
   const files = fileChanges(acceptedFindings(r));
   const note = await send(message);
   state.outcome = note === null ? { mode: 'sent', choice, message, files } : { mode: 'copy', choice, message, files, note };
@@ -554,10 +634,13 @@ function renderDone(r: AuditReview): HTMLElement {
   const wrap = el('div');
   const outcome = state.outcome;
   wrap.appendChild(kicker(r));
+  const c = counts(r);
+  const declared = declaredTargetsSection(r);
   if (!outcome || outcome.mode === 'left') {
     wrap.appendChild(el('h1', { class: 'screen-title', tabindex: '-1' }, 'Review complete'));
     wrap.appendChild(el('div', { class: 'box accent' }, el('p', { class: 'box-heading accent' }, 'No changes requested'), el('p', { class: 'screen-sub', style: 'margin:0' }, state.protectOutcome?.mode === 'sent' ? 'No fix was sent to your agent.' : 'Nothing was sent to your agent and no file changed.')));
-    const rest = protectSection(r, PROTECT_BUTTONS.rest, [], false);
+    if (declared) wrap.appendChild(declared);
+    const rest = protectSection(r, PROTECT_BUTTONS.rest, { fixedIds: [], fixesProtected: false, skippedIds: c.skippedIds });
     if (rest) wrap.appendChild(rest);
     const back = el('button', { id: 'back-to-review', type: 'button', class: 'btn thin wide' }, '← Back to review');
     back.addEventListener('click', () => {
@@ -570,8 +653,15 @@ function renderDone(r: AuditReview): HTMLElement {
   }
   const label = CHOICES[outcome.choice].title;
   // After Fix & protect all, the rest is protected already.
-  const rest = outcome.choice === 'fix_and_protect_all' ? null : protectSection(r, PROTECT_BUTTONS.rest, counts(r).acceptedIds, outcome.choice === 'fix_and_protect');
-  const skipped = counts(r).skippedIds.length;
+  const rest =
+    outcome.choice === 'fix_and_protect_all'
+      ? null
+      : protectSection(r, PROTECT_BUTTONS.rest, {
+          fixedIds: c.acceptedIds,
+          fixesProtected: outcome.choice === 'fix_and_protect',
+          skippedIds: c.skippedIds,
+        });
+  const skipped = c.skippedIds.length;
   if (outcome.mode === 'sent') {
     wrap.appendChild(el('h1', { class: 'screen-title', tabindex: '-1' }, 'Sent to your agent'));
     wrap.appendChild(
@@ -603,6 +693,7 @@ function renderDone(r: AuditReview): HTMLElement {
       ),
     );
   }
+  if (declared) wrap.appendChild(declared);
   if (rest) wrap.appendChild(rest);
   const summary = el('button', { id: 'view-review-summary', type: 'button', class: 'btn thin wide' }, 'View review summary');
   summary.addEventListener('click', () => go('summary'));
@@ -670,7 +761,7 @@ function receive(result: { structuredContent?: unknown; content?: unknown }): vo
     state.failure = null;
     state.decisions = new Map();
     state.outcome = null;
-    state.protectFiles = new Set(untiedFiles(review).map((f) => f.path));
+    state.protectFiles = new Set((review.passages ?? []).filter((f) => f.untied.length).map((f) => f.path));
     state.protectOutcome = null;
     state.protectSending = false;
     state.choice = 'leave_unchanged';

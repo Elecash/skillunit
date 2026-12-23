@@ -160,7 +160,8 @@ ask('which-file-for-retries', {
 ```
 
 `file` is the built file the question is about, from the skill folder and inside it; it defaults
-to `SKILL.md`. The id is the first argument. The other fields are those of a question in a unit.
+to the file of the preceding `setup()` in the same test file, or `SKILL.md` when there is none. The
+id is the first argument. The other fields are those of a question in a unit.
 
 ## Questions about data
 

@@ -205,13 +205,11 @@ for (const page of extraPages) {
 // 3. Generate llms.txt linking directly to the clean .md endpoints
 const llmsTxt = `# SkillUnit
 
-> SkillUnit keeps marked blocks in your existing SKILL.md or compiles the whole skill folder from your unit tests, and tests skills and MCP servers with a decision model in CI.
+> SkillUnit keeps agent instructions in sync with code using your existing test runner.
 
-SkillUnit works in two layers:
-- **Proof** covers your code: defaults, errors, API shapes, and code examples compiled from passing unit tests into whole Markdown files (\`setup()\`, with optional nested \`index\` files) or synced into hand-written Markdown via \`<!-- su:id -->...<!-- /su -->\` inline slots, \`<!-- su:id -->\` table-column/list slots (\`u.items()\`), and \`<!-- su:start/end -->\` / \`<!-- skillunit:start/end -->\` blocks (\`unit(id, { target })\`). Runs locally and in CI with no API key.
-- **Test** covers guidelines, prose, and MCP servers: a decision model reads built Markdown or an in-memory JSON \`state\` snapshot (such as \`inspectMcp\` from \`skillunit/inspect-mcp\`, with optional \`skill: false\`) and answers closed questions with calibrated probabilities.
-
-SkillUnit does not check whether an agent follows the skill; it checks that the skill or MCP guidance itself is accurate and clear.
+- **Existing Markdown**. Use \`unit(id, { target: "./AGENTS.md#retries" }, body)\` to check a heading in any Markdown document. Read it with \`u.section\` or sync specific values with \`u.syncMatch\`, \`u.syncRegion\`, \`u.syncTable\`, \`u.syncList\` and \`u.syncCodeBlock\`. Vitest can check and update these targets without HTML markers, a config file or a model key.
+- **Generated skills**. Declare \`SKILL.md\` and any reference files with \`setup()\`. Configure \`proof.run\` in \`skillunit.yaml\`. Run \`skillunit proof --write\` to generate the files and \`skillunit proof\` to check them.
+- **Optional decision tests**. Ask closed questions about Markdown or JSON state, including MCP tool descriptions from \`inspectMcp\`. A decision model tests the guidance. It cannot guarantee that an agent will follow it.
 
 Supported test runners: Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, any JS runner via \`createUnit()\`, and any other language via the JSON unit contract.
 Supported decision models: TypeSafe (default), OpenAI Decisions, Gemini Decisions, Cloudflare Workers AI (Clef), or a custom adapter.
@@ -219,14 +217,14 @@ Compatible with AI coding agents that read Agent Skills (SKILL.md / agentskills.
 
 Install: \`npm install --save-dev skillunit\`
 Agent skill install: \`npx skills add https://github.com/Elecash/skillunit --skill skillunit\`
-Audit a skill you already have, before adopting SkillUnit: add the MCP server \`@skillunit/mcp\` to a coding agent (\`npx add-mcp @skillunit/mcp --name skillunit-audit\`, at the root of the repository) and ask it to audit the skills. The agent reports what the code contradicts, the server checks that each finding cites real lines, and it never runs or writes to the checkout.
+Audit existing instructions in SKILL.md, AGENTS.md or CLAUDE.md by adding the MCP server \`@skillunit/mcp\` to a coding agent (\`npx add-mcp @skillunit/mcp --name skillunit-audit\`) and naming the files you want to audit. The agent finds contradictions. The server checks citations and shows a review without running project code or editing the checkout.
 License: MIT
 
 ## Documentation
 
 - [Quick Start](https://skillunit.dev/docs/index.md): 3-step agent setup, installation, \`skillunit init\`, and manual setup
 - [Example: tinyfetch](https://skillunit.dev/docs/example.md): complete test-to-SKILL.md walkthrough
-- [Benchmarks](https://skillunit.dev/benchmarks/): ten-project author-independent blind study on Claude Opus 5.5 and Sonnet 5.5 (1,920 runs) comparing existing skills, \`target\` blocks, and full SkillUnit builds, plus CI drift checks and 12 upstream fix PRs (7 merged)
+- [Benchmarks](https://skillunit.dev/benchmarks/): ten-project author-independent blind study on Claude Opus 5.5 and Sonnet 5.5 (1,920 runs) comparing existing skills, \`target\` blocks, and full SkillUnit builds, with CI drift checks and links to upstream fixes
 - [Writing the tests of a skill](https://skillunit.dev/docs/style-guide.md): which units to write, what their bodies check, and when a unit gets a question
 - [The kinds of unit](https://skillunit.dev/docs/units.md): fact, rule, and decision units with test and Markdown examples
 - [Proof](https://skillunit.dev/docs/proof.md): \`target\` blocks, \`setup()\` (including nested \`index\`), \`unit()\`, \`key()\`, \`exportNames()\`, runners, and the JSON contract
@@ -250,6 +248,8 @@ License: MIT
 
 - [Full documentation (single file)](https://skillunit.dev/llms-full.txt)
 - [SkillUnit's own SKILL.md](https://raw.githubusercontent.com/Elecash/skillunit/main/skills/skillunit/SKILL.md)
+- [Audit MCP guide](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme)
+- [Audit skill](https://raw.githubusercontent.com/Elecash/skillunit/main/skills/audit/SKILL.md)
 - [GitHub repository](https://github.com/Elecash/skillunit)
 - [npm package](https://www.npmjs.com/package/skillunit)
 `;

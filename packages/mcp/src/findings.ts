@@ -171,8 +171,119 @@ function parseRange(field: string, raw: string): { path: string; start: number; 
   return { path: match[1]!.trim(), start, end };
 }
 
+export interface AuditedScope {
+  auditedFiles: string[];
+  entries: { path: string; references: string[] }[];
+  allowedFiles: Set<string>;
+}
+
+/**
+ * Validates and resolves an explicit `auditedFiles` list against the discovered entry inventory,
+ * deduplicating entries, enforcing path/gitignore safeguards, and resolving references ONLY for
+ * the selected entries (never pulling in unselected entry files).
+ */
+export function resolveAuditedEntries(
+  root: string,
+  rawAuditedFiles: readonly string[],
+  skillFiles: SkillFiles,
+): { ok: true; scope: AuditedScope } | { ok: false; errors: string[] } {
+  const allEntries = [...skillFiles.skills, ...skillFiles.instructions];
+  const entrySet = new Set(allEntries.map((e) => e.path));
+  const referenceOwner = new Map<string, string>();
+  for (const e of allEntries) {
+    for (const ref of e.references) {
+      if (!referenceOwner.has(ref)) referenceOwner.set(ref, e.path);
+    }
+  }
+
+  const selected: string[] = [];
+  const seen = new Set<string>();
+  const errors: string[] = [];
+
+  for (const raw of rawAuditedFiles) {
+    let normalizedRel: string;
+    try {
+      normalizedRel = resolveScopedRepoPath(root, raw).normalizedRel;
+    } catch (err) {
+      errors.push(`Invalid \`auditedFiles\` path "${raw}": ${(err as Error).message}`);
+      continue;
+    }
+    if (skillFiles.ignored.includes(normalizedRel)) {
+      errors.push(`"${normalizedRel}" in \`auditedFiles\` is left out because git ignores it: ${IGNORED_REASON}.`);
+      continue;
+    }
+    if (!entrySet.has(normalizedRel)) {
+      const owner = referenceOwner.get(normalizedRel);
+      if (owner) {
+        errors.push(`"${normalizedRel}" in \`auditedFiles\` is a reference of "${owner}", not an entry file; pass "${owner}" instead.`);
+      } else {
+        const available = allEntries.map((e) => e.path).join(', ');
+        errors.push(
+          `"${normalizedRel}" in \`auditedFiles\` is not a discovered skill or instruction entry. ${available ? `Discovered entries: ${available}.` : 'This checkout has no discovered skill or instruction entries.'}`,
+        );
+      }
+      continue;
+    }
+    if (!seen.has(normalizedRel)) {
+      seen.add(normalizedRel);
+      selected.push(normalizedRel);
+    }
+  }
+
+  if (errors.length) return { ok: false, errors };
+  if (!selected.length) {
+    return { ok: true, scope: { auditedFiles: [], entries: [], allowedFiles: new Set() } };
+  }
+
+  const reader = createFsRepoReader(root);
+  const unselectedEntries = allEntries.map((e) => e.path).filter((p) => !seen.has(p));
+  const ignored = new Set<string>(skillFiles.ignored);
+  const asked = new Set<string>();
+  const excluded = () => new Set([...unselectedEntries, ...ignored]);
+  let discovery = discoverSkillsAndReferences(reader, { explicitSkillPaths: selected, exclude: excluded() });
+  for (;;) {
+    const fresh = discovery.files.map((f) => f.path).filter((p) => !asked.has(p));
+    if (!fresh.length) break;
+    fresh.forEach((p) => asked.add(p));
+    const found = [...gitIgnoredPaths(root, fresh)];
+    if (!found.length) break;
+    found.forEach((p) => ignored.add(p));
+    discovery = discoverSkillsAndReferences(reader, { explicitSkillPaths: selected, exclude: excluded() });
+  }
+
+  const parent = new Map(discovery.files.map((f) => [f.path, f.referencedFrom]));
+  const entryOf = (path: string): string => {
+    let at = path;
+    for (let hops = 0; hops < discovery.files.length; hops++) {
+      const from = parent.get(at);
+      if (!from) return at;
+      at = from;
+    }
+    return at;
+  };
+  const entries = selected.map((path) => ({ path, references: [] as string[] }));
+  for (const f of discovery.files) {
+    if (f.isEntrySkill) continue;
+    entries.find((s) => s.path === entryOf(f.path))?.references.push(f.path);
+  }
+  return {
+    ok: true,
+    scope: {
+      auditedFiles: selected,
+      entries,
+      allowedFiles: new Set(discovery.files.map((f) => f.path)),
+    },
+  };
+}
+
 /** Reads the cited lines; throws a `FieldError` with what is there now when they are not all there. */
-function readCited(root: string, field: string, raw: string, skillFiles?: SkillFiles): CitedLines & { all: string[] } {
+function readCited(
+  root: string,
+  field: string,
+  raw: string,
+  skillFiles?: SkillFiles,
+  scope?: Pick<AuditedScope, 'auditedFiles' | 'allowedFiles'>,
+): CitedLines & { all: string[] } {
   const cited = parseRange(field, raw);
   let path: string;
   try {
@@ -182,6 +293,12 @@ function readCited(root: string, field: string, raw: string, skillFiles?: SkillF
   }
   if (skillFiles?.ignored.includes(path)) {
     throw new FieldError(field, `"${path}" is left out because git ignores it: ${IGNORED_REASON}.`);
+  }
+  if (scope && !scope.allowedFiles.has(path)) {
+    const detail = scope.auditedFiles.length
+      ? `The selected \`auditedFiles\` entries are: ${scope.auditedFiles.join(', ')}. Include its entry in \`auditedFiles\` or remove the finding.`
+      : 'An empty `auditedFiles` selection includes no documents; pass the audited entry paths or send no findings.';
+    throw new FieldError(field, `"${path}" is outside the selected \`auditedFiles\` scope. ${detail}`);
   }
   if (skillFiles && !skillFiles.files.has(path)) {
     const { files } = skillFiles;
@@ -243,7 +360,12 @@ function buildHunk(doc: CitedLines & { all: string[] }, replacement: string): Fi
   return { path: doc.path, start, removed, added, before, after };
 }
 
-function checkOne(root: string, raw: unknown, skillFiles: SkillFiles): ReviewFinding {
+function checkOne(
+  root: string,
+  raw: unknown,
+  skillFiles: SkillFiles,
+  scope?: Pick<AuditedScope, 'auditedFiles' | 'allowedFiles'>,
+): ReviewFinding {
   const parsed = findingSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
@@ -252,7 +374,7 @@ function checkOne(root: string, raw: unknown, skillFiles: SkillFiles): ReviewFin
     throw new FieldError(field, unknownKey ? `"${unknownKey}" is not a field of a finding.` : issue.message);
   }
   const input = parsed.data as FindingInput;
-  const doc = readCited(root, 'doc', input.doc, skillFiles);
+  const doc = readCited(root, 'doc', input.doc, skillFiles, scope);
   checkQuote('docQuote', input.docQuote, doc);
   if (input.kind === 'contradiction' && (input.source === undefined || input.sourceQuote === undefined)) {
     throw new FieldError(input.source === undefined ? 'source' : 'sourceQuote', 'a contradiction cites the code that contradicts the skill, with `source` and `sourceQuote`.');
@@ -279,7 +401,12 @@ function checkOne(root: string, raw: unknown, skillFiles: SkillFiles): ReviewFin
 }
 
 /** Checks each item on its own against the checkout at `root`. */
-export function checkFindings(root: string, items: unknown[], skillFiles = discoverSkillFiles(root)): CheckOutcome {
+export function checkFindings(
+  root: string,
+  items: unknown[],
+  skillFiles = discoverSkillFiles(root),
+  scope?: Pick<AuditedScope, 'auditedFiles' | 'allowedFiles'>,
+): CheckOutcome {
   const results: ItemResult[] = [];
   const findings: ReviewFinding[] = [];
   const seen = new Set<string>();
@@ -288,7 +415,7 @@ export function checkFindings(root: string, items: unknown[], skillFiles = disco
     try {
       if (rawId !== null && seen.has(rawId)) throw new FieldError('id', `"${rawId}" is the id of an earlier finding in this call.`);
       if (rawId !== null) seen.add(rawId);
-      findings.push(checkOne(root, raw, skillFiles));
+      findings.push(checkOne(root, raw, skillFiles, scope));
       results.push({ id: rawId!, index, ok: true });
     } catch (err) {
       if (!(err instanceof FieldError)) throw err;

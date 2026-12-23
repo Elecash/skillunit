@@ -25,9 +25,9 @@ setup('findings', {
 
 type Checked = { ok: boolean; accepted: number; rejected: number; results: Array<{ ok: true; id: string } | Rejection> };
 
-/** What `audit_check` answers for one finding, in a new fixture. */
-async function verdict(item: Record<string, unknown>) {
-  const { data } = await call<Checked>(await connect(fixture()), check, { findings: [item] });
+/** What `audit_check` answers for one finding, in a new fixture unless a `client` is given. */
+async function verdict(item: Record<string, unknown>, client?: Awaited<ReturnType<typeof connect>>) {
+  const { data } = await call<Checked>(client ?? (await connect(fixture())), check, { findings: [item] });
   return data.results[0]!;
 }
 
@@ -44,7 +44,7 @@ describe('findings.md', () => {
         kind: `${or(code(FINDING_KINDS))}`,
         title: `short text, up to ${LIMITS.titleLength} characters`,
         explanation: `short text, up to ${LIMITS.explanationLength} characters: what the skill says and what the code does`,
-        doc: `the skill lines, \`path:start-end\` or \`path:line\` from the root, in a skill file that \`${TOOL_NAMES.start}\` lists, up to ${LIMITS.citedLines} lines`,
+        doc: `the skill lines, \`path:start-end\` or \`path:line\` from the root, in a skill or instruction file that \`${TOOL_NAMES.start}\` lists, up to ${LIMITS.citedLines} lines`,
         docQuote: `words that occur in the \`${field('doc')}\` lines, up to ${LIMITS.quoteLength} characters`,
         source: `the code lines, written as \`${field('doc')}\` is; required for a \`${contradiction}\``,
         sourceQuote: `words that occur in the \`${field('source')}\` lines; it goes with \`${field('source')}\``,
@@ -52,8 +52,9 @@ describe('findings.md', () => {
       };
       expect(Object.keys(findingSchema.shape).sort()).toEqual(Object.keys(does).sort());
 
-      expect(await verdict(retries())).toMatchObject({ ok: true });
-      expect(await verdict(retries({ doc: 'skills/widget/SKILL.md:12-12' }))).toMatchObject({ ok: true });
+      const client = await connect(fixture());
+      expect(await verdict(retries(), client)).toMatchObject({ ok: true });
+      expect(await verdict(retries({ doc: 'skills/widget/SKILL.md:12-12' }), client)).toMatchObject({ ok: true });
       // Each case the sentence names, and the field a rejection names.
       const cases: Array<[string, Record<string, unknown>, keyof FindingInput | 'fix.replacement']> = [
         ['an id that is not a slug', retries({ id: 'Default Retries' }), 'id'],
@@ -71,8 +72,8 @@ describe('findings.md', () => {
         ['a replacement over the limit', retries({ fix: { replacement: 'x'.repeat(LIMITS.replacementLength + 1) } }), 'fix.replacement'],
         ['a fix on a claim that needs runtime', reconnect({ fix: { replacement: 'Widgets reconnect.' } }), 'fix'],
       ];
-      for (const [name, item, expected] of cases) expect(await verdict(item), name).toMatchObject({ ok: false, field: expected });
-      const { data } = await call<Checked>(await connect(fixture()), check, { findings: [retries(), timeout({ id: retries().id })] });
+      for (const [name, item, expected] of cases) expect(await verdict(item, client), name).toMatchObject({ ok: false, field: expected });
+      const { data } = await call<Checked>(client, check, { findings: [retries(), timeout({ id: retries().id })] });
       expect(data.results[1], 'a repeated id').toMatchObject({ ok: false, field: 'id' });
 
       u.value(`A finding has these fields. ${(Object.keys(does) as Array<keyof FindingInput>).map((name) => `\`${name}\`: ${does[name]}.`).join(' ')}`);

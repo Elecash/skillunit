@@ -171,6 +171,87 @@ describe('instruction files (CLAUDE.md and AGENTS.md)', () => {
     expect(checked.data.results[0]).toMatchObject({ ok: false, field: 'doc' });
     expect((checked.data.results[0] as Rejection).error).toContain(IGNORED_REASON);
   });
+
+  it('preserves explicit auditedFiles scope with zero findings, mixed selection, deduplication, empty selection, and rejects invalid or inconsistent inputs', async () => {
+    const root = fixture({
+      'AGENTS.md': '# Agents\n\nDefault retries: 3.\n\nSee [agent guide](docs/agents-ref.md).\n',
+      'docs/agents-ref.md': '# Agent reference\n\nUses widgets.\n',
+      'CLAUDE.md': claudeDoc,
+      'docs/arch.md': '# Architecture\n\nUses widgets.\n',
+    });
+    const client = await connect(root);
+
+    // 1. Instructions-only clean audit (`AGENTS.md`) with zero findings: must NOT offer SKILL.md or CLAUDE.md!
+    const agentsClean = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      findings: [],
+      auditedFiles: ['./AGENTS.md', 'AGENTS.md'], // deduplicated
+    });
+    expect(agentsClean.isError).toBe(false);
+    expect(agentsClean.data.review.auditedFiles).toEqual(['AGENTS.md']);
+    expect(agentsClean.data.review.passages!.map((p) => p.path)).toEqual(['AGENTS.md', 'docs/agents-ref.md']);
+    expect(agentsClean.text).toContain('AGENTS.md');
+    expect(agentsClean.text).toContain('docs/agents-ref.md');
+    expect(agentsClean.text).not.toContain('skills/widget/SKILL.md');
+    expect(agentsClean.text).not.toContain('CLAUDE.md');
+
+    // 2. Skills-only clean audit: excludes AGENTS.md and CLAUDE.md.
+    const skillsClean = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      findings: [],
+      auditedFiles: ['skills/widget/SKILL.md'],
+    });
+    expect(skillsClean.isError).toBe(false);
+    expect(skillsClean.data.review.passages!.map((p) => p.path)).toEqual(['skills/widget/SKILL.md', 'skills/widget/references/api.md']);
+    expect(skillsClean.text).not.toContain('AGENTS.md');
+    expect(skillsClean.text).not.toContain('CLAUDE.md');
+
+    // 3. Mixed selection with a finding in SKILL.md and a clean AGENTS.md: BOTH stay in passages, CLAUDE.md stays out.
+    const mixed = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      findings: [retries()],
+      auditedFiles: ['AGENTS.md', 'skills/widget/SKILL.md'],
+    });
+    expect(mixed.isError).toBe(false);
+    expect(mixed.data.review.passages!.map((p) => p.path)).toEqual([
+      'AGENTS.md',
+      'docs/agents-ref.md',
+      'skills/widget/SKILL.md',
+      'skills/widget/references/api.md',
+    ]);
+    expect(mixed.text).not.toContain('CLAUDE.md');
+
+    // 4. Empty selection (`auditedFiles: []`): succeeds with no passages when findings is empty; rejects findings.
+    const emptyClean = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      findings: [],
+      auditedFiles: [],
+    });
+    expect(emptyClean.isError).toBe(false);
+    expect(emptyClean.data.review.auditedFiles).toEqual([]);
+    expect(emptyClean.data.review.passages).toEqual([]);
+    expect(emptyClean.text).not.toContain('Protect the rest of the skill files');
+
+    const emptyWithFinding = await call<Checked>(client, TOOL_NAMES.review, {
+      findings: [retries()],
+      auditedFiles: [],
+    });
+    expect(emptyWithFinding.isError).toBe(true);
+    expect(emptyWithFinding.data.results[0]).toMatchObject({ ok: false, field: 'doc' });
+    expect((emptyWithFinding.data.results[0] as Rejection).error).toContain('empty `auditedFiles` selection');
+
+    // 5. Inconsistent finding outside selected auditedFiles is rejected clearly.
+    const inconsistent = await call<Checked>(client, TOOL_NAMES.review, {
+      findings: [claudeFinding()],
+      auditedFiles: ['AGENTS.md'],
+    });
+    expect(inconsistent.isError).toBe(true);
+    expect(inconsistent.data.results[0]).toMatchObject({ ok: false, field: 'doc' });
+    expect((inconsistent.data.results[0] as Rejection).error).toContain('outside the selected `auditedFiles` scope');
+
+    // 6. Invalid paths (traversal, sensitive, non-entry reference, unknown file) are rejected clearly.
+    for (const bad of ['../outside/SKILL.md', '.env', 'docs/agents-ref.md', 'NONEXISTENT.md']) {
+      const res = await call(client, TOOL_NAMES.review, { findings: [], auditedFiles: [bad] });
+      expect(res.isError, bad).toBe(true);
+      expect(res.text, bad).toContain('No review');
+    }
+  });
 });
 
 describe('skill files git ignores', () => {

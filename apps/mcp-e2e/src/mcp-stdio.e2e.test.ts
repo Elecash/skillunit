@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -246,6 +246,64 @@ describe('Fix & protect, as the handoff asks it', () => {
     expect(updated).toContain('Default retries: 3.');
     expect(updated).not.toContain('Default retries: 5.');
     execFileSync(process.execPath, [SKILLUNIT_CLI, 'proof'], { cwd: fixture, encoding: 'utf8' });
+  });
+
+  it('recognizes a real passing heading-target u.syncMatch test on a second audit without recommending duplicate tests', async () => {
+    const repo = fixtureRepo({
+      'SKILL.md': ['---', 'name: demo', 'description: Demo skill.', '---', '', '## Default', '', 'Default retries: 3.', ''].join('\n'),
+      'src/config.js': 'export const DEFAULT_RETRIES = 3;\n',
+      'test/default.test.mjs': [
+        "import { unit } from 'skillunit/node-test';",
+        "import { DEFAULT_RETRIES } from '../src/config.js';",
+        '',
+        "unit('default-retries', { target: './SKILL.md#default' }, (u) => {",
+        '  u.syncMatch(/Default retries: \\d+\\./, `Default retries: ${DEFAULT_RETRIES}.`);',
+        '});',
+        '',
+      ].join('\n'),
+    });
+    // Remove fixture's default skills/widget so SKILL.md is the only skill, and symlink local skillunit.
+    rmSync(join(repo, 'skills'), { recursive: true, force: true });
+    mkdirSync(join(repo, 'node_modules'), { recursive: true });
+    symlinkSync(resolve(WORKSPACE_ROOT, 'packages/skillunit'), join(repo, 'node_modules/skillunit'), 'dir');
+
+    // 1. Real test passes initially.
+    const pass1 = spawnSync(process.execPath, ['--test', 'test/default.test.mjs'], { cwd: repo, encoding: 'utf8' });
+    expect(pass1.status, pass1.stdout + pass1.stderr).toBe(0);
+
+    // 2. Changing source fails the real test.
+    writeFileSync(join(repo, 'src/config.js'), 'export const DEFAULT_RETRIES = 5;\n');
+    const fail = spawnSync(process.execPath, ['--test', 'test/default.test.mjs'], { cwd: repo, encoding: 'utf8' });
+    expect(fail.status).not.toBe(0);
+
+    // 3. Restoring source makes the test pass again.
+    writeFileSync(join(repo, 'src/config.js'), 'export const DEFAULT_RETRIES = 3;\n');
+    const pass2 = spawnSync(process.execPath, ['--test', 'test/default.test.mjs'], { cwd: repo, encoding: 'utf8' });
+    expect(pass2.status, pass2.stdout + pass2.stderr).toBe(0);
+
+    // 4. Fresh audit recognizes the declared heading target without overstating verification or suggesting duplication.
+    const client = await serverProcess(repo);
+    const start = await call<StartResult>(client, TOOL_NAMES.start, { hints: false });
+    expect(start.data.passages).toEqual([
+      expect.objectContaining({
+        path: 'SKILL.md',
+        total: 1,
+        tied: 0,
+        targeted: 1,
+        untied: [],
+      }),
+    ]);
+
+    const rev = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      findings: [],
+      auditedFiles: ['SKILL.md'],
+    });
+    expect(rev.isError).toBe(false);
+    expect(rev.data.review.passages![0]).toMatchObject({ path: 'SKILL.md', total: 1, tied: 0, targeted: 1, untied: [] });
+    expect(rev.text).toContain('## Declared targets (not run)');
+    expect(rev.text).toContain('test/default.test.mjs:4');
+    expect(rev.text).not.toContain('## Protection unknown');
+    expect(rev.text).not.toContain('Protect the rest of the skill files');
   });
 });
 

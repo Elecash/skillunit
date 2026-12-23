@@ -22,10 +22,10 @@ or the list of entries when it finds none or several.
 
 | Option | Commands | Meaning |
 | --- | --- | --- |
-| `--config <file>` | all | the settings file (default: `./skillunit.yaml`, if it exists) |
-| `--skill <dir>` | all | the root for generated files and target documents, overriding the settings |
-| `--reporter <name>` | all | `table` (the default), `json`, `junit` or `github` |
-| `--json` | all | the same as `--reporter json` |
+| `--config <file>` | proof, test, check | the settings file (default: `./skillunit.yaml`, if it exists) |
+| `--skill <dir>` | proof, test, check | the root for generated files and target documents, overriding the settings |
+| `--reporter <name>` | proof, test, check | `table` (the default), `json`, `junit` or `github` |
+| `--json` | proof, test, check | the same as `--reporter json` |
 | `--compact` | proof, test, check | with the `table` reporter, one row per unit; the other reporters ignore it |
 | `--no-run` | proof, test, check | do not run `proof.run`; use the units and questions the tests already left |
 | `--dry-run` | test, check | check that the questions can be asked, headings exist and requests fit; send nothing |
@@ -77,9 +77,10 @@ With [target sections and markers](proof.md#update-one-block), `proof` checks `#
 `u.syncTable` / `u.syncList` syncs with zero HTML comments), inline `<!-- su:id -->...<!-- /su -->`
 slots, table column / list `<!-- su:id -->` slots (`u.items()`), and generated blocks in each target
 document. `--write` updates synced structures, inline matches, `#region` examples, inline slots, and
-generated blocks in place without touching surrounding prose. With Vitest, `target` units can also
-run directly via `vitest run` (and update on `vitest run -u` or `SKILLUNIT_WRITE=1`) with no
-`skillunit.yaml`. `test` and `check` read the complete document by default.
+generated blocks in place without touching surrounding prose. With Node runners (Vitest,
+`node:test`, Jest, Bun, Mocha, Jasmine, Playwright), `target` units can also run directly with no
+`skillunit.yaml` (updating on `vitest run -u`, `jest -u`, `node --test --test-update-snapshots`, or
+`SKILLUNIT_WRITE=1`). `test` and `check` read the complete document by default.
 
 `skillunit proof` empties `proof.units` of its records, runs `proof.run`, builds the skill from
 the files and units the tests declare, formats it with `proof.format`, and compares it with the

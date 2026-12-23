@@ -2,7 +2,10 @@
 import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BUILT_LINE, FENCE, MARKER, MARKER_PREFIX, SU_COMMENT, passageSummary, passagesOf, type Passage } from './passages.js';
+import { BUILT_LINE, MARKER, MARKER_PREFIX, SU_COMMENT, passageSummary, passagesOf, type Passage } from './passages.js';
+import { FENCE } from './markdown-utils.js';
+import { ATX_HEADING, slugifyHeading } from './targets/sections.js';
+import { TARGET_HEADING } from './targets/unit-calls.js';
 import { cleanUp, fixture } from './testing/fixture.js';
 
 afterEach(cleanUp);
@@ -194,5 +197,12 @@ describe('the marker grammar', () => {
   it('marks a built file with the core’s line', () => {
     const contract = readFileSync(new URL('../../skillunit/src/unit/contract.ts', import.meta.url), 'utf8');
     expect(contract).toContain(`export const BUILT_LINE = ${JSON.stringify(BUILT_LINE)};`);
+    expect(contract).toContain(`const TARGET_HEADING = ${TARGET_HEADING};`);
+  });
+
+  it('keeps heading slug semantics aligned with the core', () => {
+    expect(core('sections.ts')).toContain(`const ATX_HEADING = ${ATX_HEADING};`);
+    expect(slugifyHeading('Export formats')).toBe('export-formats');
+    expect(slugifyHeading('Keep `SKILL.md` in sync (zero config)')).toBe('keep-skillmd-in-sync-zero-config');
   });
 });
