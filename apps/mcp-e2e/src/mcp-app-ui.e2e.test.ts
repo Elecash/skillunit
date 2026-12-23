@@ -10,9 +10,11 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { chromium, type Browser, type FrameLocator, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
+  DECLARED_TARGETS_HEADING,
   FIX_UNCHECKED_SHORT,
   OWN_CHECKS,
   PROOF_IN_CI,
+  PROTECTION_UNKNOWN_HEADING,
   PROTECT_ALL_METHOD,
   PROTECT_ALL_REPORT,
   QUICK_START_COMMANDS,
@@ -44,7 +46,7 @@ afterEach(() => {
 /** Eleven settings the skill gets wrong, across two files; the code is right. */
 const SETTINGS = ['retries', 'timeout', 'port', 'workers', 'batch', 'cache', 'depth', 'window', 'backlog', 'buffer', 'ttl'] as const;
 
-function checkout(): string {
+function checkout(extra: Record<string, string> = {}): string {
   const dir = mkdtempSync(join(tmpdir(), 'skillunit-app-e2e-'));
   tempDirs.push(dir);
   const files: Record<string, string> = {
@@ -63,7 +65,15 @@ function checkout(): string {
       'More in [the limits](references/limits.md).',
       '',
     ].join('\n'),
-    'skills/settings/references/limits.md': ['# Limits', '', ...SETTINGS.slice(6).map((s, i) => `The ${s} setting is ${i + 26}.`), ''].join('\n'),
+    'skills/settings/references/limits.md': [
+      '# Limits',
+      '',
+      ...SETTINGS.slice(6).map((s, i) => `The ${s} setting is ${i + 26}.`),
+      '',
+      'Limits are checked per request.',
+      '',
+    ].join('\n'),
+    ...extra,
   };
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
@@ -106,8 +116,11 @@ function findings() {
 }
 
 /** The structured result of `audit_review`, from the built server, in-process. */
-async function review(args: { findings: unknown[]; notChecked?: string[] }): Promise<{ structuredContent: { review: AuditReview }; content: unknown }> {
-  const root = checkout();
+async function review(
+  args: { findings: unknown[]; notChecked?: string[]; auditedFiles?: string[] },
+  extra: Record<string, string> = {},
+): Promise<{ structuredContent: { review: AuditReview }; content: unknown }> {
+  const root = checkout(extra);
   const { server } = createAuditMcpServer({ allowedRoots: [root] });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
@@ -389,8 +402,8 @@ const lastMessage = async (page: Page) => (await messages(page)).at(-1)!.content
 const listed = (app: FrameLocator) =>
   app.locator('#untied-files li').evaluateAll((rows) => rows.map((r) => `${r.getAttribute('data-file-path')} ${(r.querySelector('.untied-count') as HTMLElement).innerText} ${(r.querySelector('input') as HTMLInputElement).checked}`));
 
-describe('protect the passages no test ties', () => {
-  it('Fix & protect all: lists the files with untied passages, all checked, and sends one message for the checked ones', async () => {
+describe('protect the passages with unknown protection', () => {
+  it('Fix & protect all: lists the files with eligible passages, all checked, and sends one message for the checked ones', async () => {
     const result = await review({ findings: findings() });
     const { page, app } = await open(result, 'ok');
     try {
@@ -399,13 +412,19 @@ describe('protect the passages no test ties', () => {
       expect(await app.locator('#untied-files').count()).toBe(0);
       await app.locator('[data-choice="fix_and_protect_all"]').click();
       expect(await app.locator('.choice-card.selected .choice-desc').innerText()).toBe('Apply the fixes, then tie every passage the code backs to a test. Takes longer.');
-      expect(await listed(app)).toEqual([`${SKILL_FILE} 0 of 2 tied true`, `${LIMITS_FILE} 0 of 1 tied true`]);
+      expect(await listed(app)).toEqual([
+        `${SKILL_FILE} 1 of 2 protection unknown true`,
+        `${LIMITS_FILE} 1 of 2 protection unknown true`,
+      ]);
       expect(await text(app)).toContain('Advice and links stay untied.');
-      // Each checkbox reads its file and its count.
+      // Each checkbox reads its file and its eligible count.
       const box = app.locator(`#untied-files input[data-file-path="${LIMITS_FILE}"]`);
-      expect(await box.getAttribute('aria-label')).toBe(`${LIMITS_FILE}: 0 of 1 passages tied to a test`);
+      expect(await box.getAttribute('aria-label')).toBe(`${LIMITS_FILE}: 1 of 2 passages with protection unknown`);
       await box.uncheck();
-      expect(await listed(app)).toEqual([`${SKILL_FILE} 0 of 2 tied true`, `${LIMITS_FILE} 0 of 1 tied false`]);
+      expect(await listed(app)).toEqual([
+        `${SKILL_FILE} 1 of 2 protection unknown true`,
+        `${LIMITS_FILE} 1 of 2 protection unknown false`,
+      ]);
       await noOverflow(page);
       await shot(page, 'protect-all-next-step');
       await app.locator('#proceed').dblclick();
@@ -436,8 +455,11 @@ describe('protect the passages no test ties', () => {
       await app.locator('[data-choice="fix_only"]').click();
       await app.locator('#proceed').click();
       await app.locator('h1', { hasText: 'Sent to your agent' }).waitFor();
-      expect(await app.locator('#protect-heading').innerText()).toBe('Not tied to a test');
-      expect(await listed(app)).toEqual([`${SKILL_FILE} 0 of 2 tied true`, `${LIMITS_FILE} 0 of 1 tied true`]);
+      expect(await app.locator('#protect-heading').innerText()).toBe(PROTECTION_UNKNOWN_HEADING);
+      expect(await listed(app)).toEqual([
+        `${SKILL_FILE} 2 of 2 protection unknown true`,
+        `${LIMITS_FILE} 2 of 2 protection unknown true`,
+      ]);
       expect(await text(app)).toContain('Advice and links stay untied.');
       expect(await app.locator('#protect-rest').innerText()).toBe('Protect the rest →');
       await noOverflow(page);
@@ -479,7 +501,7 @@ describe('protect the passages no test ties', () => {
       await app.locator('#protect-result').waitFor();
       const message = await lastMessage(page);
       expect(message).toContain(`   - \`${SKILL_FILE}\` (0 of 2 passages tied): 8-14, 16`);
-      expect(message).toContain(`   - \`${LIMITS_FILE}\` (0 of 1 passages tied): 3-7`);
+      expect(message).toContain(`   - \`${LIMITS_FILE}\` (0 of 2 passages tied): 3-7, 9`);
       expect(message).not.toContain('once the fixes are applied');
       expect(await text(app)).toContain('No fix was sent to your agent.');
       expect(await text(app)).not.toContain('Nothing was sent');
@@ -494,7 +516,10 @@ describe('protect the passages no test ties', () => {
     try {
       const { page, app } = sentPage;
       expect(await app.locator('h1').innerText()).toBe('Nothing to fix');
-      expect(await listed(app)).toEqual([`${SKILL_FILE} 0 of 2 tied true`, `${LIMITS_FILE} 0 of 1 tied true`]);
+      expect(await listed(app)).toEqual([
+        `${SKILL_FILE} 2 of 2 protection unknown true`,
+        `${LIMITS_FILE} 2 of 2 protection unknown true`,
+      ]);
       expect(await app.locator('#protect-rest').innerText()).toBe('Protect all →');
       await noOverflow(page);
       await shot(page, 'protect-all-no-findings');
@@ -517,6 +542,203 @@ describe('protect the passages no test ties', () => {
       await expectAnnounced(app, 'Protect all: not sent.');
     } finally {
       await page.close();
+    }
+  });
+
+  it('respects Skip across counts, selectors, Fix & protect all, Protect the rest, and hides empty follow-ups when all passages are skipped', async () => {
+    const twoInSameFile = [
+      '---',
+      'name: settings',
+      'description: Settings.',
+      '---',
+      '',
+      '# Settings',
+      '',
+      'The retries setting is 20.',
+      '',
+      'The timeout setting is 21.',
+      '',
+      'Unrelated caching advice.',
+      '',
+    ].join('\n');
+    const twoFindings = [
+      {
+        id: 'retries-setting',
+        kind: 'contradiction',
+        title: 'Retries',
+        explanation: 'Says 20; code is 2.',
+        doc: `${SKILL_FILE}:8`,
+        docQuote: 'The retries setting is 20.',
+        source: 'src/settings.ts:1',
+        sourceQuote: 'RETRIES = 2',
+        fix: { replacement: 'The retries setting is 2.' },
+      },
+      {
+        id: 'timeout-setting',
+        kind: 'contradiction',
+        title: 'Timeout',
+        explanation: 'Says 21; code is 3.',
+        doc: `${SKILL_FILE}:10`,
+        docQuote: 'The timeout setting is 21.',
+        source: 'src/settings.ts:2',
+        sourceQuote: 'TIMEOUT = 3',
+        fix: { replacement: 'The timeout setting is 3.' },
+      },
+    ];
+    const result = await review(
+      { findings: twoFindings, auditedFiles: [SKILL_FILE] },
+      { [SKILL_FILE]: twoInSameFile },
+    );
+
+    // Accept retries, skip timeout -> Fix & protect all only lists unrelated line 12 (1 of 3 protection unknown).
+    const { page, app } = await open(result, 'ok');
+    try {
+      await app.locator('article[data-finding-id="retries-setting"] [data-mark="accepted"]').click();
+      await app.locator('article[data-finding-id="timeout-setting"] [data-mark="skipped"]').click();
+      await app.locator('#complete-review').click();
+      await app.locator('[data-choice="fix_and_protect_all"]').click();
+      expect(await listed(app)).toEqual([`${SKILL_FILE} 1 of 3 protection unknown true`]);
+      await app.locator('#proceed').click();
+      await app.locator('h1', { hasText: 'Sent to your agent' }).waitFor();
+      const sent = await lastMessage(page);
+      expect(sent).toContain(`   - \`${SKILL_FILE}\` (0 of 3 passages tied): 12`);
+      expect(sent).not.toContain(': 10');
+      expect(sent).toContain('Skipped: `timeout-setting`.');
+      expect(sent).toContain('Excluded skipped findings');
+    } finally {
+      await page.close();
+    }
+
+    // Copy fallback on Protect the rest after Fix only: excludes skipped timeout (10), lists retries (8) and unrelated (12).
+    const copyRun = await open(result, 'none');
+    try {
+      const { page: p, app: a } = copyRun;
+      await a.locator('article[data-finding-id="retries-setting"] [data-mark="accepted"]').click();
+      await a.locator('article[data-finding-id="timeout-setting"] [data-mark="skipped"]').click();
+      await a.locator('#complete-review').click();
+      await a.locator('[data-choice="fix_only"]').click();
+      await a.locator('#proceed').click();
+      await a.locator('h1', { hasText: 'Copy the message' }).waitFor();
+      expect(await listed(a)).toEqual([`${SKILL_FILE} 2 of 3 protection unknown true`]);
+      await a.locator('#protect-rest').click();
+      await a.locator('#protect-message').waitFor();
+      const protectMsg = await a.locator('#protect-message').innerText();
+      expect(protectMsg).toContain(`   - \`${SKILL_FILE}\` (0 of 3 passages tied): 8, 12`);
+      expect(protectMsg).toContain('`timeout-setting`');
+      await p.close();
+    } catch (e) {
+      await copyRun.page.close();
+      throw e;
+    }
+
+    // All skipped with no unrelated passages -> NO Protect the rest follow-up!
+    const singlePassageOnly = ['---', 'name: settings', 'description: Settings.', '---', '', 'The retries setting is 20.', ''].join('\n');
+    const allSkippedReview = await review(
+      {
+        findings: [{ ...twoFindings[0]!, doc: `${SKILL_FILE}:6` }],
+        auditedFiles: [SKILL_FILE],
+      },
+      { [SKILL_FILE]: singlePassageOnly },
+    );
+    const allSkippedRun = await open(allSkippedReview, 'ok');
+    try {
+      const { page: p, app: a } = allSkippedRun;
+      await a.locator('article[data-finding-id="retries-setting"] [data-mark="skipped"]').click();
+      await a.locator('#complete-review').click();
+      expect(await a.locator('[data-choice="fix_and_protect_all"]').count()).toBe(0);
+      await a.locator('#proceed').click();
+      expect(await a.locator('h1').innerText()).toBe('Review complete');
+      expect(await a.locator('#protect-section, #protect-rest').count()).toBe(0);
+      await p.close();
+    } catch (e) {
+      await allSkippedRun.page.close();
+      throw e;
+    }
+  });
+
+  it('preserves explicit auditedFiles scope on a clean audit (AGENTS.md only, no SKILL.md leakage)', async () => {
+    const result = await review(
+      { findings: [], auditedFiles: ['AGENTS.md'] },
+      {
+        'AGENTS.md': '# Agents\n\nDefault retries is 2.\n',
+        'CLAUDE.md': '# Claude\n\nDefault timeout is 3.\n',
+      },
+    );
+    const { page, app } = await open(result, 'ok');
+    try {
+      expect(await app.locator('h1').innerText()).toBe('Nothing to fix');
+      expect(await listed(app)).toEqual(['AGENTS.md 1 of 1 protection unknown true']);
+      await app.locator('#protect-rest').click();
+      await app.locator('#protect-result').waitFor();
+      const message = await lastMessage(page);
+      expect(message).toContain('   - `AGENTS.md`');
+      expect(message).not.toContain(SKILL_FILE);
+      expect(message).not.toContain('CLAUDE.md');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('recognizes declared heading targets without overstating protection and avoids duplicate Protect all on repeat audits', async () => {
+    const protectedSkill = [
+      '---',
+      'name: settings',
+      'description: Settings.',
+      '---',
+      '',
+      '## Default',
+      '',
+      'Default retries: 2.',
+      '',
+    ].join('\n');
+    const skillTest = [
+      "import { unit } from 'skillunit/vitest';",
+      "unit('default-retries', { target: './skills/settings/SKILL.md#default' }, (u) => {",
+      "  u.syncMatch(/Default retries: \\d+\\./, 'Default retries: 2.');",
+      '});',
+      '',
+    ].join('\n');
+    const result = await review(
+      { findings: [], auditedFiles: [SKILL_FILE] },
+      {
+        [SKILL_FILE]: protectedSkill,
+        'tests/settings.test.ts': skillTest,
+      },
+    );
+    const { page, app } = await open(result, 'ok');
+    try {
+      expect(await app.locator('h1').innerText()).toBe('Nothing to fix');
+      expect(await app.locator('#declared-targets-heading').innerText()).toBe(DECLARED_TARGETS_HEADING);
+      expect(await app.locator('#declared-targets').innerText()).toContain('default-retries in tests/settings.test.ts:2');
+      // No Protect all button or Protection unknown list when the section is already targeted!
+      expect(await app.locator('#protect-section, #protect-rest').count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+
+    // Partial sync within a section: leaves uncovered passage selectable while surfacing the declared target.
+    const partialSkill = `${protectedSkill}\nTimeout is 3 seconds.\n`;
+    const partialResult = await review(
+      { findings: [], auditedFiles: [SKILL_FILE] },
+      {
+        [SKILL_FILE]: partialSkill,
+        'tests/settings.test.ts': skillTest,
+      },
+    );
+    const partialRun = await open(partialResult, 'ok');
+    try {
+      const { page: p, app: a } = partialRun;
+      expect(await a.locator('#declared-targets').innerText()).toContain('default-retries');
+      expect(await listed(a)).toEqual([`${SKILL_FILE} 1 declared (not run) · 1 of 2 protection unknown true`]);
+      await a.locator('#protect-rest').click();
+      await a.locator('#protect-result').waitFor();
+      const msg = await lastMessage(p);
+      expect(msg).toContain(`   - \`${SKILL_FILE}\` (0 of 2 passages tied, 1 declared target (not run)): 10`);
+      expect(msg).toContain('tests/settings.test.ts:2');
+      await p.close();
+    } catch (e) {
+      await partialRun.page.close();
+      throw e;
     }
   });
 

@@ -31,6 +31,8 @@ export const LIMITS = {
   citedLines: 60,
   notChecked: 50,
   notCheckedLength: 300,
+  /** Maximum entry paths accepted in `auditedFiles`. */
+  maxAuditedFiles: 256,
 } as const;
 
 /** Why a skill file git ignores is left out: in the method, the text of `audit_start` and a rejection. */
@@ -92,6 +94,30 @@ export interface FileChange {
 
 export type PassageKind = 'prose' | 'list-item' | 'table' | 'code';
 
+/** A literal `#heading` target statically found in a local SkillUnit test (not run by this server). */
+export interface DeclaredHeadingTarget {
+  /** Unit ID when literal, otherwise `null`. */
+  unitId: string | null;
+  /** Relative path to the test file from the repository root. */
+  testFile: string;
+  /** 1-based line of the `unit(...)` call. */
+  line: number;
+  /** Normalized `file#heading` target string. */
+  target: string;
+  /** Resolved heading hierarchy path inside the Markdown file. */
+  sectionPath: string;
+  /** Statically observed operations on the targeted section. */
+  ops: ('sync-match' | 'sync-code' | 'sync-region' | 'sync-table' | 'sync-list' | 'section-read' | 'section-write')[];
+}
+
+/** Reference to a declared heading target matching a specific passage. */
+export interface PassageTargetRef {
+  unitId: string | null;
+  testFile: string;
+  line: number;
+  target: string;
+}
+
 /** A paragraph, a top-level list item, a table or a code block of a skill file. */
 export interface Passage {
   /** First and last line, from 1. */
@@ -100,17 +126,27 @@ export interface Passage {
   kind: PassageKind;
   /** Inside a block of SkillUnit markers, or in a file SkillUnit built. */
   tied: boolean;
+  /** Statically matched by an unambiguous literal `#heading` target in a local SkillUnit test (unverified: server does not run tests). */
+  targeted?: true;
+  /** Declared heading targets statically matching this passage. */
+  declaredTargets?: PassageTargetRef[];
   /** The first 80 characters of the first line. */
   preview: string;
 }
 
-/** The passages of one skill file: how many, how many are tied to a test, and the rest. */
+/** The passages of one skill file: how many, how many are tied/targeted, and the rest whose protection is unknown. */
 export interface FilePassages {
   /** From the root, with `/`. */
   path: string;
   total: number;
+  /** Passages tied by SkillUnit markers or `BUILT_LINE`. */
   tied: number;
+  /** Passages not tied by markers/build, but statically matched by an unambiguous literal `#heading` target in a local test (not run). */
+  targeted?: number;
+  /** Passages with no detected marker, build line, or specific declared heading target (protection unknown). */
   untied: Passage[];
+  /** Unambiguous literal `#heading` targets found in local SkillUnit tests for this file (unverified statically). */
+  declaredTargets?: DeclaredHeadingTarget[];
   /** SkillUnit built the file from the tests: every passage of it is tied. */
   built?: true;
   /** Why the file was not read, or why no passage of it counts as tied. */
@@ -126,7 +162,9 @@ export interface AuditReview {
   findings: ReviewFinding[];
   files: FileChange[];
   notChecked: string[];
-  /** Each skill file and its passages tied to a test, read when the review was built. A review of a server before 0.7 has none. */
+  /** Entry paths explicitly scoped via `auditedFiles` when provided by the caller. */
+  auditedFiles?: string[];
+  /** Each audited file and its passages tied to a test, declared via heading targets, or with unknown protection. A review of a server before 0.7 has none. */
   passages?: FilePassages[];
 }
 
@@ -164,8 +202,18 @@ export type Choice = keyof typeof CHOICES;
 /** The buttons that send the message of `buildProtectAllMessage`: after an outcome, and on a review with no finding. */
 export const PROTECT_BUTTONS = { rest: 'Protect the rest', all: 'Protect all' } as const;
 
-/** Under the list of files with untied passages: not every passage can be tied. */
+/** Under the list of files with unknown protection: not every passage can be tied. */
 export const UNTIED_NOTE = 'Advice and links stay untied.' as const;
+
+/** Section heading for passages with no statically detected marker, build line, or heading target. */
+export const PROTECTION_UNKNOWN_HEADING = 'Protection unknown' as const;
+
+/** Section heading for statically detected `#heading` targets (read-only server never runs tests). */
+export const DECLARED_TARGETS_HEADING = 'Declared targets (not run)' as const;
+
+/** Shared agent guidance: inspect and reuse existing SkillUnit tests before adding any new ones. */
+export const INSPECT_EXISTING_TESTS =
+  'Before adding any new SkillUnit test, inspect existing tests in the repository (including any declared targets listed) and reuse or extend them rather than duplicating tests.' as const;
 
 /** What Fix & protect adds: the new text is built from the code by a test. */
 export const PROTECT_CHECKS = 'Fix & protect checks each fixed passage against the code with a SkillUnit test.' as const;
@@ -309,39 +357,140 @@ function afterFixes(p: Passage, hunks: FixHunk[]): { start: number; end: number;
   return { start: start + before, end: end + before + inside, touched };
 }
 
-interface ProtectAllOptions {
+export interface ProtectAllOptions {
   /** Findings whose replacements the agent applies before it protects the rest: their lines move the passages after them. */
-  fixedIds?: string[];
+  fixedIds?: readonly string[];
   /** The fixed passages are protected with the fixes, so they are not listed. */
   fixesProtected?: boolean;
+  /** Findings the user skipped: whole passages overlapping a skipped finding's original `doc` range are excluded before remapping. */
+  skippedIds?: readonly string[];
 }
 
-/** The files of `files` with untied passages, each with the lines of those passages once the fixes are applied. */
-function untiedAfterFixes(review: AuditReview, files: readonly string[], options: ProtectAllOptions): { file: FilePassages; ranges: string[] }[] {
-  const fixed = review.findings.filter((f) => f.fix && options.fixedIds?.includes(f.input.id)).map((f) => f.fix!.hunk);
+export interface EligibleUntiedFile {
+  file: FilePassages;
+  /** Line ranges (1-based, after applying `fixedIds` replacements) eligible to protect. */
+  ranges: string[];
+  /** Number of untied passages excluded because they overlapped a skipped finding in original coordinates. */
+  excludedSkipped: number;
+  /** Number of untied passages excluded because accepted fixes already protect them (`fixesProtected: true`). */
+  excludedProtected: number;
+}
+
+const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }): boolean =>
+  a.start <= b.end && b.start <= a.end;
+
+/**
+ * Shared eligibility logic for visible counts, file selectors, buttons, copy fallback, and agent
+ * messages. Excludes whole passages overlapping any skipped finding's original `doc` range BEFORE
+ * remapping lines after accepted fixes.
+ */
+export function eligibleUntiedFiles(
+  review: AuditReview,
+  options: ProtectAllOptions = {},
+  files?: readonly string[],
+): EligibleUntiedFile[] {
+  const fixedSet = new Set(options.fixedIds ?? []);
+  const skippedSet = new Set(options.skippedIds ?? []);
+  const acceptedFindings = review.findings.filter((f) => fixedSet.has(f.input.id));
+  const skippedFindings = review.findings.filter((f) => skippedSet.has(f.input.id));
+
   return (review.passages ?? [])
-    .filter((f) => files.includes(f.path) && f.untied.length)
+    .filter((f) => (files === undefined || files.includes(f.path)) && f.untied.length > 0)
     .map((file) => {
-      const hunks = fixed.filter((h) => h.path === file.path);
-      const ranges = file.untied
-        .map((p) => afterFixes(p, hunks))
-        .filter((r) => !(r.touched && options.fixesProtected))
-        .map((r) => (r.start === r.end ? `${r.start}` : `${r.start}-${r.end}`));
-      return { file, ranges };
+      const skippedInFile = skippedFindings.filter((f) => f.doc.path === file.path);
+      const acceptedInFile = acceptedFindings.filter((f) => f.doc.path === file.path);
+      const hunks = acceptedInFile.filter((f) => f.fix).map((f) => f.fix!.hunk);
+      let excludedSkipped = 0;
+      let excludedProtected = 0;
+      const ranges: string[] = [];
+
+      for (const p of file.untied) {
+        // 1. Exclude whole passage overlapping a skipped finding in original file coordinates.
+        if (skippedInFile.some((f) => overlaps(p, f.doc))) {
+          excludedSkipped++;
+          continue;
+        }
+        // 2. Remap lines after accepted fixes and exclude passages already protected by accepted fixes.
+        const mapped = afterFixes(p, hunks);
+        const touchedByAccepted = mapped.touched || acceptedInFile.some((f) => overlaps(p, f.doc));
+        if (touchedByAccepted && options.fixesProtected) {
+          excludedProtected++;
+          continue;
+        }
+        ranges.push(mapped.start === mapped.end ? `${mapped.start}` : `${mapped.start}-${mapped.end}`);
+      }
+      return { file, ranges, excludedSkipped, excludedProtected };
     })
-    .filter((f) => f.ranges.length);
+    .filter((entry) => entry.ranges.length > 0);
+}
+
+/** Passages that contain BOTH an accepted finding and a skipped finding (in original coordinates). */
+function sharedSkippedPassages(
+  review: AuditReview,
+  accepted: readonly ReviewFinding[],
+  skipped: readonly ReviewFinding[],
+): Array<{ path: string; start: number; end: number; acceptedIds: string[]; skippedIds: string[] }> {
+  if (!accepted.length || !skipped.length) return [];
+  const out: Array<{ path: string; start: number; end: number; acceptedIds: string[]; skippedIds: string[] }> = [];
+  for (const file of review.passages ?? []) {
+    const accInFile = accepted.filter((f) => f.doc.path === file.path);
+    const skipInFile = skipped.filter((f) => f.doc.path === file.path);
+    if (!accInFile.length || !skipInFile.length) continue;
+    for (const p of file.untied) {
+      const accHit = accInFile.filter((f) => overlaps(p, f.doc)).map((f) => f.input.id);
+      const skipHit = skipInFile.filter((f) => overlaps(p, f.doc)).map((f) => f.input.id);
+      if (accHit.length && skipHit.length) {
+        out.push({ path: file.path, start: p.start, end: p.end, acceptedIds: accHit, skippedIds: skipHit });
+      }
+    }
+  }
+  return out;
+}
+
+function formatDeclaredTargetsNote(files: readonly FilePassages[]): string[] {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const file of files) {
+    for (const t of file.declaredTargets ?? []) {
+      const key = `${t.testFile}:${t.line}:${t.target}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const id = t.unitId ? `\`${t.unitId}\` in ` : '';
+      lines.push(`   - ${id}\`${t.testFile}:${t.line}\` -> \`${t.target}\` (declared, not run)`);
+    }
+  }
+  return lines.length
+    ? ['   Existing declared heading targets found statically (not run; inspect and reuse before adding tests):', ...lines]
+    : [];
+}
+
+function skippedExclusionLine(skipped: readonly ReviewFinding[], label: string): string | null {
+  if (!skipped.length) return null;
+  const items = skipped.map((f) => `\`${f.input.id}\` (\`${formatRange(f.doc)}\`)`).join(', ');
+  return `   ${label}: ${items}.`;
 }
 
 const INSTALL_SKILLUNIT = "If the project lacks the package or the skill, install them with the two commands of the Quick start of SkillUnit's README:";
 
+function fileStatusSummary(file: FilePassages): string {
+  const parts = [`${file.tied} of ${file.total} passages tied`];
+  if (file.targeted) parts.push(`${file.targeted} declared target${file.targeted === 1 ? '' : 's'} (not run)`);
+  return parts.join(', ');
+}
+
 /** The numbered steps that protect the rest of `files`, from step `from`; empty when no passage is left. */
 function protectAllSteps(review: AuditReview, files: readonly string[], options: ProtectAllOptions, from: number, install: boolean): string[] {
-  const chosen = untiedAfterFixes(review, files, options);
+  const chosen = eligibleUntiedFiles(review, options, files);
   if (!chosen.length) return [];
+  const skipped = review.findings.filter((f) => options.skippedIds?.includes(f.input.id));
+  const skipNote = skippedExclusionLine(skipped, 'Excluded skipped findings (leave untouched; do not edit, rewrite, or sync their passages)');
+  const declaredNote = formatDeclaredTargetsNote(chosen.map((c) => c.file));
   let n = from;
   return [
-    `${n++}. Tie to a SkillUnit test each passage of these files that is not tied yet, following the SkillUnit skill. The lines are those of the files${options.fixedIds?.length ? ' once the fixes are applied' : ''}:`,
-    ...chosen.map(({ file, ranges }) => `   - \`${file.path}\` (${file.tied} of ${file.total} passages tied): ${ranges.join(', ')}`),
+    `${n++}. Tie to a SkillUnit test each passage of these files whose protection is unknown, following the SkillUnit skill. ${INSPECT_EXISTING_TESTS} The lines are those of the files${options.fixedIds?.length ? ' once the fixes are applied' : ''}:`,
+    ...chosen.map(({ file, ranges }) => `   - \`${file.path}\` (${fileStatusSummary(file)}): ${ranges.join(', ')}`),
+    ...(skipNote ? [skipNote] : []),
+    ...declaredNote,
     ...(install ? [`   ${INSTALL_SKILLUNIT}`, ...QUICK_START_COMMANDS.map((c) => `   \`${c}\``)] : []),
     `${n++}. For each passage, the first of these that fits:`,
     ...PROTECT_ALL_METHOD.map((step, i) => `   ${String.fromCharCode(97 + i)}. ${step}`),
@@ -358,7 +507,13 @@ export function buildProtectAllMessage(review: AuditReview, files: readonly stri
   const commit = review.commit ? ` at commit ${review.commit.slice(0, 12)}` : '';
   const steps = protectAllSteps(review, files, options, 1, true);
   const head = `Protect the rest of the skill files of the SkillUnit Audit review ${review.reviewId} of ${review.project}${commit}, in \`${review.root}\`.`;
-  if (!steps.length) return `${head}\n\nEvery passage of the chosen files is tied to a test already: change nothing.`;
+  if (!steps.length) {
+    const hadUntied = (review.passages ?? []).some((f) => files.includes(f.path) && f.untied.length > 0);
+    if (hadUntied && options.skippedIds?.length) {
+      return `${head}\n\nNo eligible passages remain in the chosen files because the remaining untied passages overlap skipped findings: change nothing.`;
+    }
+    return `${head}\n\nEvery passage of the chosen files is tied to a test already: change nothing.`;
+  }
   const last = steps.filter((l) => /^\d+\. /.test(l)).length + 1;
   return [head, '', ...steps, `${last}. ${OWN_CHECKS} ${PROTECT_ALL_REPORT}`].join('\n');
 }
@@ -378,10 +533,13 @@ interface HandoffChoice {
  */
 export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice): string {
   const accepted = review.findings.filter((f) => choice.acceptedIds.includes(f.input.id));
+  const skippedFindings = review.findings.filter((f) => choice.skippedIds.includes(f.input.id));
   const commit = review.commit ? ` at commit ${review.commit.slice(0, 12)}` : '';
   const replaced = accepted.filter((f) => f.input.fix);
   const unreplaced = accepted.filter((f) => !f.input.fix);
   const skipped = choice.skippedIds.length ? `Skipped: ${choice.skippedIds.map((id) => `\`${id}\``).join(', ')}.` : 'Nothing was skipped.';
+  const skipExclusion = skippedExclusionLine(skippedFindings, 'Leave skipped findings and any passage containing them untouched — do not edit, rewrite, or sync');
+  const shared = sharedSkippedPassages(review, accepted, skippedFindings);
   const lines = [
     `Fix ${accepted.length} finding${accepted.length === 1 ? '' : 's'} of the SkillUnit Audit review ${review.reviewId} of ${review.project}${commit}${choice.protect === 'none' ? '' : choice.protect === 'fixed' ? ', and protect them' : ', protect them, and protect the rest of the skill'}.`,
     '',
@@ -389,18 +547,38 @@ export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice):
     `2. Apply these replacements and nothing else: each \`fix.replacement\` replaces the lines its \`doc\` cites. ${skipped}`,
     ...replaced.map((f) => `   - \`${f.input.id}\`: ${f.input.doc}`),
     ...unreplaced.map((f) => `   - \`${f.input.id}\`: ${f.input.doc} has no replacement; change only those lines, so they agree with ${f.input.source}.`),
+    ...(skipExclusion ? [skipExclusion] : []),
   ];
   if (choice.protect !== 'none') {
+    const affectedPaths = new Set(accepted.map((f) => f.doc.path));
+    const affectedPassages = (review.passages ?? []).filter((p) => affectedPaths.has(p.path));
+    const declaredNote = formatDeclaredTargetsNote(affectedPassages);
     lines.push(
-      `3. Protect each fixed passage with SkillUnit, following the SkillUnit skill. ${INSTALL_SKILLUNIT}`,
+      `3. Protect each fixed passage with SkillUnit, following the SkillUnit skill. ${INSPECT_EXISTING_TESTS} ${INSTALL_SKILLUNIT}`,
       ...QUICK_START_COMMANDS.map((c) => `   \`${c}\``),
       `   The value comes from the project's code, not from the Markdown. Prefer zero-comment \`#heading\` targets (\`target: "file.md#section-slug"\`): use \`u.syncRegion()\` for executable \`#region\` code examples, \`u.syncMatch()\` for inline counts/defaults, \`u.syncTable()\` / \`u.syncList()\` / \`u.syncCodeBlock()\` for wholly code-derived structures targeting the most specific subheading, and \`u.section\` assertions for pure hand-written prose. Never use assertion-only \`<!-- su:start/end -->\` blocks or mirror hand-written prose in tests. ${TESTS_WHERE_CHECKED}`,
+      ...(skippedFindings.length
+        ? [
+            '   Do not let a broader sync or rewrite touch any skipped content. If an accepted fix shares a passage with a skipped finding, apply only the approved edit and leave the skipped lines untouched.',
+            ...shared.map(
+              (s) =>
+                `   - Shared passage \`${formatRange(s)}\`: apply only the approved edit for ${s.acceptedIds.map((id) => `\`${id}\``).join(', ')}; leave skipped ${s.skippedIds.map((id) => `\`${id}\``).join(', ')} untouched and do not broadly sync this passage.`,
+            ),
+          ]
+        : []),
+      ...declaredNote,
       `   \`${PROOF_COMMAND}\` has to pass. ${PROOF_IN_CI} Say what you protected and what you could not.`,
     );
   }
   const rest =
     choice.protect === 'all'
-      ? protectAllSteps(review, choice.files ?? [], { fixedIds: accepted.map((f) => f.input.id), fixesProtected: true }, 4, false)
+      ? protectAllSteps(
+          review,
+          choice.files ?? [],
+          { fixedIds: accepted.map((f) => f.input.id), fixesProtected: true, skippedIds: choice.skippedIds },
+          4,
+          false,
+        )
       : [];
   lines.push(...rest);
   const next = 3 + (choice.protect === 'none' ? 0 : 1) + rest.filter((l) => /^\d+\. /.test(l)).length;

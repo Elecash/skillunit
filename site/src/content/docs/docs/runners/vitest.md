@@ -6,9 +6,27 @@ editUrl: "https://github.com/Elecash/skillunit/edit/main/site/src/content/docs/d
 
 SkillUnit provides a first-class Vitest entry at `skillunit/vitest` (tested with Vitest 5.1+).
 
+## Prerequisites
+
+- An ESM project (`"type": "module"` in `package.json`) with `vitest` and `typescript` installed, and a `tsconfig.json` that includes `src/` (using `"moduleResolution": "NodeNext"` or `"Bundler"`).
+- A module to document, for example `src/index.ts`:
+
+```ts
+// src/index.ts
+export interface RequestOptions {
+  timeout?: number;
+}
+
+export const DEFAULT_TIMEOUT = 10_000;
+
+export function resolveTimeout(options: RequestOptions = {}): number {
+  return options.timeout ?? DEFAULT_TIMEOUT;
+}
+```
+
 ## Quick setup
 
-Install SkillUnit and initialize `skillunit.yaml`:
+Install SkillUnit and initialize `skillunit.yaml` at the project root:
 
 ```sh
 npm install --save-dev skillunit
@@ -18,6 +36,7 @@ npx skillunit init skills/my-skill
 Point `proof.run` in `skillunit.yaml` at your TypeScript type-check followed by your skill test files. Running `tsc --noEmit` first ensures renamed options and types fail the proof, since Vitest strips types at runtime:
 
 ```yaml
+# skillunit.yaml
 skill: ./skills/my-skill
 proof:
   run: "npx tsc --noEmit && npx vitest run src/skill"
@@ -25,20 +44,24 @@ proof:
 
 ## Writing a skill unit in Vitest
 
-Import `setup`, `unit`, `ask`, and helpers (`key`, `and`, `or`, `code`) from `skillunit/vitest`:
+Create `src/skill/timeouts.test.ts`. The root `setup()` declares `SKILL.md` and its frontmatter. The `unit()` below checks the default timeout.
 
 ```ts
+// src/skill/timeouts.test.ts
 import { key, setup, unit } from 'skillunit/vitest';
 import { expect } from 'vitest';
-import { DEFAULT_TIMEOUT, resolveTimeout, type RequestOptions } from '../src/index.js';
+import { DEFAULT_TIMEOUT, resolveTimeout, type RequestOptions } from '../index.js';
 
 const opt = key<RequestOptions>;
 
-setup('timeouts', {
-  file: 'features/timeouts.md',
-  title: 'Timeouts',
-  when: `Configure request timeouts with \`${opt('timeout')}\``,
-  description: 'Default timeout behavior and precedence.',
+setup('my-skill', {
+  file: 'SKILL.md',
+  title: 'My Skill',
+  description: 'Default timeout behavior for requests.',
+  frontmatter: {
+    name: 'my-skill',
+    description: 'Use when configuring request timeouts.',
+  },
 });
 
 unit(

@@ -1,8 +1,7 @@
 # Proof
 
 Use `unit()` with a [target section or block](#update-one-block) to keep an existing
-document in sync with your code — with zero HTML comments and optional zero-config Vitest
-execution. To generate a whole file, declare it with `setup()`
+document in sync with your code. You can target a heading without adding HTML comments or configuring SkillUnit. To generate a whole file, declare it with `setup()`
 and each instruction with `unit()` around the test that checks what it says. `skillunit proof`
 runs those tests, builds the skill from what they declare, and compares the build with the skill
 folder, which is committed.
@@ -32,9 +31,11 @@ How to choose the units and what their bodies check is in the [style guide](styl
 ## Update one block
 
 Keep existing hand-written Markdown in sync with code with **zero HTML comments** by targeting a
-Markdown heading (`target: "./SKILL.md#section-slug"` or `#parent/child`).
+Markdown heading (`target: "./SKILL.md#section-slug"` or `#parent/child`). In an ESM project
+(`"type": "module"`) with Vitest and `skillunit` installed, start with a Markdown file such as
+`SKILL.md`:
 
-```md
+````md
 ## Export formats
 
 Every command defaults to `json` output unless `--format` is passed.
@@ -49,22 +50,36 @@ Every command defaults to `json` output unless `--format` is passed.
 ```sh
 mycli export --format json
 ```
+````
+
+Given a module that exports the values your docs describe:
+
+```js
+// src/export.js
+export const DEFAULT_FORMAT = 'json';
+export const EXPORT_FORMATS = ['csv', 'json'];
+export const FORMAT_EXT = { csv: '.csv', json: '.json' };
 ```
 
 Target each heading in a Vitest test. Read hand-written prose through `u.section` to assert against
-your code without duplicating human prose, and use `u.syncTable`, `u.syncCodeBlock`, or `u.syncList`
-for **100% code-derived** structures so SkillUnit can update them in place:
+your code without duplicating human prose, and use `u.syncMatch`, `u.syncTable`, `u.syncCodeBlock`,
+or `u.syncList` for **100% code-derived** structures so SkillUnit can update them in place:
 
 ```ts
+// export.test.ts
 import { unit } from 'skillunit/vitest';
 import { expect } from 'vitest';
 import { DEFAULT_FORMAT, EXPORT_FORMATS, FORMAT_EXT } from './src/export.js';
 
-// 1. Verify hand-written prose + keyed table sync (leaves the human "Notes" column untouched)
+const extensionCells = Object.fromEntries(
+  Object.entries(FORMAT_EXT).map(([format, ext]) => [format, `\`${ext}\``]),
+);
+
+// 1. Sync inline default + check Format column + keyed table sync (preserves "Notes")
 unit('export-formats', { target: './SKILL.md#export-formats' }, (u) => {
-  expect(u.section.codes()).toContain(DEFAULT_FORMAT);
-  expect(u.section.table().column('Format').codes()).toEqual(EXPORT_FORMATS);
-  u.syncTable({ keyColumn: 'Format', column: 'Default extension', values: FORMAT_EXT });
+  u.syncMatch(/defaults to `[a-z]+`/, `defaults to \`${DEFAULT_FORMAT}\``);
+  expect(u.section.table('Format')).toEqual(EXPORT_FORMATS);
+  u.syncTable({ keyColumn: 'Format', column: 'Default extension', values: extensionCells });
 });
 
 // 2. Sync a code-derived fenced block under its own specific subheading
@@ -73,33 +88,37 @@ unit('cli-example', { target: './SKILL.md#export-formats/cli-example' }, (u) => 
 });
 ```
 
-### Zero-config mode (Vitest) vs `skillunit.yaml`
+### Zero-config mode (Node runners) vs `skillunit.yaml`
 
-- **Zero-config Vitest**: if your repo already runs Vitest and only uses `target` units, you do not
-  need `skillunit.yaml`, `vitest.skill.config.ts`, or a cache folder. Run `npx vitest run` to fail
-  on Markdown drift, and `npx vitest run -u` (or `SKILLUNIT_WRITE=1 npx vitest run`) to update
-  synced tables, code blocks, lists, and slots in place.
-- **With `skillunit.yaml`**: add `skillunit.yaml` when you use `setup()` whole-file builds,
-  cross-file `skillunit proof`, non-Vitest runners, or decision-model `ask()` tests:
+- **Zero-config Node runners**: if your repo uses Vitest, `node:test`, Jest, Bun, Mocha, Jasmine,
+  or Playwright Test and only uses `target` units, you do not need `skillunit.yaml`, a separate
+  runner config, or a cache folder. Run your tests to fail on Markdown drift, and run
+  `npx vitest run -u`, `jest -u`, `node --test --test-update-snapshots`, or set `SKILLUNIT_WRITE=1`
+  to update synced tables, code blocks, lists, and slots in place.
+- **With `skillunit.yaml`**: add `skillunit.yaml` with `proof.run` configured when you want
+  `npx skillunit proof` / `npx skillunit proof --write`, `setup()` whole-file builds, Cypress, or
+  decision-model `ask()` tests:
 
 ```yaml
 skill: .
 proof:
-  run: npx vitest run frame.skill.test.ts
+  run: npx vitest run export.test.ts
 ```
 
-Run `npx skillunit proof --write` to update synced structures and generated blocks in place, and
-`npx skillunit proof` in CI. Both work without a model key.
+With `proof.run` configured in `skillunit.yaml`, run `npx skillunit proof --write` to update synced
+structures and generated blocks in place, and `npx skillunit proof` in CI. Both work without a
+model key.
 
 ### Heading targets (`#section-slug`)
 
 - `target: "./path.md#slug"` (or `#parent-slug/child-slug` when a subheading name repeats) addresses
   a Markdown section with **zero HTML comments** in the shipped file. Slugs match GitHub heading
   anchors.
-- **`u.section`** gives read-only views of that section: `u.section.text`, `u.section.codes()`,
-  `u.section.urls()`, `u.section.codeBlocks()`, `u.section.table(index?)` (`.headers`, `.rows`,
-  `.column(nameOrIndex)` with `.cells()` / `.codes()` / `.urls()`), and `u.section.listItems(index?)`
-  (`.texts()`, `.codes()`, `.urls()`).
+- **`u.section`** gives read-only views of that section: `u.section.heading`, `u.section.slug`,
+  `u.section.text`, `u.section.codes()`, `u.section.urls()`, `u.section.codeBlocks(lang?)`,
+  `u.section.table(column?)` (returns `string[]` for a column header name or 0-based index,
+  default `0`, extracting backticked tokens when present or trimmed cells otherwise), and
+  `u.section.listItems()`.
 - **Structured in-place sync** (`vitest run -u` / `SKILLUNIT_WRITE=1` / `skillunit proof --write`):
   - `u.syncRegion(index? | { region?, lang?, index? })`: syncs a fenced code block directly from an
     executable, type-checked `// #region skill:<id>` (or `skill:<id>.<region>`) block inside the
@@ -112,7 +131,8 @@ Run `npx skillunit proof --write` to update synced structures and generated bloc
   - `u.syncTable({ headers, rows, index? })`: keeps a whole table in sync; or keyed
     `u.syncTable({ keyColumn, column, values, index? })`: updates only `column` for each row matched
     by `keyColumn`, preserving every other human-authored column and unmentioned row verbatim.
-  - `u.syncList(items, index?)`: keeps a Markdown bullet list in sync.
+  - `u.syncList(items, index?)`: keeps a Markdown list (bulleted or numbered, preserving existing
+    style) in sync.
 - **Golden rule for `sync*`**: derive every code example from executable `#region` tests via
   `u.syncRegion()`, use `u.syncMatch()` for inline counts/defaults, and use `u.syncTable()` /
   `u.syncList()` / `u.syncCodeBlock()` **only** for 100% code-derived structures targeting the most
@@ -295,12 +315,13 @@ each is declared once across the tests.
 
 The body gets a context, and the runner's own context after it:
 
-- `u.section` reads the Markdown section named by a `#heading` `target` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table(index?)`, `listItems(index?)`);
+- `u.section` reads the Markdown section named by a `#heading` `target` (`heading`, `slug`, `text`, `codes()`, `urls()`, `codeBlocks(lang?)`, `table(column?)`, `listItems()`);
 - `u.syncRegion(opts?)`, `u.syncMatch(pattern, replacement, opts?)`, `u.syncCodeBlock(lang, code, index?)`, `u.syncTable(spec)`, and `u.syncList(items, index?)` verify and (under `vitest run -u` / `SKILLUNIT_WRITE=1` / `skillunit proof --write`) update executable `#region` examples, inline pattern matches, fenced blocks, tables (whole or keyed single-column), and lists inside a `#heading` target with zero HTML comments;
 - `u.value(text | number | boolean)` sets the `Value` of a fact (or inline `<!-- su:id -->` slot). Passing a finite number or boolean directly skips the prose number rule;
 - `u.markdown(text)` sets a multi-line Markdown value inside a generated `target` block;
 - `u.items(values, { ordered? })` checks a table column (`| Col <!-- su:id --> |`) or list (`<!-- su:id -->`) in a `target` file without duplicating human descriptions;
-- `u.example(lang, text)` adds a block the body produced: a command, a config, an output.
+- `u.example(lang, text, title?)` adds a block the body produced: a command, a config, an output;
+- `u.table({ headers, rows, title? })` and `u.list(items, { ordered?, title? })` add Markdown tables and lists to generated `setup()` units.
 
 `and()`, `or()` and `code()`, from every entry next to `key`, list what the body read as a sentence does: `and(['a', 'b', 'c'])` is `a, b and c`, `or()` joins with
 `or`, and `code()` puts each item in backticks, so `and(code(names))` lists names of the code as
@@ -371,8 +392,8 @@ an assertion in a `beforeEach` does not count. `skillunit/vitest` counts those o
 | The body | The unit |
 | --- | --- |
 | makes an assertion, with or without `u.example()` | proved by a test |
-| calls `u.value()`, `u.list()`, `u.table()`, `u.items()`, or a `u.sync*()` helper, with or without an assertion | proved by a test |
-| calls `u.example()`, makes no assertion and calls no `u.value()` / `u.list()` / `u.table()` / `u.items()` / `u.sync*()` | built, and counted as declared: no test proves it |
+| calls `u.value()`, `u.markdown()`, `u.list()`, `u.table()`, `u.items()`, or a `u.sync*()` helper, with or without an assertion | proved by a test |
+| calls `u.example()`, makes no assertion and calls no `u.value()` / `u.markdown()` / `u.list()` / `u.table()` / `u.items()` / `u.sync*()` | built, and counted as declared: no test proves it |
 | does none of those | its test fails, and the unit is not built |
 
 A body that does none of the three leaves a record that says so:
@@ -715,8 +736,9 @@ on SkillUnit's own package on 2026-11-27, on one machine, where Vitest runs the 
 | the whole suite | 331 | 4.2 s |
 | the 5 files that declare the skill | 63 | 3.9 s |
 
-For zero-config Vitest `target` tests (with no `skillunit.yaml`), tests can live right alongside
-your regular suite and run on `vitest run` (and auto-update on `vitest run -u`). When using
+For zero-config Node runner `target` tests (with no `skillunit.yaml`), tests can live right
+alongside your regular suite and run with your normal test command (and auto-update on
+`vitest run -u`, `jest -u`, `node --test --test-update-snapshots`, or `SKILLUNIT_WRITE=1`). When using
 `skillunit.yaml` (`setup()`, `ask()`, or `skillunit proof`), name those files `*.skill.test.ts` (or
 put them in a dedicated folder such as `tests/skill/` with a `vitest.skill.config.ts`) and keep
 them outside your default unit-test glob so `npm test` / `pnpm test` neither writes record files
@@ -986,9 +1008,9 @@ the record, not when pytest runs the test.
   checks.
 - Other words of a sentence that its body does not check can be false. `do: 'retry only GET'`
   passes with a body that asserts nothing about methods.
-- The rule of assertions catches a body emptied by mistake: a body that makes no assertion and
-  calls no `u.value()` fails its test, and one that only calls `u.example()` leaves a unit
-  counted as declared, not proved. It does not catch `expect(true).toBe(true)`, which counts as
+- On runners that count assertions, an empty body fails. A body can also prove a unit by
+  [building or syncing content](#what-a-body-is-counted-as). Calling only `u.example()`
+  leaves the unit declared. It does not catch `expect(true).toBe(true)`, which counts as
   an assertion; only a reader of the test does.
 - The count of assertions comes from the runner, and not every [runner](#runners) has one. The
   entries that count nothing, a helper made with `createUnit` and no `assertions`, and the pytest

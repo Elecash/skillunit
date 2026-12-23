@@ -310,7 +310,7 @@ The build lays out each file the same way, and nothing in it is written by hand:
 # <title>
 <description>
 <the region skill:<setup id>, if there is one>
-## Where to look                   (SKILL.md only: a row per other file, from its `when`)
+## Where to look                   (SKILL.md and any nested index: a row per child file, from its `when`)
 ## Rules
 ### <kind>: <id>                   (each unit, in the order its test file declares it)
 When: … · Do: … / Value: … / Decide: … · Even when: … · Unknown: …

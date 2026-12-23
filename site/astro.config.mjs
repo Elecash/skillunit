@@ -43,7 +43,7 @@ export default defineConfig({
         }),
       ],
       description:
-        'SkillUnit generates your agent skill (SKILL.md) from your unit tests, keeping it up to date with your API, type-checked, and its examples validated.',
+        'Use SkillUnit to audit SKILL.md, AGENTS.md and CLAUDE.md against your code, keep Markdown in sync with tests or generate a skill from scratch.',
       favicon: '/favicon.svg',
       logo: {
         src: './public/favicon.svg',

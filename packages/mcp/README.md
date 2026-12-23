@@ -71,54 +71,88 @@ Audit the skills in this repository against the code with the SkillUnit Audit to
 Follow the method that audit_start returns, and show me the review at the end.
 ```
 
-The agent's skill for this server is in [`skills/audit`](../../skills/audit/SKILL.md), built
+The agent's skill for this server is in [`skills/audit`](https://github.com/Elecash/skillunit/blob/main/skills/audit/SKILL.md), built
 from the tests in `src/skill`.
 
 ## Tools
 
 - `audit_start({ root?, hints? })`: the head commit, whether the tree is dirty, the skills
   (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with their reference files, how
-  many passages of each audited file are tied to a test, the method, and hints from a static scan,
-  which are unverified leads. When a checkout has no `SKILL.md`, `audit_start` audits its
-  `CLAUDE.md` and `AGENTS.md` files automatically; when both exist, skills stay the default and
-  instruction files can still be audited on request.
+  many passages of each audited file are tied by markers or build, statically matched by a declared
+  `#heading` target (not run), or have unknown protection, the method, and hints from a static scan,
+  which are unverified leads. By default the agent audits skills, or `CLAUDE.md` and `AGENTS.md`
+  if the checkout has no `SKILL.md`. You can also ask it to audit specific files.
 - `audit_check({ root?, findings })`: checks 1 to 50 findings against the checkout as it is now.
-  Each finding cites skill lines and code lines with words quoted from them; a rejected finding
-  names its field and returns the text at the cited lines now.
-- `audit_review({ root?, findings, notChecked? })`: checks the findings the same way and returns
-  the review: each finding with its lines, the diff of each fix, one entry per file, what was not
-  checked, the passages of each skill file that no test ties, and a review ID. The agent calls it
-  once, at the end, also when there are no findings. It opens the App when the host supports MCP
-  Apps; the text result is the same review as Markdown.
+  Every finding cites the document and quotes its text. A `contradiction` also requires a code
+  citation and quote. For `needs_runtime`, the code citation and quote are optional as a pair.
+  The latter needs investigation and cannot be accepted as a fix.
+- `audit_review({ root?, findings, notChecked?, auditedFiles? })`: checks the findings the same way
+  and returns the review: each finding with its lines, the diff of each fix, one entry per file,
+  what was not checked, the passage protection summary for the audited documents, and a review ID.
+  The agent calls it once, at the end, also when there are no findings, passing the audited entry
+  paths (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`) in `auditedFiles` so clean audits stay scoped to
+  what was audited (omitting `auditedFiles` preserves legacy inference; passing `[]` selects no
+  documents). It opens the App when the host supports MCP Apps; the text result is the same review
+  as Markdown.
 
-In the App, the user accepts or skips each finding, then chooses one of four outcomes:
+In the App, the user accepts or skips each contradiction. The available outcomes depend on the accepted fixes and remaining passages.
 
 - **Fix & protect**, the default: apply the fixes and add SkillUnit tests for them.
-- **Fix & protect all**: the same, then tie to a test every other passage the code backs, in the
-  skill files the user checks. It takes longer.
-- **Fix only**: apply the fixes as written.
+- **Fix & protect all**: the same, then tie to a test every other eligible passage the code backs,
+  in the audited files the user checks. Skipped findings and any passages overlapping them are
+  excluded. It takes longer.
+- **Fix only** applies the accepted Markdown edits. If a finding has no replacement, the agent writes the correction for the cited lines.
 - **Leave unchanged**: send nothing.
 
 Proceed sends one message to the agent: it checks the findings again with `audit_check`, applies
-the accepted replacements, and adds the tests the outcome asks for. The server checks the
-citations of each finding, not the text of its fix: Fix only applies that text as written, and
-Fix & protect checks it against the code.
+the accepted replacements, leaves skipped findings and their passages untouched (applying only the
+approved edit if a passage also contains a skipped issue), inspects existing tests before adding
+new ones, and adds the tests the outcome asks for. The server checks citations. Review the wording yourself.
+With Fix & protect, the agent also checks the corrected passages against the code.
 
-After Fix & protect, Fix only or Leave unchanged, the last screen lists the skill files with
-passages no test ties, each with a checkbox, and **Protect the rest** sends one more message for
-the checked ones. With no finding, the review shows the same list and **Protect all**. For each
-passage, the agent writes a unit that builds the text from the code, shows a snippet the
-project's type-check compiles, turns an existing test into a unit, or declares a unit with no
-test yet; advice and links stay untied. When the host cannot take a message, the App shows it to
-copy.
+After Fix & protect, Fix only or Leave unchanged, the last screen lists the audited files with
+eligible passages under **Protection unknown**, each with a checkbox, and **Protect the rest** sends
+one more message for the checked ones (still excluding passages overlapping skipped findings, and
+hiding the section when none remain). With no finding, the review shows the same list and
+**Protect all**. Files with statically detected `#heading` targets are shown under **Declared
+targets (not run)** so repeat audits avoid suggesting duplicate tests without claiming the tests
+passed. For each uncovered passage, the agent inspects existing tests first, then uses a zero-comment
+`#heading` target (`u.syncRegion()` for executable `#region` code examples, `u.syncTable()` /
+`u.syncList()` / `u.syncCodeBlock()` / `u.syncMatch()` for wholly code-derived structures, or
+`u.section` assertions for hand-written prose), an inline or table/list marker slot when there is
+no dedicated heading, or a declared unit with no body when no test checks the behaviour yet; advice
+and links stay untied. When the host cannot take a message, the App shows it to copy.
 
-## What it counts
+## What it counts (and limits of static detection)
 
-The server splits each skill file into passages: paragraphs, top-level list items, tables and
-code blocks. A passage is tied to a test when it sits inside a block of SkillUnit markers
-(`<!-- skillunit:start id -->` … `<!-- skillunit:end id -->`), or when SkillUnit built its file
-from the tests, which the file's first line says. The server counts on its own, from the files it
-reads: no agent and no model.
+The server splits each audited file into passages: paragraphs, top-level list items, tables and
+code blocks. It reports three distinct states without running repository code:
+
+- **Tied by markers or build**: every line of the passage sits inside a SkillUnit marker block
+  (`<!-- skillunit:start id -->` … `<!-- skillunit:end id -->` or `<!-- su:start/end -->`),
+  contains an inline `<!-- su:id -->...<!-- /su -->` slot, is a marked table/list slot, or sits in
+  a file SkillUnit built (`<!-- Built by SkillUnit ... -->`).
+- **Declared heading target (not run)**: a bounded, read-only AST scan of local JS/TS test files
+  that explicitly import `unit` from a `skillunit/*` runner entry found an unambiguous literal
+  `target: "./path.md#heading"` (including `#parent/child` for duplicate headings) with a specific
+  sync or element check (`u.syncMatch` with a literal pattern, `u.syncCodeBlock`, `u.syncRegion`,
+  `u.syncTable`, `u.syncList`, `u.section.table`, `u.section.codeBlocks`, `u.section.listItems`, or
+  a write-always section unit) matching that passage. Because the server never executes tests, this
+  is evidence of a declared target only — run your test suite to verify it passes.
+- **Protection unknown**: no marker, build line, or specific literal heading target was detected
+  statically.
+
+The scan considers up to 200 local JS/TS test files, prioritizing paths containing `skill`.
+For `u.syncMatch`, it can recognize literal text and simple patterns with a single `\d+` or
+`[0-9]+` between literal strings. More complex patterns can leave protection unknown even
+when a test exists.
+
+Comments, unrelated `unit()` functions without a `skillunit/*` import,
+`unit.skip`, dynamic targets (template interpolations or variables), ambiguous duplicate headings,
+and tests outside the bounded local JS/TS scan are ignored. Section-wide reads (`u.section.text`,
+`u.section.codes()`, `u.section.urls()`) are surfaced in **Declared targets (not run)** so the
+agent inspects and reuses the existing test, without marking every passage in the section as
+protected.
 
 ## What it does not do
 

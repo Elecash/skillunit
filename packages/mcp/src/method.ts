@@ -2,13 +2,13 @@
 import { IGNORED_REASON, TOOL_NAMES } from './review.js';
 
 export const METHOD: readonly string[] = [
-  `Read each skill file that \`${TOOL_NAMES.start}\` lists, with its reference files; if it lists no skills and lists instruction files (\`CLAUDE.md\`, \`AGENTS.md\`), or the user asked to audit them, read those too.`,
+  `Read the files the user asked to audit, including their references. By default, read the skills that \`${TOOL_NAMES.start}\` lists with their references. If it lists no skills, read the instruction files (\`CLAUDE.md\`, \`AGENTS.md\`) and their references.`,
   `Leave out the files git ignores, which \`${TOOL_NAMES.start}\` lists apart: ${IGNORED_REASON}.`,
   'For every claim an agent would act on, find the code that decides it; skip pure style or workflow preferences with no code counterpart.',
-  'Report only what the code contradicts, with both citations: the doc lines and the code lines, each with words quoted from them.',
-  `Send the findings to \`${TOOL_NAMES.check}\` and correct what it rejects.`,
+  'Cite and quote the doc lines for every finding. For a `contradiction`, also cite and quote the code that contradicts them. Use `needs_runtime` when only running the code can settle a claim.',
+  `If you have findings, send them to \`${TOOL_NAMES.check}\` and correct what it rejects.`,
   'Say what you could not check.',
-  `Call \`${TOOL_NAMES.review}\` once, at the end, also when there are no findings.`,
+  `Call \`${TOOL_NAMES.review}\` once, at the end, also when there are no findings, passing the audited entry paths in \`auditedFiles\`.`,
   'Give progress in the chat.',
 ];
 

@@ -7,7 +7,7 @@ import {
 } from '@modelcontextprotocol/ext-apps/server';
 import * as z from 'zod';
 import { buildReview, overlappingFixes } from './build-review.js';
-import { checkFindings, discoverSkillFiles, findingJsonSchema, type CheckOutcome, type Rejection } from './findings.js';
+import { checkFindings, discoverSkillFiles, findingJsonSchema, resolveAuditedEntries, type CheckOutcome, type Rejection } from './findings.js';
 import { methodText } from './method.js';
 import { loadAuditAppHtml, renderReviewMarkdown } from './render.js';
 import { IGNORED_REASON, LIMITS, PROMPT_NAME, TOOL_NAMES, fence } from './review.js';
@@ -99,7 +99,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     TOOL_NAMES.start,
     {
       title: 'Start an audit',
-      description: `Returns the head commit and whether the tree is dirty, the skills (\`SKILL.md\`) and instruction files (\`CLAUDE.md\`, \`AGENTS.md\`) with their reference files, how many passages of each audited file a SkillUnit block or build ties to a test, the files left out because git ignores them, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
+      description: `Returns the head commit and whether the tree is dirty, the skills (\`SKILL.md\`) and instruction files (\`CLAUDE.md\`, \`AGENTS.md\`) with their reference files, how many passages of each audited file are tied by markers or build, statically matched by a declared \`#heading\` target (not run), or have unknown protection, the files left out because git ignores them, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
       inputSchema: {
         root: rootSchema,
         hints: z.boolean().optional().describe('Run the static scan for hints. Default: true.'),
@@ -110,6 +110,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
       try {
         const { root: at, source } = await checkout(root, extra);
         const result = startAudit(at, hints ?? true, source);
+        const declaredFiles = result.passages.filter((f) => f.declaredTargets?.length);
         const text = [
           `Checkout: ${result.root}, ${result.commit ? `commit ${result.commit.slice(0, 12)}` : 'not a Git repository'}${result.dirty ? ', with uncommitted changes' : ''}.`,
           `Allowed folders: ${ROOT_SOURCES[source]}.`,
@@ -119,6 +120,14 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
             ? [
                 `Instruction files (${result.instructions.length}${result.skills.length ? ', audited if asked' : ''}):`,
                 ...result.instructions.map((s) => `- ${s.path}${s.references.length ? ` (references: ${s.references.join(', ')})` : ''}`),
+              ]
+            : []),
+          ...(declaredFiles.length
+            ? [
+                'Declared heading targets found statically (not run; inspect existing tests before adding any):',
+                ...declaredFiles.flatMap((f) =>
+                  f.declaredTargets!.map((t) => `- ${t.unitId ? `\`${t.unitId}\` in ` : ''}${t.testFile}:${t.line} -> ${t.target}`),
+                ),
               ]
             : []),
           ...(result.ignored.length ? [`Left out (${result.ignored.length}), because git ignores ${result.ignored.length === 1 ? 'it' : 'them'}: ${IGNORED_REASON}.`, ...result.ignored.map((p) => `- ${p}`)] : []),
@@ -167,7 +176,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     TOOL_NAMES.review,
     {
       title: 'Show the review',
-      description: `Call once, at the end, also when there are no findings. Validates the findings as ${TOOL_NAMES.check} does and renders nothing if one fails or if two fixes overlap in a file. Returns the review: each finding with its cited lines, the diff of each fix, one entry per file, what was not checked, the passages of each skill file not tied to a test, and a review ID. Then ask the user in the chat which findings to fix and whether to protect them.`,
+      description: `Call once, at the end, also when there are no findings. Pass the audited entry paths (\`SKILL.md\`, \`CLAUDE.md\`, \`AGENTS.md\`) in \`auditedFiles\` so the review and Protect options stay scoped to what you audited even when \`findings\` is empty. Validates the findings as ${TOOL_NAMES.check} does and renders nothing if one fails or if two fixes overlap in a file. Returns the review: each finding with its cited lines, the diff of each fix, one entry per file, what was not checked, the passage protection summary (markers/build, statically declared heading targets not run, and passages with unknown protection), and a review ID. Then ask the user in the chat which findings to fix and whether to protect them.`,
       inputSchema: {
         root: rootSchema,
         findings: z.array(item).max(LIMITS.maxFindings).describe('Every finding of the audit.'),
@@ -176,6 +185,13 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
           .max(LIMITS.notChecked)
           .optional()
           .describe('What you could not check, one entry each.'),
+        auditedFiles: z
+          .array(z.string().trim().min(1))
+          .max(LIMITS.maxAuditedFiles)
+          .optional()
+          .describe(
+            'Entry paths (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`) that were audited, relative to `root`. Pass this on every review, including clean audits with `findings: []`, so `passages` and Protect actions stay scoped to the audited documents and their references. Omit only for legacy callers. Passing `[]` scopes the review to no documents (`passages: []`) and rejects any findings.',
+          ),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: {
@@ -185,11 +201,23 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
         },
       },
     },
-    async ({ root, findings, notChecked }, extra) => {
+    async ({ root, findings, notChecked, auditedFiles }, extra) => {
       try {
         const at = (await checkout(root, extra)).root;
         const skillFiles = discoverSkillFiles(at);
-        const outcome = checkFindings(at, findings, skillFiles);
+        let explicitSelection: { auditedFiles: string[]; entries: { path: string; references: string[] }[]; allowedFiles: Set<string> } | undefined;
+        if (auditedFiles !== undefined) {
+          const resolved = resolveAuditedEntries(at, auditedFiles, skillFiles);
+          if (!resolved.ok) {
+            return {
+              isError: true as const,
+              content: [{ type: 'text' as const, text: ['No review: fix these and call again.', ...resolved.errors.map((e) => `- ${e}`)].join('\n') }],
+              structuredContent: { ok: false, accepted: 0, rejected: 0, results: [], auditedFilesErrors: resolved.errors },
+            };
+          }
+          explicitSelection = resolved.scope;
+        }
+        const outcome = checkFindings(at, findings, skillFiles, explicitSelection);
         const overlaps = outcome.ok ? overlappingFixes(outcome.findings) : [];
         if (!outcome.ok || overlaps.length) {
           const text = [
@@ -204,7 +232,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
             structuredContent: { ...structured, overlaps },
           };
         }
-        const review = buildReview(at, outcome.findings, notChecked ?? [], skillFiles);
+        const review = buildReview(at, outcome.findings, notChecked ?? [], skillFiles, explicitSelection);
         return {
           content: [{ type: 'text' as const, text: renderReviewMarkdown(review) }],
           structuredContent: { review },

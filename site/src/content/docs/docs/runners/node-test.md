@@ -6,9 +6,23 @@ editUrl: "https://github.com/Elecash/skillunit/edit/main/site/src/content/docs/d
 
 SkillUnit provides a built-in entry for Node.js's native test runner at `skillunit/node-test` (tested with Node 22+).
 
+## Prerequisites
+
+- Node.js 22+ and an ESM project (`"type": "module"` in `package.json`), with no extra test runner dependencies.
+- A module to document, for example `src/index.js`:
+
+```js
+// src/index.js
+export const DEFAULT_TIMEOUT = 10_000;
+
+export function resolveTimeout(options = {}) {
+  return options.timeout ?? DEFAULT_TIMEOUT;
+}
+```
+
 ## Quick setup
 
-Install SkillUnit and initialize `skillunit.yaml`:
+Install SkillUnit and initialize `skillunit.yaml` at the project root:
 
 ```sh
 npm install --save-dev skillunit
@@ -18,6 +32,7 @@ npx skillunit init skills/my-skill
 Configure `proof.run` in `skillunit.yaml`:
 
 ```yaml
+# skillunit.yaml
 skill: ./skills/my-skill
 proof:
   run: "node --test 'src/skill/**/*.test.mjs'"
@@ -27,18 +42,22 @@ For TypeScript tests on Node 22+, prepend `npx tsc --noEmit &&` so type errors f
 
 ## Writing a skill unit with `node:test`
 
-Import `setup`, `unit`, `ask`, and helpers from `skillunit/node-test`:
+Create `src/skill/timeouts.test.mjs`. The root `setup()` declares `SKILL.md` and its frontmatter. The `unit()` below checks the default timeout.
 
 ```js
+// src/skill/timeouts.test.mjs
 import assert from 'node:assert/strict';
 import { setup, unit } from 'skillunit/node-test';
-import { DEFAULT_TIMEOUT, resolveTimeout } from '../src/index.js';
+import { DEFAULT_TIMEOUT, resolveTimeout } from '../index.js';
 
-setup('timeouts', {
-  file: 'features/timeouts.md',
-  title: 'Timeouts',
-  when: 'Configure request timeouts',
-  description: 'Default timeout behavior.',
+setup('my-skill', {
+  file: 'SKILL.md',
+  title: 'My Skill',
+  description: 'Default timeout behavior for requests.',
+  frontmatter: {
+    name: 'my-skill',
+    description: 'Use when configuring request timeouts.',
+  },
 });
 
 unit(

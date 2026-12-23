@@ -2,6 +2,8 @@
 
 SkillUnit is made to be used by your coding agent. Get your first test-backed skill running in three steps, or [set up by hand](#setting-up-by-hand) below.
 
+Already have a `SKILL.md`, `CLAUDE.md`, or `AGENTS.md`? You can [audit it against your code](https://github.com/Elecash/skillunit/tree/main/packages/mcp) before installing SkillUnit in your project.
+
 ## 1. Install the package and its skill
 
 Install SkillUnit and add its own skill with [skills.sh](https://skills.sh) so your coding agent knows how to write units:
@@ -26,7 +28,7 @@ npx skillunit check --dry-run   # no key: runs proof and lists questions
 npx skillunit check             # asks the decision model
 ```
 
-The first command runs **Proof** (compiles your skill from passing unit tests and verifies there is no drift) with no API key. The second also runs **Test**, which needs a [decision model](configuration.md#decision-models) and its API key—TypeSafe by default, OpenAI Decisions, Gemini Decisions, or a custom adapter.
+The first command runs **Proof** (compiles your skill from passing unit tests and verifies there is no drift) with no API key. The second also runs **Test**, which needs a [decision model](configuration.md#decision-models) and its API key—TypeSafe by default, OpenAI Decisions, Gemini Decisions, Cloudflare Workers AI (Clef), or a custom adapter.
 
 ## Setting up by hand
 

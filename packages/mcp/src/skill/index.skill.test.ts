@@ -129,7 +129,7 @@ describe('SKILL.md', () => {
     expect(withApp).toEqual([review]);
 
     const does: Record<keyof typeof TOOL_NAMES, string> = {
-      start: 'returns the head commit and whether the tree is dirty, the skills (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with their reference files, how many passages of each audited file a SkillUnit block or build ties to a test, the method, and hints',
+      start: 'returns the head commit and whether the tree is dirty, the skills (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with their reference files, how many passages of each audited file are tied by markers or build, statically matched by a declared `#heading` target (not run), or have unknown protection, the method, and hints',
       check: 'checks findings against the checkout as it is now, gives each its own result, and keeps nothing',
       review: 'checks the findings the same way and returns the review, with the App that shows it',
     };
