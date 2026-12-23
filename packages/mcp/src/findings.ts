@@ -9,6 +9,7 @@ import { gitIgnoredPaths, readSnapshotFile, resolveScopedRepoPath } from './secu
 import {
   DIFF_CONTEXT,
   FINDING_KINDS,
+  FINDING_SEVERITIES,
   IGNORED_REASON,
   LIMITS,
   type CitedLines,
@@ -18,6 +19,7 @@ import {
   formatRange,
   unifiedDiff,
 } from './review.js';
+import { isMarkdownPath } from './scope.js';
 
 const range = 'a path relative to the root, a colon and the 1-based lines: `path:start-end`, or `path:line`';
 
@@ -31,6 +33,12 @@ export const findingSchema = z.strictObject({
   kind: z
     .enum(FINDING_KINDS)
     .describe('`contradiction` when the code says otherwise; `needs_runtime` for a claim only running the code can settle.'),
+  severity: z
+    .enum(FINDING_SEVERITIES)
+    .optional()
+    .describe(
+      'Optional impact level for triage: `blocking` (following the doc fails or produces wrong behavior), `degraded` (partially works, misses options, or wastes turns), or `harmless` (code moved or wording drifted with unchanged behavior).',
+    ),
   title: z.string().trim().min(1).max(LIMITS.titleLength).describe('Short text.'),
   explanation: z.string().trim().min(1).max(LIMITS.explanationLength).describe('Short text: what the skill says and what the code does.'),
   doc: z.string().describe(`The doc lines: ${range}, in a skill or instruction file.`),
@@ -178,9 +186,10 @@ export interface AuditedScope {
 }
 
 /**
- * Validates and resolves an explicit `auditedFiles` list against the discovered entry inventory,
- * deduplicating entries, enforcing path/gitignore safeguards, and resolving references ONLY for
- * the selected entries (never pulling in unselected entry files).
+ * Validates and resolves an explicit `auditedFiles` list against the checkout, deduplicating paths
+ * and enforcing path/gitignore safeguards. When all paths are standard discovered entries
+ * (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`), resolves their references as well; when any path is an
+ * explicit/sampled Markdown file outside the entry list, scopes strictly to the exact listed files.
  */
 export function resolveAuditedEntries(
   root: string,
@@ -189,14 +198,8 @@ export function resolveAuditedEntries(
 ): { ok: true; scope: AuditedScope } | { ok: false; errors: string[] } {
   const allEntries = [...skillFiles.skills, ...skillFiles.instructions];
   const entrySet = new Set(allEntries.map((e) => e.path));
-  const referenceOwner = new Map<string, string>();
-  for (const e of allEntries) {
-    for (const ref of e.references) {
-      if (!referenceOwner.has(ref)) referenceOwner.set(ref, e.path);
-    }
-  }
 
-  const selected: string[] = [];
+  const normalizedPaths: { raw: string; path: string }[] = [];
   const seen = new Set<string>();
   const errors: string[] = [];
 
@@ -208,26 +211,37 @@ export function resolveAuditedEntries(
       errors.push(`Invalid \`auditedFiles\` path "${raw}": ${(err as Error).message}`);
       continue;
     }
-    if (skillFiles.ignored.includes(normalizedRel)) {
+    if (!seen.has(normalizedRel)) {
+      seen.add(normalizedRel);
+      normalizedPaths.push({ raw, path: normalizedRel });
+    }
+  }
+
+  const ignoredSet = new Set<string>([
+    ...skillFiles.ignored,
+    ...gitIgnoredPaths(root, normalizedPaths.map((n) => n.path)),
+  ]);
+
+  const selected: string[] = [];
+  let hasNonEntryFile = false;
+
+  for (const { path: normalizedRel } of normalizedPaths) {
+    if (ignoredSet.has(normalizedRel)) {
       errors.push(`"${normalizedRel}" in \`auditedFiles\` is left out because git ignores it: ${IGNORED_REASON}.`);
       continue;
     }
     if (!entrySet.has(normalizedRel)) {
-      const owner = referenceOwner.get(normalizedRel);
-      if (owner) {
-        errors.push(`"${normalizedRel}" in \`auditedFiles\` is a reference of "${owner}", not an entry file; pass "${owner}" instead.`);
-      } else {
-        const available = allEntries.map((e) => e.path).join(', ');
-        errors.push(
-          `"${normalizedRel}" in \`auditedFiles\` is not a discovered skill or instruction entry. ${available ? `Discovered entries: ${available}.` : 'This checkout has no discovered skill or instruction entries.'}`,
-        );
+      if (!isMarkdownPath(normalizedRel)) {
+        errors.push(`"${normalizedRel}" in \`auditedFiles\` is not a Markdown (\`.md\`) file.`);
+        continue;
       }
-      continue;
+      if (readSnapshotFile(root, normalizedRel, null) === null) {
+        errors.push(`"${normalizedRel}" in \`auditedFiles\` is not a readable file in the checkout.`);
+        continue;
+      }
+      hasNonEntryFile = true;
     }
-    if (!seen.has(normalizedRel)) {
-      seen.add(normalizedRel);
-      selected.push(normalizedRel);
-    }
+    selected.push(normalizedRel);
   }
 
   if (errors.length) return { ok: false, errors };
@@ -235,9 +249,22 @@ export function resolveAuditedEntries(
     return { ok: true, scope: { auditedFiles: [], entries: [], allowedFiles: new Set() } };
   }
 
+  // Exact file scope when auditing specific or sampled Markdown files (never expand 100s of sibling refs).
+  if (hasNonEntryFile) {
+    return {
+      ok: true,
+      scope: {
+        auditedFiles: selected,
+        entries: selected.map((path) => ({ path, references: [] })),
+        allowedFiles: new Set(selected),
+      },
+    };
+  }
+
   const reader = createFsRepoReader(root);
-  const unselectedEntries = allEntries.map((e) => e.path).filter((p) => !seen.has(p));
-  const ignored = new Set<string>(skillFiles.ignored);
+  const selectedSet = new Set(selected);
+  const unselectedEntries = allEntries.map((e) => e.path).filter((p) => !selectedSet.has(p));
+  const ignored = new Set<string>(ignoredSet);
   const asked = new Set<string>();
   const excluded = () => new Set([...unselectedEntries, ...ignored]);
   let discovery = discoverSkillsAndReferences(reader, { explicitSkillPaths: selected, exclude: excluded() });
@@ -296,11 +323,11 @@ function readCited(
   }
   if (scope && !scope.allowedFiles.has(path)) {
     const detail = scope.auditedFiles.length
-      ? `The selected \`auditedFiles\` entries are: ${scope.auditedFiles.join(', ')}. Include its entry in \`auditedFiles\` or remove the finding.`
-      : 'An empty `auditedFiles` selection includes no documents; pass the audited entry paths or send no findings.';
+      ? `The selected \`auditedFiles\` paths are: ${scope.auditedFiles.join(', ')}. Include it in \`auditedFiles\` or remove the finding.`
+      : 'An empty `auditedFiles` selection includes no documents; pass the audited file paths or send no findings.';
     throw new FieldError(field, `"${path}" is outside the selected \`auditedFiles\` scope. ${detail}`);
   }
-  if (skillFiles && !skillFiles.files.has(path)) {
+  if (!scope && skillFiles && !skillFiles.files.has(path)) {
     const { files } = skillFiles;
     throw new FieldError(
       field,

@@ -1,5 +1,5 @@
 ---
-title: Outdated SKILL.md files made Claude worse than no skill at all
+title: Outdated SKILL.md files performed no better than no skill at all
 date: 2026-12-21
 authors:
   - elecash
@@ -7,8 +7,8 @@ tags:
   - benchmarks
   - agent-skills
   - mcp
-excerpt: I audited ten active open-source repositories against their source code and ran 1,920 blind evaluations on Claude Opus 5.5 and Sonnet 5.5. All ten repos had live contradictions on main, and stale skills scored worse than giving the model no skill at all (15.7% vs. 17.1%).
-description: I audited 10 active open-source repos against their source code and ran 1,920 blind evals on Claude 5.5. 10/10 had live drift on main, and stale SKILL.md files scored worse than no skill at all (15.7% vs. 17.1%).
+excerpt: I audited ten active open-source repositories against their source code and ran 1,920 blind evaluations on Claude Opus 5.5 and Sonnet 5.5. All ten repos had live contradictions on main, and stale skills scored no better than giving the model no skill at all (15.7% vs. 17.1% on drifted APIs).
+description: I audited 10 active open-source repos against their source code and ran 1,920 blind evals on Claude 5.5. 10/10 had live drift on main, and stale SKILL.md files scored no better than no skill at all (15.7% vs. 17.1%).
 ---
 
 Over the last few weeks I audited the `SKILL.md` files of ten active open-source repositories against their source code. All ten repositories had live contradictions on `main` (106 verified findings in total). Six upstream fix PRs have already been merged.
@@ -51,18 +51,18 @@ Markdown has no compiler and no test runner, so every flag rename, schema change
 
 ## What happened across 1,920 blind runs on Claude 5.5
 
-For each of the ten repositories, a separate agent authored eight realistic tasks (split between core usage and tasks touching drifted areas) plus a mechanical TypeScript grader verified directly against the repository's compiler, schemas, or runtime code. That author read only the source code and the original pre-fix skill, with zero access to the fixed skills or tests.
+For each of the ten repositories, a separate agent authored eight realistic tasks (labelled `core` or `drift-check` before any runs were executed) plus a mechanical TypeScript grader verified directly against the repository's compiler, schemas, or runtime code. That author read only the source code and the original pre-fix skill, with zero access to the fixed skills or tests; likewise, all SkillUnit `target` blocks and generated builds were written from the repo source and upstream skill without ever seeing the blind tasks.
 
-I ran every task three times per condition on both **Claude Opus 5.5** and **Claude Sonnet 5.5** via headless `claude -p` (`--effort low`, `--tools ""`, `--strict-mcp-config`, `--no-session-persistence`) from an empty temporary directory. That is 8 tasks × 3 runs × 4 conditions × 2 models × 10 repos = **1,920 single-turn runs**.
+I ran every task three times per condition on both **Claude Opus 5.5** and **Claude Sonnet 5.5** via headless `claude -p` (`--effort low`, `--tools ""`, `--strict-mcp-config`, `--no-session-persistence`) from an empty temporary directory. That is 8 tasks × 3 runs × 4 conditions × 2 models × 10 repos = **1,920 single-turn runs**. Parenthesized ranges below are 95% task-level cluster bootstrap confidence intervals (counted by unique task, not by run, so repeated runs of a task are clustered together):
 
-| Condition | Drifted APIs (210) | Core tasks (270) | Overall (480) | Avg input tokens |
+| Condition | Drifted APIs (`n = 35` tasks) | Core tasks (`n = 45` tasks) | Overall (`n = 80` tasks) | Avg input tokens |
 | :--- | :---: | :---: | :---: | :---: |
-| No skill | **17.1%** *(36/210)* | 24.4% *(66/270)* | 21.3% *(102/480)* | 1.2k |
-| Existing `SKILL.md` (prose) | **15.7%** *(33/210)* | 75.2% *(203/270)* | 49.2% *(236/480)* | 25.6k |
-| Synced sections in existing prose (SkillUnit) | **76.2%** *(160/210)* | 80.4% *(217/270)* | **78.5%** *(377/480)* | 26.8k |
-| Compact test-generated skill (SkillUnit) | **69.5%** *(146/210)* | 78.5% *(212/270)* | 74.6% *(358/480)* | **8.2k (-68%)** |
+| No skill | **17.1%** *(7.1–28.6%)* · 36/210 | 24.4% *(14.4–35.9%)* · 66/270 | 21.3% *(13.8–29.2%)* · 102/480 | 1.2k |
+| Existing `SKILL.md` (prose) | **15.7%** *(5.7–27.6%)* · 33/210 | 75.2% *(63.3–86.3%)* · 203/270 | 49.2% *(38.8–59.4%)* · 236/480 | 25.6k |
+| Synced sections in existing prose (SkillUnit) | **76.2%** *(61.9–89.0%)* · 160/210 | 80.4% *(68.9–90.7%)* · 217/270 | **78.5%** *(69.8–86.7%)* · 377/480 | 26.8k |
+| Compact test-generated skill (SkillUnit) | **69.5%** *(54.8–82.9%)* · 146/210 | 78.5% *(66.7–89.3%)* · 212/270 | 74.6% *(65.4–83.3%)* · 358/480 | **8.2k (-68%)** |
 
-On tasks touching outdated instructions, the existing `SKILL.md` scored **worse than giving the model no skill at all**: `15.7%` vs. `17.1%`.
+On tasks touching outdated instructions, the existing `SKILL.md` scored **no better than giving the model no skill at all**: `15.7%` vs. `17.1%` (a −1.4 pp paired difference, 95% task-level CI: −13.8 to +11.0 pp). Syncing those sections with SkillUnit lifted accuracy by **+60.5 pp** (95% CI: +45.2 to +75.2 pp). Every per-run grade and the script to reproduce these intervals are published in [`benchmarks/claude-5.5/runs.json`](https://github.com/Elecash/skillunit/blob/main/benchmarks/claude-5.5/runs.json) and [`compute-stats.mjs`](https://github.com/Elecash/skillunit/blob/main/benchmarks/claude-5.5/compute-stats.mjs).
 
 Two repositories make the failure mode concrete:
 

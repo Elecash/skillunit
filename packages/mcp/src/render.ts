@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DECLARED_TARGETS_HEADING,
+  FINDING_SEVERITIES,
   FIX_UNCHECKED,
   PROTECTION_UNKNOWN_HEADING,
   PROTECT_CHECKS,
@@ -67,20 +68,34 @@ export function renderReviewMarkdown(review: AuditReview): string {
   const fixable = review.findings.filter(canAccept);
   const runtime = review.findings.filter((f) => !canAccept(f));
   const commit = review.commit ? ` at ${review.commit.slice(0, 12)}${review.dirty ? ', with uncommitted changes' : ''}` : '';
+  const sevParts = FINDING_SEVERITIES.map((s) => {
+    const n = review.stats?.bySeverity[s] ?? fixable.filter((f) => f.input.severity === s).length;
+    return n > 0 ? `${n} ${s}` : null;
+  }).filter((x): x is string => x !== null);
+  const sevSuffix = sevParts.length ? ` (${sevParts.join(', ')})` : '';
   const out = [
     `# SkillUnit Audit review ${review.reviewId}`,
     '',
-    `${review.project}${commit}: ${plural(fixable.length, 'contradiction')}, ${plural(runtime.length, 'claim')} that need${runtime.length === 1 ? 's' : ''} runtime.`,
+    `${review.project}${commit}: ${plural(fixable.length, 'contradiction')}${sevSuffix}, ${plural(runtime.length, 'claim')} that need${runtime.length === 1 ? 's' : ''} runtime.`,
   ];
+  if (review.stats && review.stats.auditedFiles > 0 && (review.stats.auditedFiles > 1 || review.auditedFiles !== undefined)) {
+    out.push(
+      `${review.stats.staleFiles} of ${plural(review.stats.auditedFiles, 'audited file')} had contradictions (${review.stats.staleSharePct}%).`,
+    );
+  }
   fixable.forEach((f, i) => {
-    out.push('', `## ${i + 1}. ${f.input.title} (\`${f.input.id}\`)`, '', f.input.explanation, '', `Skill, \`${formatRange(f.doc)}\`:`, '', fence(numbered(f.doc)));
+    const sevTag = f.input.severity ? `[${f.input.severity}] ` : '';
+    out.push('', `## ${i + 1}. ${sevTag}${f.input.title} (\`${f.input.id}\`)`, '', f.input.explanation, '', `Skill, \`${formatRange(f.doc)}\`:`, '', fence(numbered(f.doc)));
     if (f.source) out.push('', `Code, \`${formatRange(f.source)}\`:`, '', fence(numbered(f.source)));
     if (f.fix) out.push('', 'Fix:', '', fence(f.fix.diff, 'diff'));
     else out.push('', 'No replacement given.');
   });
   if (runtime.length) {
     out.push('', '## Needs runtime', '');
-    for (const f of runtime) out.push(`- **${f.input.title}** (\`${f.input.id}\`, \`${formatRange(f.doc)}\`): ${f.input.explanation}`);
+    for (const f of runtime) {
+      const sevTag = f.input.severity ? `[${f.input.severity}] ` : '';
+      out.push(`- ${sevTag}**${f.input.title}** (\`${f.input.id}\`, \`${formatRange(f.doc)}\`): ${f.input.explanation}`);
+    }
   }
   if (review.notChecked.length) {
     out.push('', '## Not checked', '', ...review.notChecked.map((n) => `- ${n}`));

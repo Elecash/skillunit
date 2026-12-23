@@ -245,12 +245,137 @@ describe('instruction files (CLAUDE.md and AGENTS.md)', () => {
     expect(inconsistent.data.results[0]).toMatchObject({ ok: false, field: 'doc' });
     expect((inconsistent.data.results[0] as Rejection).error).toContain('outside the selected `auditedFiles` scope');
 
-    // 6. Invalid paths (traversal, sensitive, non-entry reference, unknown file) are rejected clearly.
-    for (const bad of ['../outside/SKILL.md', '.env', 'docs/agents-ref.md', 'NONEXISTENT.md']) {
+    // 6. Invalid paths (traversal, sensitive, non-Markdown source file, unknown file) are rejected clearly.
+    for (const bad of ['../outside/SKILL.md', '.env', 'src/index.ts', 'NONEXISTENT.md']) {
       const res = await call(client, TOOL_NAMES.review, { findings: [], auditedFiles: [bad] });
       expect(res.isError, bad).toBe(true);
       expect(res.text, bad).toContain('No review');
     }
+
+    // 7. Single-file reference scope (`docs/agents-ref.md`) works without pulling in sibling or parent entries.
+    const refOnly = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      findings: [],
+      auditedFiles: ['docs/agents-ref.md'],
+    });
+    expect(refOnly.isError).toBe(false);
+    expect(refOnly.data.review.auditedFiles).toEqual(['docs/agents-ref.md']);
+    expect(refOnly.data.review.passages!.map((p) => p.path)).toEqual(['docs/agents-ref.md']);
+  });
+
+  it('reports non-JS/TS static scan notice in hints.problems for PHP/Python repos', async () => {
+    const root = fixture({
+      'app/Billing.php': '<?php\nclass Billing { public const RETRIES = 3; }\n',
+      'CLAUDE.md': '# PHP App\n\nDefault retries: 5.\n',
+    });
+    rmSync(join(root, 'src'), { recursive: true, force: true });
+    rmSync(join(root, 'package.json'), { force: true });
+    rmSync(join(root, 'skills'), { recursive: true, force: true });
+    const client = await connect(root);
+
+    const started = await call<StartResult>(client, TOOL_NAMES.start, {});
+    expect(started.isError).toBe(false);
+    expect(started.data.hints!.items).toEqual([]);
+    expect(started.data.hints!.problems.some((p) => p.includes('No JS/TS source files found'))).toBe(true);
+    expect(started.text).toContain('No JS/TS source files found');
+  });
+
+  it('supports paths, globs, folders, exclude, and deterministic sampling across large doc sets', async () => {
+    const root = fixture(
+      {
+        'docs/notes/auth.md': '# Auth\n\nDefault retries: 5.\n',
+        'docs/notes/billing.md': '# Billing\n\nDefault retries: 3.\n',
+        'docs/notes/sub/cache.md': '# Cache\n\nTTL is 60s.\n',
+        'docs/archive/old.md': '# Old\n\nArchived.\n',
+        '.gitignore': 'docs/notes/ignored.md\n',
+        'docs/notes/ignored.md': '# Ignored\n\nSecret.\n',
+      },
+      { untracked: ['docs/notes/ignored.md'] },
+    );
+    const client = await connect(root);
+
+    // Glob + folder exclude (and gitignore automatically excluded)
+    const globbed = await call<StartResult>(client, TOOL_NAMES.start, {
+      paths: ['docs/**/*.md'],
+      exclude: ['docs/archive', 'docs/notes/sub/*.md'],
+      hints: false,
+    });
+    expect(globbed.isError).toBe(false);
+    expect(globbed.data.selection).toMatchObject({
+      pool: 2,
+      files: ['docs/notes/auth.md', 'docs/notes/billing.md'],
+      sampled: false,
+    });
+    expect(globbed.data.passages.map((p) => p.path)).toEqual(['docs/notes/auth.md', 'docs/notes/billing.md']);
+
+    // Deterministic sampling with seed
+    const sampleA = await call<StartResult>(client, TOOL_NAMES.start, {
+      paths: ['docs/notes'],
+      sample: 2,
+      seed: 'weekly-2026-w52',
+      hints: false,
+    });
+    const sampleB = await call<StartResult>(client, TOOL_NAMES.start, {
+      paths: ['docs/notes'],
+      sample: 2,
+      seed: 'weekly-2026-w52',
+      hints: false,
+    });
+    expect(sampleA.isError).toBe(false);
+    expect(sampleA.data.selection).toMatchObject({ pool: 3, sampled: true, sample: 2, seed: 'weekly-2026-w52' });
+    expect(sampleA.data.selection!.files).toHaveLength(2);
+    expect(sampleB.data.selection!.files).toEqual(sampleA.data.selection!.files);
+
+    // Passing custom scoped Markdown files through audit_check and audit_review reports stale share
+    const authFinding = retries({
+      id: 'auth-retries',
+      severity: 'blocking',
+      doc: 'docs/notes/auth.md:3',
+      docQuote: 'Default retries: 5.',
+    });
+    const checked = await call<Checked>(client, TOOL_NAMES.check, {
+      findings: [authFinding],
+      auditedFiles: ['docs/notes/auth.md', 'docs/notes/billing.md'],
+    });
+    expect(checked.isError).toBe(false);
+    expect(checked.data).toMatchObject({ ok: true, accepted: 1, rejected: 0 });
+
+    const reviewed = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      findings: [authFinding],
+      auditedFiles: ['docs/notes/auth.md', 'docs/notes/billing.md'],
+    });
+    expect(reviewed.isError).toBe(false);
+    expect(reviewed.data.review.stats).toEqual({
+      auditedFiles: 2,
+      staleFiles: 1,
+      staleSharePct: 50,
+      bySeverity: { blocking: 1, degraded: 0, harmless: 0 },
+    });
+    expect(reviewed.text).toContain('1 of 2 audited files had contradictions (50%).');
+    expect(reviewed.text).toContain('[blocking]');
+
+    // Root escape in paths/exclude is rejected
+    const escapeRes = await call(client, TOOL_NAMES.start, { paths: ['../outside/*.md'], hints: false });
+    expect(escapeRes.isError).toBe(true);
+    expect(escapeRes.text).toContain('escapes the repository root');
+  });
+
+  it('orders findings by severity (blocking -> degraded -> harmless) and keeps input order when omitted', async () => {
+    const client = await connect(fixture());
+    const harmless = retries({ id: 'a-harmless', severity: 'harmless' });
+    const blocking = timeout({ id: 'b-blocking', severity: 'blocking' });
+    const degraded = reconnect({ id: 'c-degraded', severity: 'degraded' });
+
+    const reviewed = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      findings: [harmless, blocking, degraded],
+    });
+    expect(reviewed.isError).toBe(false);
+    expect(reviewed.data.review.findings.map((f) => [f.input.id, f.input.severity])).toEqual([
+      ['b-blocking', 'blocking'],
+      ['c-degraded', 'degraded'],
+      ['a-harmless', 'harmless'],
+    ]);
+    expect(reviewed.data.review.stats!.bySeverity).toEqual({ blocking: 1, degraded: 1, harmless: 1 });
+    expect(reviewed.text).toContain('(1 blocking, 1 degraded, 1 harmless)');
   });
 });
 

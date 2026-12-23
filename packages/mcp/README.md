@@ -76,24 +76,34 @@ from the tests in `src/skill`.
 
 ## Tools
 
-- `audit_start({ root?, hints? })`: the head commit, whether the tree is dirty, the skills
-  (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with their reference files, how
-  many passages of each audited file are tied by markers or build, statically matched by a declared
-  `#heading` target (not run), or have unknown protection, the method, and hints from a static scan,
-  which are unverified leads. By default the agent audits skills, or `CLAUDE.md` and `AGENTS.md`
-  if the checkout has no `SKILL.md`. You can also ask it to audit specific files.
-- `audit_check({ root?, findings })`: checks 1 to 50 findings against the checkout as it is now.
-  Every finding cites the document and quotes its text. A `contradiction` also requires a code
-  citation and quote. For `needs_runtime`, the code citation and quote are optional as a pair.
-  The latter needs investigation and cannot be accepted as a fix.
+- `audit_start({ root?, hints?, paths?, exclude?, sample?, seed? })`: the head commit, whether
+  the tree is dirty, the skills (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with
+  their reference files, how many passages of each audited file are tied by markers or build,
+  statically matched by a declared `#heading` target (not run), or have unknown protection, the
+  method, and hints from a **JS/TS-only** static scan, which are unverified leads (in non-JS/TS
+  repositories, `hints.problems` notes that static hints do not apply so the agent audits claims by
+  reading the code directly). By default the agent audits skills, or `CLAUDE.md` and `AGENTS.md` if
+  the checkout has no `SKILL.md`. For partial audits or large doc sets (hundreds of linked notes),
+  pass `paths` (exact files, folders, or globs like `docs/notes/**/*.md`), `exclude` (files,
+  folders, or globs to leave out, e.g. recently audited notes), and/or `sample` (with optional
+  `seed`) to pick `N` candidate Markdown files at random; `selection.files` lists the chosen files.
+- `audit_check({ root?, findings, auditedFiles? })`: checks 1 to 50 findings against the checkout
+  as it is now. Every finding cites the document and quotes its text, and can carry an optional
+  `severity` for triage (`blocking`, `degraded`, or `harmless`). A `contradiction` also requires a
+  code citation and quote. For `needs_runtime`, the code citation and quote are optional as a pair.
+  The latter needs investigation and cannot be accepted as a fix. Pass `auditedFiles` (e.g.
+  `selection.files`) when checking findings in scoped or sampled Markdown files outside standard
+  entries.
 - `audit_review({ root?, findings, notChecked?, auditedFiles? })`: checks the findings the same way
-  and returns the review: each finding with its lines, the diff of each fix, one entry per file,
-  what was not checked, the passage protection summary for the audited documents, and a review ID.
-  The agent calls it once, at the end, also when there are no findings, passing the audited entry
-  paths (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`) in `auditedFiles` so clean audits stay scoped to
-  what was audited (omitting `auditedFiles` preserves legacy inference; passing `[]` selects no
-  documents). It opens the App when the host supports MCP Apps; the text result is the same review
-  as Markdown.
+  and returns the review: each finding (sorted `blocking` → `degraded` → `harmless` when severities
+  are set) with its lines, the diff of each fix, one entry per file, what was not checked, `stats`
+  (stale-file share across audited files and counts by severity), the passage protection summary for
+  the audited documents, and a review ID. The agent calls it once, at the end, also when there are
+  no findings, passing the audited paths (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`, or
+  `selection.files`) in `auditedFiles` so clean audits, stale-file percentages, and Protect options
+  stay scoped to what was audited (omitting `auditedFiles` preserves legacy inference; passing `[]`
+  selects no documents). It opens the App when the host supports MCP Apps (with severity badges and
+  a severity filter bar); the text result is the same review as Markdown.
 
 In the App, the user accepts or skips each contradiction. The available outcomes depend on the accepted fixes and remaining passages.
 

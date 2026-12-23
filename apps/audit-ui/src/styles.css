@@ -399,6 +399,98 @@ article.review-item.yes .ball {
   color: var(--su-accent);
 }
 
+/* Severity filter pills and badges */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 12px;
+}
+
+.filter-chip {
+  appearance: none;
+  border: 1px solid var(--su-border-strong);
+  background: var(--su-surface);
+  color: var(--su-text-secondary);
+  border-radius: var(--su-radius-pill);
+  padding: 4px 10px;
+  font-family: var(--su-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.filter-chip:hover {
+  border-color: var(--su-accent-border);
+  color: var(--su-text);
+}
+
+.filter-chip.active {
+  background: var(--su-accent-soft);
+  border-color: var(--su-accent-border);
+  color: var(--su-accent-high);
+}
+
+.filter-chip.active.sev-blocking {
+  background: var(--su-danger-soft);
+  border-color: var(--su-danger-border);
+  color: var(--su-danger);
+}
+
+.filter-chip.active.sev-degraded {
+  background: var(--su-warn-soft);
+  border-color: var(--su-warn-border);
+  color: var(--su-warn);
+}
+
+.filter-chip.active.sev-harmless {
+  background: var(--su-surface-code);
+  border-color: var(--su-border-strong);
+  color: var(--su-text);
+}
+
+.sev-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--su-radius-pill);
+  padding: 2px 7px;
+  font-family: var(--su-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  border: 1px solid var(--su-border-strong);
+  color: var(--su-text-secondary);
+  background: var(--su-surface-code);
+  white-space: nowrap;
+}
+
+.sev-pill.sev-blocking {
+  color: var(--su-danger);
+  background: var(--su-danger-soft);
+  border-color: var(--su-danger-border);
+}
+
+.sev-pill.sev-degraded {
+  color: var(--su-warn);
+  background: var(--su-warn-soft);
+  border-color: var(--su-warn-border);
+}
+
+.sev-pill.sev-harmless {
+  color: var(--su-text-muted);
+  background: var(--su-surface-code);
+  border-color: var(--su-border);
+}
+
+.head-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .chev {
   flex: none;
   color: var(--su-text-secondary);

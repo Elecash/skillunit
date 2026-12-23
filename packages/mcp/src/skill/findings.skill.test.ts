@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { code, key, or, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
 import { findingSchema, type Rejection } from '../findings.js';
-import { FINDING_KINDS, LIMITS, TOOL_NAMES, type AuditReview, type FindingInput } from '../review.js';
+import { FINDING_KINDS, FINDING_SEVERITIES, LIMITS, TOOL_NAMES, type AuditReview, type FindingInput } from '../review.js';
 import { call, cleanUp, connect, fixture, reconnect, retries, timeout } from '../testing/fixture.js';
 
 afterEach(cleanUp);
@@ -42,6 +42,7 @@ describe('findings.md', () => {
       const does: Record<keyof FindingInput, string> = {
         id: `a readable slug, such as \`${retries().id}\`, unique in the call, up to ${LIMITS.idLength} characters`,
         kind: `${or(code(FINDING_KINDS))}`,
+        severity: `optional impact level for triage, ${or(code(FINDING_SEVERITIES))}`,
         title: `short text, up to ${LIMITS.titleLength} characters`,
         explanation: `short text, up to ${LIMITS.explanationLength} characters: what the skill says and what the code does`,
         doc: `the skill lines, \`path:start-end\` or \`path:line\` from the root, in a skill or instruction file that \`${TOOL_NAMES.start}\` lists, up to ${LIMITS.citedLines} lines`,
@@ -54,12 +55,14 @@ describe('findings.md', () => {
 
       const client = await connect(fixture());
       expect(await verdict(retries(), client)).toMatchObject({ ok: true });
+      expect(await verdict(retries({ severity: 'blocking' }), client)).toMatchObject({ ok: true });
       expect(await verdict(retries({ doc: 'skills/widget/SKILL.md:12-12' }), client)).toMatchObject({ ok: true });
       // Each case the sentence names, and the field a rejection names.
       const cases: Array<[string, Record<string, unknown>, keyof FindingInput | 'fix.replacement']> = [
         ['an id that is not a slug', retries({ id: 'Default Retries' }), 'id'],
         ['an id over the limit', retries({ id: 'a'.repeat(LIMITS.idLength + 1) }), 'id'],
         ['a kind outside the list', retries({ kind: 'mismatch' }), 'kind'],
+        ['a severity outside the list', retries({ severity: 'critical' }), 'severity'],
         ['an empty title', retries({ title: '' }), 'title'],
         ['a title over the limit', retries({ title: 'x'.repeat(LIMITS.titleLength + 1) }), 'title'],
         ['an explanation over the limit', retries({ explanation: 'x'.repeat(LIMITS.explanationLength + 1) }), 'explanation'],

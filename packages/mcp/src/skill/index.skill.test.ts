@@ -9,7 +9,7 @@ import { HINT_RULES, METHOD } from '../method.js';
 import type { Rejection } from '../findings.js';
 import { IGNORED_REASON, PROMPT_NAME, TOOL_NAMES, type AuditReview, type FindingInput } from '../review.js';
 import { CALL_WITH_ROOT, HOST_ROOTS_METHOD, HOST_ROOT_SCHEME, NO_CHECKOUT, ROOT_OPTION, ROOT_SOURCES, SEVERAL_FOLDERS, USER_CAN_FIX, WORK_TREE_PROBE } from '../roots.js';
-import type { StartResult } from '../start.js';
+import { NON_JS_STATIC_HINTS_NOTE, type StartResult } from '../start.js';
 import { IGNORED_SKILL, call, cleanUp, connect, connectWith, fixture, fixtureWithIgnoredSkill, host, onDraft, onIgnored, outsideFolder, reconnect, retries, treeHash } from '../testing/fixture.js';
 import { readsOf, traceAccess } from '../testing/trace.js';
 import { MCP_SERVER_NAME } from '../types.js';
@@ -199,8 +199,33 @@ describe('SKILL.md', () => {
     expect(Object.keys(tools.find((t) => t.name === start)!.inputSchema.properties ?? {})).toContain('hints');
     const skipped = await call<StartResult>(client, start, { hints: false });
     expect(skipped.data.hints).toBeNull();
+    const phpRepo = fixture({ 'app/Main.php': '<?php\n', 'CLAUDE.md': '# App\n\nDefault retries: 5.\n' });
+    rmSync(join(phpRepo, 'src'), { recursive: true, force: true });
+    rmSync(join(phpRepo, 'package.json'), { force: true });
+    rmSync(join(phpRepo, 'skills'), { recursive: true, force: true });
+    const phpStart = await call<StartResult>(await connect(phpRepo), start, {});
+    expect(phpStart.data.hints!.problems).toContain(NON_JS_STATIC_HINTS_NOTE);
     u.value(
-      `Hints are the findings of a static scan for ${and(code(HINT_RULES))}: unverified leads. Check each against the code; a hint reaches the review only when the agent sends it as a finding. \`hints: false\` skips the scan.`,
+      `Hints are the findings of a JS/TS-only static scan for ${and(code(HINT_RULES))}: unverified leads. Check each against the code; a hint reaches the review only when the agent sends it as a finding. In repositories with no JS/TS sources, \`hints.problems\` reports that static hints do not apply so the agent audits by reading the code directly. \`hints: false\` skips the scan.`,
+    );
+  });
+
+  unit('scoped-and-sampled-audits', { when: 'the repository has many notes or the user wants a partial or sampled audit.' }, async (u) => {
+    const repo = fixture({
+      'docs/notes/a.md': '# A\n\nDefault retries: 5.\n',
+      'docs/notes/b.md': '# B\n\nDefault retries: 3.\n',
+      'docs/notes/c.md': '# C\n\nDefault retries: 3.\n',
+    });
+    const client = await connect(repo);
+    const res = await call<StartResult>(client, start, { paths: ['docs/notes/**/*.md'], exclude: ['docs/notes/c.md'], sample: 1, seed: 'demo', hints: false });
+    expect(res.data.selection).toMatchObject({ pool: 2, sampled: true, sample: 1, seed: 'demo' });
+    expect(res.data.selection!.files).toHaveLength(1);
+    const picked = res.data.selection!.files;
+    const rev = await call<{ review: AuditReview }>(client, review, { findings: [], auditedFiles: picked });
+    expect(rev.data.review.auditedFiles).toEqual(picked);
+    expect(rev.data.review.stats).toMatchObject({ auditedFiles: 1, staleFiles: 0, staleSharePct: 0 });
+    u.value(
+      `\`${start}\` accepts optional \`paths\` (files, folders, or globs), \`exclude\`, \`sample\`, and \`seed\` to scope or randomly sample Markdown documents and returns the chosen paths in \`${started('selection')}\`. Pass \`selection.files\` in \`auditedFiles\` to \`${check}\` and \`${review}\` so citations, passages, and stale-file percentages stay scoped to that subset.`,
     );
   });
 

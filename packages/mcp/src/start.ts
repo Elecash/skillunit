@@ -3,9 +3,10 @@ import { auditRepository } from './scan/auditor.js';
 import type { SourceLocation } from './scan/types.js';
 import { discoverSkillFiles } from './findings.js';
 import { HINT_RULES, METHOD } from './method.js';
-import { skillPassages } from './passages.js';
+import { passageSummary, skillPassages } from './passages.js';
 import { formatRange, type FilePassages } from './review.js';
 import type { RootSource } from './roots.js';
+import { hasScopeOptions, selectAuditScope, type AuditSelection, type ScopeOptions } from './scope.js';
 import { inspectSnapshot } from './security.js';
 
 interface Hint {
@@ -24,7 +25,9 @@ export interface StartResult {
   skills: { path: string; references: string[] }[];
   /** `CLAUDE.md` and `AGENTS.md` instruction files, with their reference files. Audited when `skills` is empty or when asked. */
   instructions: { path: string; references: string[] }[];
-  /** Each audited file (`skills`, or `instructions` when `skills` is empty), with its passages tied to a test and the rest. */
+  /** Explicit scoped or sampled selection when `paths`, `exclude`, or `sample` were passed. */
+  selection?: AuditSelection;
+  /** Each audited file (`selection.files`, else `skills`, else `instructions`), with its passages tied to a test and the rest. */
   passages: FilePassages[];
   /** Skill or instruction files left out because git ignores them; the hints do not read them either. */
   ignored: string[];
@@ -40,11 +43,17 @@ export interface StartResult {
 }
 
 export const HINTS_NOTE =
-  'Unverified leads from a static scan. Check each against the code; a hint reaches the review only if you send it as a finding.';
+  'Unverified leads from a static scan (JS/TS only). Check each against the code; a hint reaches the review only if you send it as a finding.';
+
+export const NON_JS_STATIC_HINTS_NOTE =
+  'No JS/TS source files found: static hints only inspect JavaScript/TypeScript; audit claims by reading the code directly.';
 
 const range = (l: SourceLocation) => formatRange({ path: l.path, start: l.startLine, end: l.endLine });
 
 function scanHints(root: string, ignored: string[], skillPaths?: string[]): NonNullable<StartResult['hints']> {
+  if (skillPaths && skillPaths.length === 0) {
+    return { note: HINTS_NOTE, items: [], problems: [] };
+  }
   try {
     const report = auditRepository({ root, excludeSkillFiles: ignored, ...(skillPaths ? { skillPaths } : {}) });
     const rules = new Set<string>(HINT_RULES);
@@ -57,17 +66,28 @@ function scanHints(root: string, ignored: string[], skillPaths?: string[]): NonN
         explanation: f.explanation,
       }));
     const problems = report.coverage.incompleteAnalysis ? [...new Set(report.coverage.incompleteReasons)] : [];
+    if (report.coverage.sourceFilesAnalyzed === 0 && report.coverage.markdownFilesAnalyzed.length > 0) {
+      problems.push(NON_JS_STATIC_HINTS_NOTE);
+    }
     return { note: HINTS_NOTE, items, problems };
   } catch (err) {
     return { note: HINTS_NOTE, items: [], problems: [`The static scan failed: ${(err as Error).message}`] };
   }
 }
 
-export function startAudit(root: string, hints: boolean, rootSource: RootSource): StartResult {
+export function startAudit(root: string, hints: boolean, rootSource: RootSource, scopeOptions?: ScopeOptions): StartResult {
   const snapshot = inspectSnapshot(root);
-  const { skills, instructions, ignored, limits } = discoverSkillFiles(root);
+  const discovered = discoverSkillFiles(root);
+  const { skills, instructions, ignored, limits } = discovered;
+  const scoped = hasScopeOptions(scopeOptions);
+  const selection = scoped ? selectAuditScope(root, discovered, scopeOptions!) : undefined;
   const targets = skills.length ? skills : instructions;
-  const hintPaths = skills.length === 0 && instructions.length > 0 ? instructions.map((i) => i.path) : undefined;
+  const passages = selection ? passageSummary(root, selection.files) : skillPassages(root, targets);
+  const hintPaths = selection
+    ? selection.files
+    : skills.length === 0 && instructions.length > 0
+      ? instructions.map((i) => i.path)
+      : undefined;
   return {
     root,
     rootSource,
@@ -75,7 +95,8 @@ export function startAudit(root: string, hints: boolean, rootSource: RootSource)
     dirty: snapshot.dirty,
     skills,
     instructions,
-    passages: skillPassages(root, targets),
+    ...(selection ? { selection } : {}),
+    passages,
     ignored,
     skillLimits: limits,
     method: METHOD,

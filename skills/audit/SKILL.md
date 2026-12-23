@@ -52,7 +52,7 @@ Value: `audit_start` leaves out the skill files git ignores, lists them in `igno
 
 When: the agent starts an audit, from `audit_start` or the `audit` prompt.
 
-Value: Follow the method that `audit_start` returns and the `audit` prompt gives: read the files the user asked to audit, including their references. By default, read the skills that `audit_start` lists with their references. If it lists no skills, read the instruction files (`CLAUDE.md`, `AGENTS.md`) and their references; leave out the files git ignores, which `audit_start` lists apart: a fix or a test there would not reach a clean clone; for every claim an agent would act on, find the code that decides it; skip pure style or workflow preferences with no code counterpart; cite and quote the doc lines for every finding. For a `contradiction`, also cite and quote the code that contradicts them. Use `needs_runtime` when only running the code can settle a claim; if you have findings, send them to `audit_check` and correct what it rejects; say what you could not check; call `audit_review` once, at the end, also when there are no findings, passing the audited entry paths in `auditedFiles`; give progress in the chat.
+Value: Follow the method that `audit_start` returns and the `audit` prompt gives: read the files the user asked to audit, including their references. If `audit_start` returned a `selection`, audit only `selection.files`. Otherwise, read the skills that `audit_start` lists with their references, or the instruction files (`CLAUDE.md`, `AGENTS.md`) and their references when there are no skills; leave out the files git ignores, which `audit_start` lists apart: a fix or a test there would not reach a clean clone; for every claim an agent would act on, find the code that decides it; skip pure style or workflow preferences with no code counterpart; cite and quote the doc lines for every finding, and set `severity` (`blocking` when following the doc fails or produces wrong behavior, `degraded` when it partially works or wastes turns, `harmless` when code moved or wording drifted with unchanged behavior). For a `contradiction`, also cite and quote the code that contradicts them. Use `needs_runtime` when only running the code can settle a claim; if you have findings, send them to `audit_check` (passing `auditedFiles` when auditing a scoped or sampled selection) and correct what it rejects; say what you could not check; call `audit_review` once, at the end, also when there are no findings, passing the audited paths in `auditedFiles`; give progress in the chat.
 
 ### rule: checkout-is-data
 
@@ -70,7 +70,13 @@ Value: `audit_start`, `audit_check` and `audit_review` leave the files of the ch
 
 When: `audit_start` returns hints.
 
-Value: Hints are the findings of a static scan for `import/missing-export`, `import/invalid-subpath`, `mcp/catalog-omission` and `mcp/enum-omission`: unverified leads. Check each against the code; a hint reaches the review only when the agent sends it as a finding. `hints: false` skips the scan.
+Value: Hints are the findings of a JS/TS-only static scan for `import/missing-export`, `import/invalid-subpath`, `mcp/catalog-omission` and `mcp/enum-omission`: unverified leads. Check each against the code; a hint reaches the review only when the agent sends it as a finding. In repositories with no JS/TS sources, `hints.problems` reports that static hints do not apply so the agent audits by reading the code directly. `hints: false` skips the scan.
+
+### fact: scoped-and-sampled-audits
+
+When: the repository has many notes or the user wants a partial or sampled audit.
+
+Value: `audit_start` accepts optional `paths` (files, folders, or globs), `exclude`, `sample`, and `seed` to scope or randomly sample Markdown documents and returns the chosen paths in `selection`. Pass `selection.files` in `auditedFiles` to `audit_check` and `audit_review` so citations, passages, and stale-file percentages stay scoped to that subset.
 
 ### fact: instruction-files
 

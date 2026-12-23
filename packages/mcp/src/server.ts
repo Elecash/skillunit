@@ -99,18 +99,46 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     TOOL_NAMES.start,
     {
       title: 'Start an audit',
-      description: `Returns the head commit and whether the tree is dirty, the skills (\`SKILL.md\`) and instruction files (\`CLAUDE.md\`, \`AGENTS.md\`) with their reference files, how many passages of each audited file are tied by markers or build, statically matched by a declared \`#heading\` target (not run), or have unknown protection, the files left out because git ignores them, the method to follow, and hints: findings of a static scan for four rules, which are unverified leads. Pass \`hints: false\` to skip the scan.`,
+      description: `Returns the head commit and whether the tree is dirty, the skills (\`SKILL.md\`) and instruction files (\`CLAUDE.md\`, \`AGENTS.md\`) with their reference files, how many passages of each audited file are tied by markers or build, statically matched by a declared \`#heading\` target (not run), or have unknown protection, the files left out because git ignores them, the method to follow, and hints: findings of a JS/TS-only static scan for four rules, which are unverified leads. Pass \`paths\`, \`exclude\`, and/or \`sample\` (with optional \`seed\`) to scope or randomly sample large doc sets, or \`hints: false\` to skip the static scan.`,
       inputSchema: {
         root: rootSchema,
-        hints: z.boolean().optional().describe('Run the static scan for hints. Default: true.'),
+        hints: z.boolean().optional().describe('Run the JS/TS static scan for hints. Default: true.'),
+        paths: z
+          .array(z.string().trim().min(1))
+          .max(LIMITS.maxAuditedFiles)
+          .optional()
+          .describe('Optional files, folders, or glob patterns of Markdown docs to audit (relative to `root`), e.g. `["docs/notes/**/*.md"]` or `["skills/auth/"]`.'),
+        exclude: z
+          .array(z.string().trim().min(1))
+          .max(LIMITS.maxAuditedFiles)
+          .optional()
+          .describe('Optional files, folders, or glob patterns to leave out (e.g. recently checked notes or archived docs).'),
+        sample: z
+          .number()
+          .int()
+          .min(1)
+          .max(LIMITS.maxAuditedFiles)
+          .optional()
+          .describe('Optional maximum number of candidate Markdown files to pick at random for a partial audit.'),
+        seed: z
+          .union([z.string(), z.number()])
+          .optional()
+          .describe('Optional seed for reproducible sampling when `sample` is set.'),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ root, hints }, extra) => {
+    async ({ root, hints, paths, exclude, sample, seed }, extra) => {
       try {
         const { root: at, source } = await checkout(root, extra);
-        const result = startAudit(at, hints ?? true, source);
+        const result = startAudit(at, hints ?? true, source, { paths, exclude, sample, seed });
         const declaredFiles = result.passages.filter((f) => f.declaredTargets?.length);
+        const selectionLines = result.selection
+          ? [
+              `Selection (${result.selection.files.length} of ${result.selection.pool} candidate Markdown file${result.selection.pool === 1 ? '' : 's'}${result.selection.sampled ? ', sampled' : ''}):`,
+              ...result.selection.files.map((p) => `- ${p}`),
+              `Pass these paths in \`auditedFiles\` when calling \`${TOOL_NAMES.check}\` and \`${TOOL_NAMES.review}\`.`,
+            ]
+          : [];
         const text = [
           `Checkout: ${result.root}, ${result.commit ? `commit ${result.commit.slice(0, 12)}` : 'not a Git repository'}${result.dirty ? ', with uncommitted changes' : ''}.`,
           `Allowed folders: ${ROOT_SOURCES[source]}.`,
@@ -122,6 +150,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
                 ...result.instructions.map((s) => `- ${s.path}${s.references.length ? ` (references: ${s.references.join(', ')})` : ''}`),
               ]
             : []),
+          ...selectionLines,
           ...(declaredFiles.length
             ? [
                 'Declared heading targets found statically (not run; inspect existing tests before adding any):',
@@ -152,16 +181,35 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     TOOL_NAMES.check,
     {
       title: 'Check findings',
-      description: `Validates ${LIMITS.minFindings} to ${LIMITS.maxFindings} findings against the checkout as it is now, and stores nothing. A quote matches when it occurs in the cited lines after whitespace is collapsed. Each item gets its own result; a rejected item names the field and, for a citation, returns the text at the cited lines now.`,
+      description: `Validates ${LIMITS.minFindings} to ${LIMITS.maxFindings} findings against the checkout as it is now, and stores nothing. A quote matches when it occurs in the cited lines after whitespace is collapsed. Each item gets its own result; a rejected item names the field and, for a citation, returns the text at the cited lines now. Pass \`auditedFiles\` when checking findings in scoped or sampled Markdown files outside \`SKILL.md\`/\`CLAUDE.md\`/\`AGENTS.md\`.`,
       inputSchema: {
         root: rootSchema,
         findings: z.array(item).min(LIMITS.minFindings).max(LIMITS.maxFindings).describe('The findings to check.'),
+        auditedFiles: z
+          .array(z.string().trim().min(1))
+          .max(LIMITS.maxAuditedFiles)
+          .optional()
+          .describe('Optional scoped or sampled Markdown paths being audited, relative to `root` (pass `selection.files` from `audit_start` when auditing custom paths or samples).'),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ root, findings }, extra) => {
+    async ({ root, findings, auditedFiles }, extra) => {
       try {
-        const outcome = checkFindings((await checkout(root, extra)).root, findings);
+        const at = (await checkout(root, extra)).root;
+        const skillFiles = discoverSkillFiles(at);
+        let explicitSelection: { auditedFiles: string[]; entries: { path: string; references: string[] }[]; allowedFiles: Set<string> } | undefined;
+        if (auditedFiles !== undefined) {
+          const resolved = resolveAuditedEntries(at, auditedFiles, skillFiles);
+          if (!resolved.ok) {
+            return {
+              isError: true as const,
+              content: [{ type: 'text' as const, text: ['Check rejected: fix `auditedFiles` and call again.', ...resolved.errors.map((e) => `- ${e}`)].join('\n') }],
+              structuredContent: { ok: false, accepted: 0, rejected: 0, results: [], auditedFilesErrors: resolved.errors },
+            };
+          }
+          explicitSelection = resolved.scope;
+        }
+        const outcome = checkFindings(at, findings, skillFiles, explicitSelection);
         const text = [`${outcome.accepted} accepted, ${outcome.rejected} rejected.`, ...rejectionsText(outcome)];
         const { findings: _, ...structured } = outcome;
         return { content: [{ type: 'text' as const, text: text.join('\n') }], structuredContent: { ...structured } };
@@ -176,7 +224,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
     TOOL_NAMES.review,
     {
       title: 'Show the review',
-      description: `Call once, at the end, also when there are no findings. Pass the audited entry paths (\`SKILL.md\`, \`CLAUDE.md\`, \`AGENTS.md\`) in \`auditedFiles\` so the review and Protect options stay scoped to what you audited even when \`findings\` is empty. Validates the findings as ${TOOL_NAMES.check} does and renders nothing if one fails or if two fixes overlap in a file. Returns the review: each finding with its cited lines, the diff of each fix, one entry per file, what was not checked, the passage protection summary (markers/build, statically declared heading targets not run, and passages with unknown protection), and a review ID. Then ask the user in the chat which findings to fix and whether to protect them.`,
+      description: `Call once, at the end, also when there are no findings. Pass the audited paths (entry paths such as \`SKILL.md\`, \`CLAUDE.md\`, \`AGENTS.md\`, or \`selection.files\` from a scoped/sampled \`audit_start\`) in \`auditedFiles\` so the review, stale-file share, and Protect options stay scoped to what you audited even when \`findings\` is empty. Validates the findings as ${TOOL_NAMES.check} does and renders nothing if one fails or if two fixes overlap in a file. Returns the review: each finding with its cited lines, the diff of each fix, one entry per file, what was not checked, drift/severity summary stats, the passage protection summary (markers/build, statically declared heading targets not run, and passages with unknown protection), and a review ID. Then ask the user in the chat which findings to fix and whether to protect them.`,
       inputSchema: {
         root: rootSchema,
         findings: z.array(item).max(LIMITS.maxFindings).describe('Every finding of the audit.'),
@@ -190,7 +238,7 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
           .max(LIMITS.maxAuditedFiles)
           .optional()
           .describe(
-            'Entry paths (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`) that were audited, relative to `root`. Pass this on every review, including clean audits with `findings: []`, so `passages` and Protect actions stay scoped to the audited documents and their references. Omit only for legacy callers. Passing `[]` scopes the review to no documents (`passages: []`) and rejects any findings.',
+            'Audited Markdown paths relative to `root`: either entry paths (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`) or explicit/sampled Markdown files from `audit_start` (`selection.files`). Pass this on every review, including clean audits with `findings: []`, so `passages`, stale-file counts, and Protect actions stay scoped to what was audited. Omit only for legacy callers. Passing `[]` scopes the review to no documents (`passages: []`) and rejects any findings.',
           ),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },

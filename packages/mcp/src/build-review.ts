@@ -4,7 +4,16 @@ import { basename } from 'node:path';
 import type { SkillFiles } from './findings.js';
 import { skillPassages } from './passages.js';
 import { inspectSnapshot } from './security.js';
-import { fileChanges, formatRange, type AuditReview, type FilePassages, type ReviewFinding } from './review.js';
+import {
+  fileChanges,
+  formatRange,
+  sortFindingsBySeverity,
+  type AuditReview,
+  type AuditStats,
+  type FilePassages,
+  type FindingSeverity,
+  type ReviewFinding,
+} from './review.js';
 
 interface Overlap {
   path: string;
@@ -51,6 +60,17 @@ function reviewedEntries(findings: ReviewFinding[], skillFiles: Pick<SkillFiles,
   return [...skillFiles.skills, ...citedInstructions];
 }
 
+function buildStats(findings: readonly ReviewFinding[], passages: readonly FilePassages[]): AuditStats {
+  const auditedFiles = passages.length;
+  const staleFiles = new Set(findings.filter((f) => f.input.kind === 'contradiction').map((f) => f.doc.path)).size;
+  const staleSharePct = auditedFiles > 0 ? Math.round((staleFiles / auditedFiles) * 1000) / 10 : 0;
+  const bySeverity: Record<FindingSeverity, number> = { blocking: 0, degraded: 0, harmless: 0 };
+  for (const f of findings) {
+    if (f.input.severity) bySeverity[f.input.severity]++;
+  }
+  return { auditedFiles, staleFiles, staleSharePct, bySeverity };
+}
+
 export function buildReview(
   root: string,
   findings: ReviewFinding[],
@@ -59,19 +79,22 @@ export function buildReview(
   explicitSelection?: { auditedFiles: string[]; entries: { path: string; references: string[] }[] },
 ): AuditReview {
   const snapshot = inspectSnapshot(root);
-  const entries = explicitSelection ? explicitSelection.entries : reviewedEntries(findings, skillFiles);
+  const ordered = sortFindingsBySeverity(findings);
+  const entries = explicitSelection ? explicitSelection.entries : reviewedEntries(ordered, skillFiles);
   const passages = skillPassages(root, entries);
   const auditedFiles = explicitSelection?.auditedFiles;
+  const stats = buildStats(ordered, passages);
   return {
-    reviewId: reviewId(findings, notChecked, passages, auditedFiles),
+    reviewId: reviewId(ordered, notChecked, passages, auditedFiles),
     root,
     project: basename(root),
     commit: snapshot.commit,
     dirty: snapshot.dirty,
-    findings,
-    files: fileChanges(findings),
+    findings: ordered,
+    files: fileChanges(ordered),
     notChecked,
     ...(auditedFiles !== undefined ? { auditedFiles } : {}),
+    stats,
     passages,
   };
 }

@@ -40,11 +40,14 @@ SkillUnit generation reached **74.6% (358/480)** at **68.0% fewer input tokens**
 
 *SkillUnit's author ran this study in December 2026. [How we chose the projects](#method-and-limits) · [See how the benchmark evolved on GitHub](https://github.com/Elecash/skillunit/commits/main/site/src/content/docs/benchmarks/index.md)*
 
-On **tasks touching outdated instructions**, stale prose scored **15.7% (33/210)** —
-**worse than providing no skill at all (17.1%, 36/210)** — because frontier models trust
-the instructions in context even when those instructions contradict the current API.
-SkillUnit `target` blocks raised those drifted tasks to **76.2% (160/210)** (**+60.5 pp**),
-and full builds reached **69.5% (146/210)**. On `figma-use`, injecting the outdated prose
+On **tasks touching outdated instructions** (`n = 35` tasks, 210 runs per condition),
+stale prose scored **15.7% (33/210, 95% task-level CI: 5.7%–27.6%)** — **no better than
+providing no skill at all (17.1%, 36/210, 95% CI: 7.1%–28.6%; paired difference −1.4 pp,
+95% CI: −13.8 to +11.0 pp)** — because frontier models trust instructions in context even
+when those instructions contradict the current API.
+SkillUnit `target` blocks raised those drifted tasks to **76.2% (160/210, 95% CI: 61.9%–89.0%,
+paired +60.5 pp, 95% CI: +45.2 to +75.2 pp)**, and full builds reached **69.5% (146/210,
+95% CI: 54.8%–82.9%)**. On `figma-use`, injecting the outdated prose
 skill dropped Claude Opus 5.5 from `11/24 (45.8%)` with no skill down to
 `9/24 (37.5%)`, while `target` blocks hit **`24/24 (100.0%)`**. On `angular/angular`,
 injecting the 73k-token official prose skill dropped Claude Sonnet 5.5 on drifted tasks
@@ -92,12 +95,14 @@ generated SkillUnit files or tests. Every repository passed the `<60%` non-conta
 gate without a skill on both Claude Opus 5.5 (`0.0%`–`50.0%`) and Claude Sonnet 5.5
 (`0.0%`–`58.3%`).
 
-| Condition | Core Tasks (270) | Drift Tasks (210) | Overall Tasks (480) | Claude Opus 5.5 (240) | Claude Sonnet 5.5 (240) | Individual Checks |
+| Condition | Core Tasks (`n = 45` · 270 runs) | Drift Tasks (`n = 35` · 210 runs) | Overall Tasks (`n = 80` · 480 runs) | Claude Opus 5.5 (240) | Claude Sonnet 5.5 (240) | Individual Checks |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| No skill | 66/270 (24.4%) | 36/210 (17.1%) | **102/480 (21.3%)** | 58/240 (24.2%) | 44/240 (18.3%) | 1,568/2,608 (60.1%) |
-| Prose `SKILL.md` | 203/270 (75.2%) | 33/210 (15.7%) | **236/480 (49.2%)** | 123/240 (51.2%) | 113/240 (47.1%) | 2,065/2,708 (76.3%) |
-| SkillUnit (`target`) | 217/270 (80.4%) | 160/210 (76.2%) | **377/480 (78.5%)** | 190/240 (79.2%) | 187/240 (77.9%) | 2,543/2,760 (92.1%) |
-| SkillUnit (full) | 212/270 (78.5%) | 146/210 (69.5%) | **358/480 (74.6%)** | 178/240 (74.2%) | 180/240 (75.0%) | 2,483/2,716 (91.4%) |
+| No skill | 24.4% *(14.4–35.9%)* · 66/270 | 17.1% *(7.1–28.6%)* · 36/210 | **21.3%** *(13.8–29.2%)* · 102/480 | 58/240 (24.2%) | 44/240 (18.3%) | 1,568/2,608 (60.1%) |
+| Prose `SKILL.md` | 75.2% *(63.3–86.3%)* · 203/270 | 15.7% *(5.7–27.6%)* · 33/210 | **49.2%** *(38.8–59.4%)* · 236/480 | 123/240 (51.2%) | 113/240 (47.1%) | 2,065/2,708 (76.3%) |
+| SkillUnit (`target`) | 80.4% *(68.9–90.7%)* · 217/270 | 76.2% *(61.9–89.0%)* · 160/210 | **78.5%** *(69.8–86.7%)* · 377/480 | 190/240 (79.2%) | 187/240 (77.9%) | 2,543/2,760 (92.1%) |
+| SkillUnit (full) | 78.5% *(66.7–89.3%)* · 212/270 | 69.5% *(54.8–82.9%)* · 146/210 | **74.6%** *(65.4–83.3%)* · 358/480 | 178/240 (74.2%) | 180/240 (75.0%) | 2,483/2,716 (91.4%) |
+
+*Parenthesized ranges are 95% task-level cluster bootstrap confidence intervals (20,000 resamples across unique tasks, so repeated runs of the same task are clustered rather than treated as independent). Paired task-level differences vs. prose: `target` +29.4 pp (+19.4 to +39.8 pp) overall and +60.5 pp (+45.2 to +75.2 pp) on drift; `full` +25.4 pp (+13.5 to +37.5 pp) overall and +53.8 pp (+35.2 to +71.0 pp) on drift; `prose` vs. `no-skill` on drift is −1.4 pp (−13.8 to +11.0 pp). Raw per-run records and the script to reproduce every figure are published in [`benchmarks/claude-5.5/runs.json`](https://github.com/Elecash/skillunit/blob/main/benchmarks/claude-5.5/runs.json) and [`compute-stats.mjs`](https://github.com/Elecash/skillunit/blob/main/benchmarks/claude-5.5/compute-stats.mjs).*
 
 Updating `target` blocks inside the existing prose led overall (`377/480` vs. `358/480`)
 and on every repo where the original skill already carried rich edge-case nuance
@@ -337,15 +342,32 @@ and source code we could verify locally (nine repositories created in 2026 plus
 Opus 5.5 and Claude Sonnet 5.5; two earlier 2026 pilots (`dashersw/gea` and
 `teng-lin/agent-fetch`) exceeded that threshold on Opus 5.5 and are reported separately above.
 
-Each blind evaluation suite was authored by an independent agent that read only the
-repository and its upstream skill, with zero access to our SkillUnit tests or generated
-skills. We executed single-turn evaluations via headless `claude -p` (`claude-opus-5-5` and
-`claude-sonnet-5-5`, `--effort low`, `--tools ""`, `--strict-mcp-config`,
-`--disable-slash-commands`, `--setting-sources ""`) from an empty temporary directory so the
-model had no access to files, tools, or a terminal. Answers were graded mechanically against
-each repository's compiler, schemas, CLI parser, or runtime constants. An interactive agent
-with terminal access could read more files or retry, though stale instructions still waste
-turns and tokens.
+- **Two-way blind isolation:** For each repository, an independent agent authored the eight
+  evaluation tasks and mechanical graders from the repository source and upstream skill,
+  with zero access to our SkillUnit tests, `target` blocks, or generated skills. Conversely,
+  all SkillUnit `target` blocks and full builds were authored from the repository source and
+  upstream skill **before** seeing the blind evaluation tasks or graders (for example, on
+  `angular/angular` the independent author tested three `signal-forms.md` edge cases that our
+  own audit had missed, and both SkillUnit conditions scored `0/3` on that task).
+- **Pre-run `core` vs. `drift-check` labelling:** The independent task author assigned each
+  task's `core` or `drift-check` category when creating the suite — before any model runs
+  were executed — based on whether the task touched an area where the upstream skill
+  contradicted the repository source.
+- **Confidence intervals and raw data:** Repeated runs of the same task (3 runs × 2 models)
+  are correlated, so all 95% confidence intervals above are computed by task-level cluster
+  bootstrap (20,000 resamples across unique tasks: `n = 80` overall, `n = 45` core, `n = 35`
+  drift). Every per-run grade, mechanical check result, and token count (all 1,920 primary
+  runs plus the 312 excluded pilot runs) is published in
+  [`benchmarks/claude-5.5/runs.json`](https://github.com/Elecash/skillunit/blob/main/benchmarks/claude-5.5/runs.json),
+  along with [`compute-stats.mjs`](https://github.com/Elecash/skillunit/blob/main/benchmarks/claude-5.5/compute-stats.mjs)
+  to reproduce every aggregate figure.
+- **Single-turn harness:** We executed single-turn evaluations via headless `claude -p`
+  (`claude-opus-5-5` and `claude-sonnet-5-5`, `--effort low`, `--tools ""`,
+  `--strict-mcp-config`, `--disable-slash-commands`, `--setting-sources ""`) from an empty
+  temporary directory so the model had no access to files, tools, or a terminal. Answers
+  were graded mechanically against each repository's compiler, schemas, CLI parser, or
+  runtime constants. An interactive agent with terminal access could read more files or
+  retry, though stale instructions still waste turns and tokens.
 
 ## Findings by project
 

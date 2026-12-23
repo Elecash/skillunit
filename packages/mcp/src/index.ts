@@ -6,6 +6,7 @@ export {
   CHOICES,
   DECLARED_TARGETS_HEADING,
   FINDING_KINDS,
+  FINDING_SEVERITIES,
   IGNORED_REASON,
   INSPECT_EXISTING_TESTS,
   LIMITS,
@@ -28,7 +29,10 @@ export {
   buildHandoffMessage,
   buildProtectAllMessage,
   eligibleUntiedFiles,
+  severityRank,
+  sortFindingsBySeverity,
   type AuditReview,
+  type AuditStats,
   type Choice,
   type DeclaredHeadingTarget,
   type EligibleUntiedFile,
@@ -40,6 +44,7 @@ export {
   type FileChange,
   type FindingInput,
   type FindingKind,
+  type FindingSeverity,
   type ReviewFinding,
 } from './review.js';
 export {
@@ -55,5 +60,6 @@ export {
   rootRefusedMessage,
   type RootSource,
 } from './roots.js';
-export type { StartResult } from './start.js';
+export { NON_JS_STATIC_HINTS_NOTE, type StartResult } from './start.js';
+export { matchesScopePattern, sampleFiles, type AuditSelection, type ScopeOptions } from './scope.js';
 export { AUDIT_APP_RESOURCE_URI, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './types.js';

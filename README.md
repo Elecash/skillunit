@@ -44,7 +44,7 @@ Run `npx vitest run`. Change `MAX_RETRIES` to `5` and run it again to see the fa
 
 ## Audit existing instructions
 
-Add the [read-only MCP server](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme) to your coding agent. It works with any language and adds no dependencies to your project.
+Add the [read-only MCP server](https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme) to your coding agent. The audit method works with any language (optional static hints scan JS/TS only) and adds no dependencies to your project.
 
 ```sh
 npx add-mcp @skillunit/mcp --name skillunit-audit

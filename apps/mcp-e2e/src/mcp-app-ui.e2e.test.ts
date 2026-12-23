@@ -759,6 +759,31 @@ describe('protect the passages with unknown protection', () => {
       await page.close();
     }
   });
+
+  it('orders findings by severity, renders severity badges and filter pills, and shows stale-file share', async () => {
+    const tagged = [
+      { ...findings()[0], severity: 'harmless' },
+      { ...findings()[1], severity: 'blocking' },
+      { ...findings()[2], severity: 'degraded' },
+    ];
+    const result = await review({ findings: tagged, auditedFiles: ['skills/settings/SKILL.md'] });
+    const { page, app } = await open(result, 'ok');
+    try {
+      await noOverflow(page);
+      expect(await app.locator('.summary-strip').innerText()).toContain('1/2 files stale (50%)');
+      // Sorted: blocking first, degraded second, harmless third.
+      const order = await app.locator('article.review-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-severity')));
+      expect(order).toEqual(['blocking', 'degraded', 'harmless']);
+      expect(await app.locator('#severity-filter').innerText()).toContain('Blocking (1)');
+      await app.locator('#severity-filter [data-filter="blocking"]').click();
+      expect(await app.locator('article.review-item').count()).toBe(1);
+      expect(await app.locator('article.review-item').first().getAttribute('data-severity')).toBe('blocking');
+      await app.locator('#severity-filter [data-filter="all"]').click();
+      expect(await app.locator('article.review-item').count()).toBe(3);
+    } finally {
+      await page.close();
+    }
+  });
 });
 
 /** The live region says `text`, at the start. */
