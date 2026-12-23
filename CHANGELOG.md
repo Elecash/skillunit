@@ -1,3 +1,13 @@
+## 0.7.12 (2026-12-23)
+
+### 🚀 Features
+
+- **mcp,benchmarks:** add scoping/sampling, severity triage, non-JS hints notice, and raw benchmark CIs ([#32](https://github.com/Elecash/skillunit/pull/32))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 0.7.11 (2026-12-23)
 
 ### 🚀 Features
