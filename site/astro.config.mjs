@@ -24,6 +24,11 @@ const analyticsHead = umamiId
 export default defineConfig({
   site: 'https://skillunit.dev',
   trailingSlash: 'always',
+  redirects: {
+    '/docs/proof/': '/docs/targets/',
+    '/docs/questions/': '/docs/migration/',
+    '/docs/style-guide/': '/docs/units/',
+  },
   integrations: [
     starlight({
       title: 'SkillUnit',
@@ -164,16 +169,10 @@ export default defineConfig({
           label: 'Getting Started',
           items: [
             { label: 'Quick Start', slug: 'docs' },
+            { label: 'Verify & Sync (target)', slug: 'docs/targets' },
+            { label: 'Generate & Hybrid (setup)', slug: 'docs/generate' },
+            { label: 'Units & Authoring', slug: 'docs/units' },
             { label: 'Example: tinyfetch', slug: 'docs/example' },
-            { label: 'Writing Skill Tests', slug: 'docs/style-guide' },
-          ],
-        },
-        {
-          label: 'Core Concepts',
-          items: [
-            { label: 'The Kinds of Unit', slug: 'docs/units' },
-            { label: 'Proof', slug: 'docs/proof' },
-            { label: 'Decision Questions', slug: 'docs/questions' },
           ],
         },
         {
@@ -197,8 +196,9 @@ export default defineConfig({
           label: 'Reference',
           items: [
             { label: 'Configuration', slug: 'docs/configuration' },
-            { label: 'Command Line (CLI)', slug: 'docs/cli' },
+            { label: 'CLI & Test Runners', slug: 'docs/cli' },
             { label: 'CI & GitHub Actions', slug: 'docs/ci' },
+            { label: 'Migrating to 1.0', slug: 'docs/migration' },
           ],
         },
       ],

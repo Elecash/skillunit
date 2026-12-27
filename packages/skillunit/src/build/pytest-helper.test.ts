@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { readRecords } from './records.js';
 
-const DOC = fileURLToPath(new URL('../../../../docs/proof.md', import.meta.url));
+const DOC = fileURLToPath(new URL('../../../../docs/generate.md', import.meta.url));
 const pytest = spawnSync('python3', ['-m', 'pytest', '--version'], { encoding: 'utf8' }).status === 0;
 
-describe.skipIf(!pytest)('the pytest helper of docs/proof.md', () => {
+describe.skipIf(!pytest)('the pytest helper of docs/generate.md', () => {
   const root = mkdtempSync(join(tmpdir(), 'skillunit-pytest-'));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 

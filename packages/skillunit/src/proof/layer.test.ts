@@ -144,7 +144,7 @@ Do: reuse one client.
 /** The line of `text` in BUILT, from 1. */
 const lineOf = (text: string) => BUILT.split('\n').findIndex((l) => l.startsWith(text)) + 1;
 
-const GOOD = { 'skillunit.yaml': 'skill: ./skill\nproof:\n  units: ./tmp/skill-units\n', 'tests/a.test.ts': TEST, ...RECORDS };
+const GOOD = { 'skillunit.yaml': 'skill: ./skill\nunits: ./tmp/skill-units\n', 'tests/a.test.ts': TEST, ...RECORDS };
 
 describe('building the skill', () => {
   it('renders each kind, and every line comes from the setup() of the file or the test of a unit', () => {
@@ -174,7 +174,7 @@ describe('building the skill', () => {
 
   it('a skill folder that lacks a file a setup() declares', () => {
     const root = project(GOOD);
-    expect(errors(run(root))).toEqual(['SKILL.md:1 - error: the skill folder has no `SKILL.md`, which a `setup()` declares. Run `skillunit proof --write` [test ../tests/a.test.ts:1]']);
+    expect(errors(run(root))).toEqual(['SKILL.md:1 - error: the skill folder has no `SKILL.md`, which a `setup()` declares. Run `skillunit check --write` [test ../tests/a.test.ts:1]']);
   });
 });
 
@@ -189,7 +189,7 @@ describe('a skill folder edited by hand', () => {
     const root = written();
     writeFileSync(join(root, 'skill/SKILL.md'), BUILT.replace('Value: 10 seconds', 'Value: 30 seconds'));
     expect(errors(run(root))).toEqual([
-      `SKILL.md:${lineOf('Value:')}` + " default-timeout error: this line is not what the build gives: the build has `Value: 10 seconds ('timeout: 10000'), for every method.`, the skill has `Value: 30 seconds ('timeout: 10000'), for every method.`. Run `skillunit proof --write` to update the skill. To change this text, change where it comes from: the skill folder is built. [test ../tests/a.test.ts:10]",
+      `SKILL.md:${lineOf('Value:')}` + " default-timeout error: this line is not what the build gives: the build has `Value: 10 seconds ('timeout: 10000'), for every method.`, the skill has `Value: 30 seconds ('timeout: 10000'), for every method.`. Run `skillunit check --write` to update the skill. To change this text, change where it comes from: the skill folder is built. [test ../tests/a.test.ts:10]",
     ]);
   });
 
@@ -250,7 +250,7 @@ describe('a skill folder edited by hand', () => {
     writeFileSync(join(root, 'skill/SKILL.md'), without);
     const found = run(root).problems;
     expect(found.map(show)).toEqual([
-      `SKILL.md:${lineOf(BUILT_LINE)} - error: \`SKILL.md\` lacks the line \`${BUILT_LINE}\` under its frontmatter: files that \`setup()\` declares now carry it. Run \`skillunit proof --write\` once`,
+      `SKILL.md:${lineOf(BUILT_LINE)} - error: \`SKILL.md\` lacks the line \`${BUILT_LINE}\` under its frontmatter: files that \`setup()\` declares carry it. Run \`skillunit check --write\` once`,
     ]);
     expect(found[0]!.lines).toEqual({ build: BUILT_LINE, skill: null });
     expect(run(root, {}, { write: true }).files).toEqual([{ file: 'SKILL.md', state: 'written' }]);
@@ -264,7 +264,7 @@ describe('a skill folder edited by hand', () => {
     const root = written();
     writeFileSync(join(root, 'skill/SKILL.md'), BUILT.replace('A small HTTP client.', 'A tiny HTTP client.'));
     expect(errors(run(root))).toEqual([
-      `SKILL.md:${lineOf('A small')} - error: this line is not what the build gives: the build has \`A small HTTP client.\`, the skill has \`A tiny HTTP client.\`. Run \`skillunit proof --write\` to update the skill. To change this text, change where it comes from: the skill folder is built. [test ../tests/a.test.ts:1]`,
+      `SKILL.md:${lineOf('A small')} - error: this line is not what the build gives: the build has \`A small HTTP client.\`, the skill has \`A tiny HTTP client.\`. Run \`skillunit check --write\` to update the skill. To change this text, change where it comes from: the skill folder is built. [test ../tests/a.test.ts:1]`,
     ]);
   });
 
@@ -272,7 +272,7 @@ describe('a skill folder edited by hand', () => {
     const root = written();
     writeFileSync(join(root, 'skill/SKILL.md'), BUILT.replace('if (isHttpError(error)) return null;\n', 'if (isHttpError(error)) return null;\nconsole.log(error);\n'));
     expect(errors(run(root))[0]).toMatch(new RegExp(`^SKILL\\.md:${lineOf('if (isHttpError') + 1} check-status error:`));
-    expect(errors(run(root))[0]).toMatch(/check-status error: .* the skill has `console\.log\(error\);`\. Run `skillunit proof --write` to update the skill\. .* \[test \.\.\/tests\/a\.test\.ts:2\]$/);
+    expect(errors(run(root))[0]).toMatch(/check-status error: .* the skill has `console\.log\(error\);`\. Run `skillunit check --write` to update the skill\. .* \[test \.\.\/tests\/a\.test\.ts:2\]$/);
   });
 
   it('a file no setup() declares, at any depth and whatever its name: dot files, dot folders and node_modules too', () => {
@@ -310,7 +310,7 @@ describe('what --write takes out', () => {
   it('a unit no test declares, when the proof has no other error: taken out', () => {
     const root = written();
     rmSync(join(root, 'tmp/skill-units/by-hand.0004.json'));
-    expect(errors(run(root))).toEqual([expect.stringContaining('the skill has the unit `by-hand`, and no test declares it: its test was skipped or deleted, or did not run. Run `skillunit proof --write` to take it out of the skill')]);
+    expect(errors(run(root))).toEqual([expect.stringContaining('the skill has the unit `by-hand`, and no test declares it: its test was skipped or deleted, or did not run. Run `skillunit check --write` to take it out of the skill')]);
     const r = run(root, {}, { write: true });
     expect(r.problems).toEqual([]);
     expect(read(root, 'skill/SKILL.md')).not.toContain('by-hand');
@@ -326,8 +326,8 @@ describe('what --write takes out', () => {
     expect(r.files.find((f) => f.file === 'SKILL.md')!.state).toBe('differs');
     expect(r.problems.map(show)).toEqual([
       expect.stringMatching(/^\.\.\/tests\/a\.test\.ts:\d+ - error: the region `skill:check-status` belongs to no unit/),
-      `SKILL.md:${lineOf('### rule: check-status')} - warning: \`--write\` left \`SKILL.md\` as it is, since the build takes out the unit \`check-status\` and the proof has an error elsewhere. Fix that error, then write again`,
-      `SKILL.md:${lineOf('### rule: check-status')} check-status error: the skill has the unit \`check-status\`, and no test declares it: its test was skipped or deleted, or did not run. The proof has an error elsewhere, and \`--write\` leaves the unit in the skill until it has none: fix that error first`,
+      `SKILL.md:${lineOf('### rule: check-status')} - warning: \`--write\` left \`SKILL.md\` as it is, since the build takes out the unit \`check-status\` and the check has an error elsewhere. Fix that error, then write again`,
+      `SKILL.md:${lineOf('### rule: check-status')} check-status error: the skill has the unit \`check-status\`, and no test declares it: its test was skipped or deleted, or did not run. The check has an error elsewhere, and \`--write\` leaves the unit in the skill until it has none: fix that error first`,
     ]);
   });
 
@@ -338,7 +338,7 @@ describe('what --write takes out', () => {
     rmSync(join(root, 'tmp/skill-units/check-status.0002.json'));
     const r = run(root, {}, { write: true });
     expect(read(root, 'skill/SKILL.md')).toContain('(other.md)');
-    expect(errors(r)).toContainEqual(expect.stringContaining('the skill has the row of `other.md` in the index, and no `setup()` declares that file. The proof has an error elsewhere, and `--write` leaves the row until it has none'));
+    expect(errors(r)).toContainEqual(expect.stringContaining('the skill has the row of `other.md` in the index, and no `setup()` declares that file. The check has an error elsewhere, and `--write` leaves the row until it has none'));
     // With the error fixed, the row goes.
     writeFileSync(join(root, 'tests/a.test.ts'), TEST.replace(/.*skill:check-status[\s\S]*?endregion\n/, ''));
     run(root, {}, { write: true });
@@ -368,10 +368,10 @@ process.exit(1);
     const r = run(root, { run: 'node run.mjs' }, { write: true });
     expect(read(root, 'skill/references/widgets.md')).toContain('[widgets/checkbox.md](widgets/checkbox.md)');
     expect(r.problems.filter((p) => p.severity === 'warning').map(show)).toContainEqual(
-      expect.stringContaining('`--write` left `references/widgets.md` as it is, since `proof.run` failed and the build takes out the row of `references/widgets/checkbox.md` in the index'),
+      expect.stringContaining('`--write` left `references/widgets.md` as it is, since `run` failed and the build takes out the row of `references/widgets/checkbox.md` in the index'),
     );
     expect(errors(r)).toContainEqual(
-      expect.stringContaining('the skill has the row of `references/widgets/checkbox.md` in the index, and this run left no record of its `setup()` while `proof.run` failed'),
+      expect.stringContaining('the skill has the row of `references/widgets/checkbox.md` in the index, and this run left no record of its `setup()` while `run` failed'),
     );
   });
 });
@@ -405,7 +405,7 @@ describe('a unit declared twice, and a region with no owner', () => {
     const root = project({ ...GOOD, 'tmp/skill-units/broken.json': '{ "skillunit": 2,', 'tmp/skill-units/old.json': '{ "skillunit": 1 }' });
     expect(errors(run(root, {}, { write: true }))).toEqual([
       expect.stringMatching(/^\.\.\/tmp\/skill-units\/broken\.json:1 - error: broken\.json: not valid JSON \(/),
-      '../tmp/skill-units/old.json:1 - error: old.json: `skillunit` must be 2, the version of the contract this SkillUnit reads; got 1',
+      '../tmp/skill-units/old.json:1 - error: old.json: `skillunit` must be 3 (or deterministic v2), the contract version this SkillUnit reads; got 1',
     ]);
   });
 });
@@ -413,7 +413,7 @@ describe('a unit declared twice, and a region with no owner', () => {
 describe('a record that names a file the proof cannot read', () => {
   const URL_FILE = 'http://localhost:3000/__cypress/tests?p=cypress/e2e/skill.cy.js';
   const unreadable = (what: string, file: string) =>
-    `the record of ${what} says it is declared in \`${file}\`, which is not a file the proof can read. The record's \`file\` must be the test file: an absolute path, or a path from the folder of skillunit.yaml. For a runner in a browser, the \`write\` given to \`createUnit\` must put the spec's path there`;
+    `the record of ${what} says it is declared in \`${file}\`, which is not a file SkillUnit can read. The record's \`file\` must be the test file: an absolute path, or a path from the folder of skillunit.yaml. For a runner in a browser, the \`write\` given to \`createUnit\` must put the spec's path there`;
   const CHECK = 'tmp/skill-units/check-status.0002.json';
   /** GOOD, with the records of `paths` (all of them by default) declared in `file`. */
   const declaredIn = (file: string, paths: string[] = Object.keys(RECORDS)) => ({
@@ -434,17 +434,14 @@ describe('a record that names a file the proof cannot read', () => {
     expect(r.summary).toMatchObject({ units: 4, proved: 2, declared: 1, failed: 1 });
   });
 
-  it('a unit, a unit with no body, a setup() and an ask(): each is reported', () => {
-    const question = { id: 'which-file', scenario: 'A request failed.', question: 'Which file?', options: { helper: 'a', status: 'b' }, expect: 'helper' };
-    const asked = `${JSON.stringify({ skillunit: 2, status: 'passed', kind: 'question', id: 'which-file', file: URL_FILE, line: 568, test: 't', skillFile: 'SKILL.md', ask: [question] })}\n`;
-    const r = run(project({ ...declaredIn(URL_FILE), 'tmp/skill-units/which-file.0009.json': asked }));
+  it('a unit, a unit with no body, and a setup(): each is reported', () => {
+    const r = run(project({ ...declaredIn(URL_FILE) }));
     expect(errors(r)).toEqual([
       `../tmp/skill-units/by-hand.0004.json:1 by-hand error: ${unreadable('the unit `by-hand`', URL_FILE)}`,
       `../${CHECK}:1 check-status error: ${unreadable('the unit `check-status`', URL_FILE)}`,
       `../tmp/skill-units/default-timeout.0001.json:1 default-timeout error: ${unreadable('the unit `default-timeout`', URL_FILE)}`,
       `../tmp/skill-units/demo.0000.json:1 - error: ${unreadable("`setup('demo')`", URL_FILE)}`,
       `../tmp/skill-units/one-client-per-api.0003.json:1 one-client-per-api error: ${unreadable('the unit `one-client-per-api`', URL_FILE)}`,
-      `../tmp/skill-units/which-file.0009.json:1 - error: ${unreadable("`ask('which-file')`", URL_FILE)}`,
     ]);
   });
 
@@ -480,15 +477,20 @@ describe('a record that names a file the proof cannot read', () => {
   });
 });
 
-describe('questions in a record', () => {
+describe('legacy v2 question records and unit records', () => {
   const rule = (ask: unknown) => record('check-status', 20, { kind: 'rule', when: 'a request failed.', do: 'test the error with `isHttpError` first.', ask });
   const question = { scenario: 'A request failed.', question: 'What does the agent test first?', options: { helper: 'isHttpError', status: 'the status' }, expect: 'helper' };
 
-  it('leave the built skill as it is', () => {
-    const root = project({ ...GOOD, 'tmp/skill-units/check-status.0002.json': rule([{ id: 'check-status', ...question }, question]) });
-    const r = run(root, {}, { write: true });
-    expect(errors(r)).toEqual([]);
-    expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
+  it('rejects legacy v2 records with `ask` or `kind: question` with migration guidance', () => {
+    const asked = `${JSON.stringify({ skillunit: 2, status: 'passed', kind: 'question', id: 'which-file', file: 'tests/a.test.ts', line: 40, test: 'question which-file: Which?', skillFile: 'SKILL.md', ask: [{ id: 'which-file', ...question }] })}\n`;
+    const root = project({
+      ...GOOD,
+      'tmp/skill-units/check-status.0002.json': rule([{ id: 'check-status', ...question }]),
+      'tmp/skill-units/which-file.0009.json': asked,
+    });
+    const r = run(root);
+    expect(r.ok).toBe(false);
+    expect(errors(r).filter((e) => e.includes('removed in SkillUnit 1.0'))).toHaveLength(2);
   });
 
   it('a unit with no body builds as any unit, with its example from a region of its file', () => {
@@ -498,29 +500,6 @@ describe('questions in a record', () => {
     expect(r.units.find((u) => u.id === 'check-status')).toMatchObject({ from: 'declared', state: 'passed' });
     expect(r.summary).toMatchObject({ proved: 2, declared: 2 });
     expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
-  });
-
-  it('the record of `ask()` is no unit: the build does not change', () => {
-    const asked = `${JSON.stringify({ skillunit: 2, status: 'passed', kind: 'question', id: 'which-file', file: 'tests/a.test.ts', line: 40, test: 'question which-file: Which?', skillFile: 'SKILL.md', ask: [{ id: 'which-file', ...question }] })}\n`;
-    const root = project({ ...GOOD, 'tmp/skill-units/which-file.0009.json': asked });
-    const r = run(root, {}, { write: true });
-    expect(errors(r)).toEqual([]);
-    expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
-  });
-
-  it('a record of `ask()` with a mistake is one that is not valid', () => {
-    const asked = (more: object) => `${JSON.stringify({ skillunit: 2, status: 'passed', kind: 'question', id: 'which-file', file: 'tests/a.test.ts', line: 40, test: 't', skillFile: 'SKILL.md', ask: [{ id: 'which-file', ...question }], ...more })}\n`;
-    const root = project({
-      ...GOOD,
-      'tmp/skill-units/a.json': asked({ skillFile: '' }),
-      'tmp/skill-units/b.json': asked({ ask: [{ id: 'other', ...question }] }),
-      'tmp/skill-units/c.json': asked({ when: 'x.' }),
-    });
-    expect(errors(run(root, {}, { write: true }))).toEqual([
-      '../tmp/skill-units/a.json:1 - error: a.json: `skillFile` must be the built file the question is about, such as `SKILL.md` [test ../tests/a.test.ts:40]',
-      '../tmp/skill-units/b.json:1 - error: b.json: the question in `ask` has the id `other`, and the record `which-file` [test ../tests/a.test.ts:40]',
-      '../tmp/skill-units/c.json:1 - error: c.json: a question has no `when` [test ../tests/a.test.ts:40]',
-    ]);
   });
 
   it('a record of a unit with a body is held to the number rule; one with no body is not', () => {
@@ -533,28 +512,19 @@ describe('questions in a record', () => {
       "../tmp/skill-units/check-status.0002.json:1 check-status error: check-status.0002.json: unit `check-status`: the number 5 in `When` is none of the unit's `values`. Give the value a name in the code, build the sentence from that name, and list it in `values` [test ../tests/a.test.ts:20]",
     ]);
   });
-
-  it('a question with a mistake makes the record one that is not valid, and the finding names the test the record says it comes from', () => {
-    const root = project({ ...GOOD, 'tmp/skill-units/check-status.0002.json': rule({ ...question, expect: 'status-code' }) });
-    const r = run(root, {}, { write: true });
-    expect(errors(r)).toContainEqual(
-      '../tmp/skill-units/check-status.0002.json:1 check-status error: check-status.0002.json: unit `check-status`: the question `check-status`: `expect` is "status-code", which is not an option (use one of: helper, status, none) [test ../tests/a.test.ts:20]',
-    );
-    expect(r.problems.find((p) => p.file.endsWith('.json'))!.origin).toEqual({ kind: 'test', file: '../tests/a.test.ts', line: 20, unit: 'check-status' });
-  });
 });
 
-describe('proof.run', () => {
+describe('run', () => {
   it('refuses to delete any JSON when the folder includes an unrelated file', () => {
     const root = project({ 'a.json': RECORDS['tmp/skill-units/demo.0000.json'], 'package.json': '{}' });
-    expect(() => run(root, { run: 'exit 0', units: root })).toThrow(/proof.units.*package.json/);
+    expect(() => run(root, { run: 'exit 0', units: root })).toThrow(/units.*package\.json/);
     expect(read(root, 'package.json')).toBe('{}');
     expect(read(root, 'a.json')).toContain('demo');
   });
 
   it('requires a skill even when a successful command leaves no records', () => {
     const root = project({});
-    expect(errors(run(root, { run: 'exit 0' }, { write: true }))[0]).toContain('no `setup()` declares `SKILL.md`');
+    expect(errors(run(root, { run: 'exit 0' }, { write: true }))[0]).toContain('no units or `setup()` files were recorded');
     mkdirSync(join(root, 'skill'));
     expect(run(root, { run: 'exit 0' }).ok).toBe(false);
   });
@@ -577,23 +547,23 @@ process.exit(${code});
     expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
   });
 
-  it('a run that exits with 1 and left every unit: one error, on `proof.run`, with the end of its output', () => {
+  it('a run that exits with 1 and left every unit: one error, on `run`, with the end of its output, and leaves disk untouched on --write', () => {
     const root = project({ ...GOOD, 'run.mjs': script(1) });
     const r = run(root, { run: 'node run.mjs' }, { write: true });
-    expect(errors(r)).toEqual(['../skillunit.yaml:2 - error: `proof.run` (`node run.mjs`) exited with 1: a test failed, or the run did. The end of its output:\nran the tests']);
+    expect(errors(r)).toEqual(['../skillunit.yaml:1 - error: `run` (`node run.mjs`) exited with 1: a test failed, or the run did. The end of its output:\nran the tests']);
     expect(r.ok).toBe(false);
-    // The build goes on: every unit is there, from its test.
+    // Every unit was still recorded, and --write aborts the batch while run fails.
     expect(r.units.filter((u) => u.from === 'test').map((u) => u.state)).toEqual(['passed', 'passed', 'passed']);
-    expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
+    expect(existsSync(join(root, 'skill/SKILL.md'))).toBe(false);
   });
 
   it('a run that exits with 1 and left a failed unit: the unit and the run are both reported', () => {
     const failing = `${script(1).replace("process.exit(1);", '')}writeFileSync('tmp/skill-units/check-status.0002.json', ${JSON.stringify(failed('check-status', 20, 'expected 500 to be 404'))});\nprocess.exit(1);\n`;
     const root = project({ ...GOOD, 'run.mjs': failing });
     const r = run(root, { run: 'node run.mjs' }, { write: true });
-    expect(errors(r).map((e) => e.replace(/: .*/s, ''))).toEqual(['../skillunit.yaml:2 - error', '../tests/a.test.ts:20 check-status error']);
+    expect(errors(r).map((e) => e.replace(/: .*/s, ''))).toEqual(['../skillunit.yaml:1 - error', '../tests/a.test.ts:20 check-status error']);
     expect(errors(r)[1]).toContain('expected 500 to be 404');
-    expect(errors(r)[0]).toContain('`proof.run` (`node run.mjs`) exited with 1: a test failed, or the run did');
+    expect(errors(r)[0]).toContain('`run` (`node run.mjs`) exited with 1: a test failed, or the run did');
   });
 
   it('a run that exits with 0 adds nothing', () => {
@@ -602,12 +572,12 @@ process.exit(${code});
   });
 
   it('a command that left no unit and failed: one error, with the end of its output', () => {
-    const root = project({ ...GOOD, 'skillunit.yaml': 'skill: ./skill\nproof:\n  run: "no-such-command-here --run"\n' });
+    const root = project({ ...GOOD, 'skillunit.yaml': 'skill: ./skill\nrun: "no-such-command-here --run"\n' });
     const r = run(root, { run: 'no-such-command-here --run' });
     expect(r.problems).toHaveLength(1);
     expect(r.problems[0]!.file).toBe('../skillunit.yaml');
-    expect(r.problems[0]!.line).toBe(3);
-    expect(r.problems[0]!.message).toMatch(/^`proof\.run` \(`no-such-command-here --run`\) exited with 127 and left no record in `tmp\/skill-units`: it failed before any test wrote one\. Its output:\n.*no-such-command-here.*not found/s);
+    expect(r.problems[0]!.line).toBe(2);
+    expect(r.problems[0]!.message).toMatch(/^`run` \(`no-such-command-here --run`\) exited with 127 and left no record in `tmp\/skill-units`: it failed before any test wrote one\. Its output:\n.*no-such-command-here.*not found/s);
   });
 
   it('a run that failed before any record, as a type-check does: one error, with the start of its output, and the skill folder left as it is', () => {
@@ -615,7 +585,7 @@ process.exit(${code});
     const root = project({ ...GOOD, 'skill/SKILL.md': BUILT, 'skill/other.md': '# Other\n', 'run.mjs': `console.log(${JSON.stringify(errorsOf.join('\n'))});\nprocess.exit(2);\n` });
     const r = run(root, { run: 'node run.mjs' }, { write: true });
     expect(r.problems).toHaveLength(1);
-    expect(r.problems[0]!.message).toBe(`\`proof.run\` (\`node run.mjs\`) exited with 2 and left no record in \`tmp/skill-units\`: it failed before any test wrote one. The start of its output:\n${errorsOf.slice(0, 30).join('\n')}\n… and 10 more lines`);
+    expect(r.problems[0]!.message).toBe(`\`run\` (\`node run.mjs\`) exited with 2 and left no record in \`tmp/skill-units\`: it failed before any test wrote one. The start of its output:\n${errorsOf.slice(0, 30).join('\n')}\n… and 10 more lines`);
     expect(r.files).toEqual([]);
     expect(read(root, 'skill/SKILL.md')).toBe(BUILT);
     expect(read(root, 'skill/other.md')).toBe('# Other\n');
@@ -624,7 +594,7 @@ process.exit(${code});
   it('a run that does not finish says so', () => {
     const root = project({ ...GOOD, 'run.mjs': `${script(0).replace('process.exit(0);', "process.kill(process.pid, 'SIGTERM');")}` });
     const message = errors(run(root, { run: 'node run.mjs' }))[0]!;
-    expect(message).toMatch(/`proof\.run` \(`node run\.mjs`\) (did not finish \(SIGTERM\)|exited with 143): a test failed, or the run did/);
+    expect(message).toMatch(/`run` \(`node run\.mjs`\) (did not finish \(SIGTERM\)|exited with 143): a test failed, or the run did/);
   });
 
   it('--no-run uses the units that are there, and a run that does not happen cannot fail', () => {
@@ -673,12 +643,12 @@ for (const f of files) writeFileSync(f, readFileSync(f, 'utf8').replace('# Demo\
     for (const f of ['skill/SKILL.md', 'skill/features/other.md', 'skill/third.md']) expect(read(root, f)).toContain('<!-- built -->');
   });
 
-  it('when the one run fails, runs once per file, so the error names the file it failed on and the others are formatted', () => {
+  it('when the one run fails, runs once per file to name the file it failed on and leaves disk untouched on --write', () => {
     const root = project({ ...GOOD, 'fmt.mjs': FMT, ...more('BAD.') });
     const r = run(root, { format: 'node fmt.mjs {file}' }, { write: true });
-    expect(errors(r)).toEqual([expect.stringMatching(/^\.\.\/skillunit\.yaml:\d+ - error: `proof\.format` failed on the build of features\/other\.md:\n.*features\/other\.md: cannot format$/)]);
+    expect(errors(r)).toEqual([expect.stringMatching(/^\.\.\/skillunit\.yaml:\d+ - error: `format` failed on the build of features\/other\.md:\n.*features\/other\.md: cannot format$/)]);
     expect(read(root, 'runs.txt')).toBe('3\n1\n1\n1\n');
-    expect(read(root, 'skill/third.md')).toContain('<!-- built -->');
+    expect(existsSync(join(root, 'skill/third.md'))).toBe(false);
   });
 
   it('traces a line through the formatter: the lines it moved still have their origin', () => {
@@ -692,7 +662,7 @@ for (const f of files) writeFileSync(f, readFileSync(f, 'utf8').replace('# Demo\
   it('a formatter that fails is reported, and the build is compared unformatted', () => {
     const root = project({ ...GOOD });
     const r = run(root, { format: 'exit 2 # {file}' });
-    expect(errors(r)[0]).toBe('../skillunit.yaml:2 - error: `proof.format` failed on the build of SKILL.md:\nexit 2');
+    expect(errors(r)[0]).toBe('../skillunit.yaml:1 - error: `format` failed on the build of SKILL.md:\nexit 2');
   });
 });
 
@@ -712,28 +682,22 @@ describe('the settings', () => {
     return { root, config: () => loadConfig(join(root, 'skillunit.yaml')) };
   };
 
-  it('`proof` gives a proof layer with its defaults: records in ./tmp/skill-units', () => {
-    const { root, config } = load('skill: ./skill\nproof: {}\n');
+  it('defaults units to ./tmp/skill-units', () => {
+    const { root, config } = load('skill: ./skill\n');
     expect(config().proof).toEqual({ units: join(root, 'tmp/skill-units'), cwd: root });
   });
 
-  it('reads every key', () => {
-    const { root, config } = load('skill: ./skill\nproof:\n  run: npx vitest run\n  units: out\n  format: npx prettier --write {file}\n');
+  it('reads every flat key', () => {
+    const { root, config } = load('skill: ./skill\nrun: npx vitest run\nunits: out\nformat: npx prettier --write {file}\n');
     expect(config().proof).toEqual({ run: 'npx vitest run', units: join(root, 'out'), format: 'npx prettier --write {file}', cwd: root });
   });
 
-  it('no proof, no proof layer', () => {
-    expect(load('skill: ./skill\n').config().proof).toBeUndefined();
-  });
-
-  it('rejects a wrong key, `source` and `proof.sources` among them', () => {
+  it('rejects unknown keys and removed 0.7 keys', () => {
     const fails = (yaml: string) => () => load(yaml).config();
-    expect(fails('skill: ./skill\nsource: ./src\nproof: {}\n')).toThrow(/unknown key `source` \(allowed: skill, context, model, thresholds, proof\)/);
-    expect(fails('skill: ./skill\nproof:\n  sources: [a.ts]\n')).toThrow(/unknown key `proof.sources` \(allowed: run, units, format\)/);
-    expect(fails('skill: ./skill\nproof:\n  runs: x\n')).toThrow(/unknown key `proof.runs`/);
-    expect(fails('skill: ./skill\nproof:\n  run: ""\n')).toThrow(/`proof.run` must be a command/);
-    expect(fails('skill: ./skill\nproof:\n  units: ""\n')).toThrow(/`proof.units` must be a folder/);
-    expect(fails('skill: ./skill\nproof:\n  format: prettier --write\n')).toThrow(/`proof.format` must be a command with `\{file\}`/);
-    expect(fails('skill: ./skill\nproof: 3\n')).toThrow(/`proof` must be a mapping/);
+    expect(fails('skill: ./skill\nsource: ./src\n')).toThrow(/unknown key `source` \(allowed: skill, run, units, format\)/);
+    expect(fails('skill: ./skill\nproof:\n  run: x\n')).toThrow(/`proof` was flattened/);
+    expect(fails('skill: ./skill\nrun: ""\n')).toThrow(/`run` must be a command/);
+    expect(fails('skill: ./skill\nunits: ""\n')).toThrow(/`units` must be a folder/);
+    expect(fails('skill: ./skill\nformat: prettier --write\n')).toThrow(/`format` must be a command containing `\{file\}`/);
   });
 });

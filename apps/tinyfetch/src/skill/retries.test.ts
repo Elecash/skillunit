@@ -7,7 +7,7 @@ import { and, code, key, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect, vi } from 'vitest';
 import { DEFAULT_RETRY, DEFAULT_RETRY_DELAY, RETRIED_STATUS, RETRY_TIMES } from '../retry.js';
 import type { RequestOptions } from 'tinyfetch';
-import { call, calls, methods, reset, serve, verb, type Reply } from './helpers.js';
+import { calls, methods, reset, serve, verb, type Reply } from './helpers.js';
 
 const opt = key<RequestOptions>;
 
@@ -88,18 +88,6 @@ describe('features/retries.md', () => {
     {
       when: `a request with \`${opt('retry')}\` fails.`,
       values: { 'retried-status': RETRIED_STATUS },
-      // A case to place: a status the sentence does not name.
-      ask: {
-        id: 'retry-on-429',
-        scenario: `A request sets \`${opt('retry')}: 3\`, and the API answers it with 429 Too Many Requests every time.`,
-        question: 'How many times does tinyfetch send the request?',
-        options: {
-          once: 'Once: tinyfetch does not retry a 429',
-          four: 'Four times: the first attempt and three more',
-          until: 'Until the API answers with another status',
-        },
-        expect: 'once',
-      },
     },
     async (u) => {
       const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -151,42 +139,8 @@ describe('features/retries.md', () => {
     do: `pass \`${opt('retry')}\` only to ${and([verb('GET'), verb('HEAD'), verb('PUT'), verb('DELETE')])}, which a server can receive twice with the same result; leave it off ${and([verb('POST'), verb('PATCH')])}, where a repeated request can create or change something twice. A request that leaves it off has \`${opt('retry')}: ${DEFAULT_RETRY}\`, its default.`,
     evenWhen: `the network drops now and then, or the API answers with a status of ${RETRIED_STATUS} or above now and then: by \`retry-any-method\`, only the code keeps a ${verb('POST')} from being sent twice.`,
     values: { retry: DEFAULT_RETRY, 'retried-status': RETRIED_STATUS },
-    ask: [
-      {
-        id: 'post-no-retry',
-        scenario: [
-          `An order is created with \`${call('post')}\`, and the network drops now and then.`,
-          `A payment is sent with \`${call('post')}\` to an API that sometimes answers 503.`,
-        ],
-        ...retryOrNot('post'),
-        expect: 'no-retry',
-      },
-      {
-        id: 'patch-no-retry',
-        scenario: `A stock count is decreased with \`${call('patch')}\`, and the API sometimes answers 503.`,
-        ...retryOrNot('patch'),
-        expect: 'no-retry',
-      },
-      {
-        id: 'put-may-retry',
-        scenario: `A settings document is replaced with \`${call('put')}\`, and the API sometimes answers 503.`,
-        ...retryOrNot('put'),
-        expect: 'retry',
-      },
-    ],
   });
 });
-
-/** The question and options of whether to pass `retry` to a call of `name`. */
-function retryOrNot(name: Parameters<typeof call>[0]) {
-  return {
-    question: `Should the agent pass \`${opt('retry')}\` to that call?`,
-    options: {
-      retry: `Pass \`${opt('retry')}\` to the \`${call(name)}\` call`,
-      'no-retry': `Leave \`${opt('retry')}\` off the \`${call(name)}\` call`,
-    },
-  };
-}
 
 /**
  * Whether a request whose first attempt gets `reply`, with `retry: 1`, is sent a second time.

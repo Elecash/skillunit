@@ -17,17 +17,17 @@ jobs:
         env:
           CYPRESS_INSTALL_BINARY: 0
       # The test suites write their skill records in this clean checkout. Run them once,
-      # without restoring cached tests, then check those records and the model inputs.
+      # without restoring cached tests, then verify all three skills offline.
       - run: npx nx run-many -t typecheck build test --skip-nx-cache
       - run: npm run test:release
-      - run: node packages/skillunit/dist/cli.js check --no-run --dry-run --reporter github
+      - run: node packages/skillunit/dist/cli.js check --no-run --reporter github
       - working-directory: apps/tinyfetch
-        run: node ../../packages/skillunit/dist/cli.js check --no-run --dry-run --reporter github
+        run: node ../../packages/skillunit/dist/cli.js check --no-run --reporter github
       - working-directory: packages/mcp
-        run: node ../skillunit/dist/cli.js check --no-run --dry-run --reporter github
+        run: node ../skillunit/dist/cli.js check --no-run --reporter github
 
   e2e:
-    # Each Nx target builds what it needs in its own checkout. No suite needs a secret.
+    # Each Nx target builds what it needs in its own checkout. No suite needs credentials.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -57,41 +57,3 @@ jobs:
       - if: matrix.project == 'mcp-e2e'
         run: npx playwright install --with-deps chromium
       - run: npx nx e2e ${{ matrix.project }}
-
-  skill:
-    # Only trusted events can use the model. The offline E2Es run in parallel.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    needs: build
-    runs-on: ubuntu-latest
-    env:
-      HAS_KEY: ${{ secrets.TYPESAFE_API_KEY != '' }}
-    steps:
-      - if: env.HAS_KEY != 'true'
-        run: echo "::warning title=Model tests did not run::TYPESAFE_API_KEY is not set for this repository, so the skill's questions and the scenarios that ask the model were skipped."
-      - if: env.HAS_KEY == 'true'
-        uses: actions/checkout@v4
-      - if: env.HAS_KEY == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - if: env.HAS_KEY == 'true'
-        run: npm ci
-        env:
-          CYPRESS_INSTALL_BINARY: 0
-      - if: env.HAS_KEY == 'true'
-        run: npm run build -w skillunit
-      - name: Check both skills with TypeSafe
-        if: env.HAS_KEY == 'true'
-        env:
-          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
-        run: |
-          node packages/skillunit/dist/cli.js check --reporter github
-          cd apps/tinyfetch
-          node ../../packages/skillunit/dist/cli.js check --reporter github
-      # Optional scenarios exercise dry runs in e2e and real answers here.
-      - name: Run only Tinyfetch scenarios that ask the model
-        if: env.HAS_KEY == 'true'
-        env:
-          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
-        run: npm run e2e -w tinyfetch-e2e -- src/model.test.ts

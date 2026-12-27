@@ -1,7 +1,7 @@
 // Releases `skillunit` and `@skillunit/mcp` at one version with Nx Release (see `release` in
 // nx.json and RELEASING.md). Run by .github/workflows/release.yml:
 //
-//   node tools/release.mjs --type stable|rc|beta|alpha [--dry-run]
+//   node tools/release.mjs --type stable|rc|beta|alpha [--version 1.0.0-rc.0] [--dry-run]
 //
 // The version lives in the git tag `v<version>`: the manifests say 0.0.0 in git. Nx works out the
 // next version from the conventional commits since that tag. This script writes it into the
@@ -45,8 +45,15 @@ try {
 process.exit(exitCode);
 
 async function release() {
-  const { values } = parseArgs({ options: { type: { type: 'string' }, 'dry-run': { type: 'boolean' } } });
+  const { values } = parseArgs({
+    options: {
+      type: { type: 'string' },
+      version: { type: 'string' },
+      'dry-run': { type: 'boolean' },
+    },
+  });
   const type = parseReleaseType(values.type);
+  const explicitVersion = values.version?.trim() || undefined;
   const dryRun = values['dry-run'] ?? false;
 
   say(`## Release of ${PACKAGES.map((p) => p.name).join(' and ')}: ${type}${dryRun ? ', dry run' : ''}`);
@@ -89,7 +96,7 @@ async function release() {
   }
 
   const { workspaceVersion, projectsVersionData, releaseGraph } = await releaseVersion({
-    ...versionOptions(type, current),
+    ...versionOptions(type, current, explicitVersion),
     dryRun,
     verbose: false,
     stageChanges: false,

@@ -137,6 +137,8 @@ export function discoverSkillsAndReferences(
     maxMarkdownFiles?: number;
     maxMarkdownBytes?: number;
     maxReferenceDepth?: number;
+    /** Follow outgoing Markdown links from entries. Default: true. */
+    followReferences?: boolean;
     /** Files to leave out, as if they were not there: neither read nor followed. */
     exclude?: ReadonlySet<string>;
   } = {},
@@ -144,6 +146,7 @@ export function discoverSkillsAndReferences(
   const maxFiles = options.maxMarkdownFiles ?? DEFAULT_MAX_MD_FILES;
   const maxBytes = options.maxMarkdownBytes ?? DEFAULT_MAX_MD_BYTES;
   const maxDepth = options.maxReferenceDepth ?? DEFAULT_MAX_REF_DEPTH;
+  const followReferences = options.followReferences ?? true;
   const matchEntry = options.entryMatcher ?? isStandardSkillPath;
 
   const allRepoFiles = reader.listFiles();
@@ -206,7 +209,7 @@ export function discoverSkillsAndReferences(
       referencedFrom: item.from,
     });
 
-    if (item.depth < maxDepth) {
+    if (followReferences && item.depth < maxDepth) {
       const baseDir = dirname(norm) === '.' ? '' : dirname(norm);
       const refs = extractRelativeMarkdownLinks(read.content);
       for (const ref of refs) {

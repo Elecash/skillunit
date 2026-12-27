@@ -11,7 +11,7 @@ import { nodeUnitOptions } from './unit/write.js';
 
 ownFile(import.meta.url);
 
-export const { unit, ask, setup } = createUnit<TestInfo>(it as never, {
+export const { unit, setup } = createUnit<TestInfo>(it as never, {
   ...nodeUnitOptions(),
   // Playwright takes the details of a test before its function, whose first parameter must be a
   // destructuring pattern: it says which fixtures the test needs, and this one needs none.
@@ -27,4 +27,4 @@ export const { unit, ask, setup } = createUnit<TestInfo>(it as never, {
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';
-export type { AskSpec, SetupSpec, UnitContext, UnitQuestion, UnitSpec } from './unit/index.js';
+export type { SetupSpec, UnitContext, UnitSpec } from './unit/index.js';

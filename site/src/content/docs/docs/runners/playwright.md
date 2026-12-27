@@ -33,13 +33,12 @@ npm install --save-dev skillunit
 npx skillunit init skills/my-skill
 ```
 
-Set `proof.run` in `skillunit.yaml`. In this example, `--config src/skill` tells Playwright where to discover tests. If you use a dedicated Playwright config file, point `--config` at that file and set its `testDir` to the skill test directory.
+Set `run` in `skillunit.yaml`. In this example, `--config src/skill` tells Playwright where to discover tests. If you use a dedicated Playwright config file, point `--config` at that file and set its `testDir` to the skill test directory.
 
 ```yaml
 # skillunit.yaml
 skill: ./skills/my-skill
-proof:
-  run: "npx tsc --noEmit && npx playwright test --config src/skill"
+run: "npx tsc --noEmit && npx playwright test --config src/skill"
 ```
 
 ## Writing a skill unit in Playwright Test
@@ -80,8 +79,8 @@ unit(
 Build and verify:
 
 ```sh
-npx skillunit proof --write
-npx skillunit check --dry-run
+npx skillunit check --write
+npx skillunit check
 ```
 
 ## Playwright Test-specific behavior
@@ -90,4 +89,4 @@ npx skillunit check --dry-run
 - **Skips & soft assertions:** Automatically tracks `test.skip()`, `test.fixme()`, `expect.soft`, and timeouts.
 - **Assertion counting:** Playwright's `expect` does not expose an assertion count, so a passing body proves the unit.
 
-See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for more details.
+See the full [CLI & Test Runners reference](/docs/cli/) and [CI & GitHub Actions guide](/docs/ci/) for more details.

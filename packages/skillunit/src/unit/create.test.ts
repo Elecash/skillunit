@@ -34,7 +34,7 @@ function runner(options: { skip?: boolean; only?: boolean } = {}) {
   if (options.skip !== false) fake.skip = add('skip');
   if (options.only !== false) fake.only = add('only');
   const { records, write, remove } = keyed((record, key) => ({ record, key }));
-  const { unit, ask, setup } = createUnit(fake, { write, remove });
+  const { unit, setup } = createUnit(fake, { write, remove });
   /** Runs every test that is not skipped; returns each one's error message, or `ok`. */
   const run = async () => {
     const out: string[] = [];
@@ -48,7 +48,7 @@ function runner(options: { skip?: boolean; only?: boolean } = {}) {
     }
     return out;
   };
-  return { unit, ask, setup, tests, records, run };
+  return { unit, setup, tests, records, run };
 }
 
 const noop: UnitBody<unknown> = () => {};
@@ -67,7 +67,7 @@ describe('each kind, from the keys of the spec', () => {
     expect(await r.run()).toEqual(['ok', 'ok', 'ok']);
     const [rule, fact, decision] = r.records.map((x) => x.record);
     expect(rule).toEqual({
-      skillunit: 2,
+      skillunit: 3,
       id: 'check-status',
       file: expect.stringMatching(/create\.test\.ts$/),
       line: expect.any(Number),
@@ -138,7 +138,7 @@ describe('what the body gives', () => {
     r.unit('retry-delay', { when: 'x.', value: 'y.' }, () => Promise.reject('a string'));
     expect(await r.run()).toEqual(['expected 5000 to be 10000', undefined]);
     expect(r.records.map((x) => x.record)).toEqual([
-      { skillunit: 2, id: 'default-timeout', file: expect.any(String), line: expect.any(Number), test: 'fact default-timeout: 10 seconds.', status: 'failed', error: 'expected 5000 to be 10000' },
+      { skillunit: 3, id: 'default-timeout', file: expect.any(String), line: expect.any(Number), test: 'fact default-timeout: 10 seconds.', status: 'failed', error: 'expected 5000 to be 10000' },
       expect.objectContaining({ id: 'retry-delay', status: 'failed', error: 'a string' }),
     ]);
   });
@@ -158,8 +158,6 @@ describe('what the body gives', () => {
     let finish = () => {};
     r.unit('default-timeout', { when: 'x.', value: 'y.' }, () => new Promise<void>((resolve) => (finish = resolve)));
     r.setup('timeouts', { file: 'features/timeouts.md', title: 'Timeouts', when: 'Time out a request', description: 'How long a request waits.' });
-    r.ask('which-file', { file: 'SKILL.md', scenario: 'A request hangs.', question: 'Which file?', options: { timeouts: 'timeouts', errors: 'errors' }, expect: 'timeouts' });
-    // The runner abandons the body, as on a timeout: the body has not ended, and nothing replaced the record.
     const pending = r.tests[0]!.fn({ n: 1 });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(r.records.map((x) => x.record)).toEqual([expect.objectContaining({ id: 'default-timeout', status: 'failed', error: 'the test did not finish, because it timed out or the run stopped before it ended' })]);
@@ -170,21 +168,18 @@ describe('what the body gives', () => {
     expect(r.records.map((x) => [x.record.id, x.record.status])).toEqual([
       ['default-timeout', 'passed'],
       ['timeouts', 'passed'],
-      ['which-file', 'passed'],
     ]);
   });
 
-  it('`setup()` and `ask()` write a record that says they did not finish first, then the one of how they ended, under one key', async () => {
+  it('`setup()` writes a record that says it did not finish first, then the one of how it ended, under one key', async () => {
     const tests: Registered['fn'][] = [];
     const writes: [string, string, string][] = [];
     const fake = ((_name: string, fn: Registered['fn']) => void tests.push(fn)) as RunnerIt<{ n: number }>;
-    const { setup, ask } = createUnit(fake, { write: (record, key) => void writes.push([record.id, record.status, key]) });
+    const { setup } = createUnit(fake, { write: (record, key) => void writes.push([record.id, record.status, key]) });
     setup('timeouts', { file: 'features/timeouts.md', title: 'Timeouts', when: 'Time out a request', description: 'How long a request waits.' });
-    ask('which-file', { file: 'SKILL.md', scenario: 'A request hangs.', question: 'Which file?', options: { timeouts: 'timeouts', errors: 'errors' }, expect: 'timeouts' });
     for (const t of tests) await t({ n: 1 });
-    expect(writes.map(([id, status]) => `${id} ${status}`)).toEqual(['timeouts failed', 'timeouts passed', 'which-file failed', 'which-file passed']);
+    expect(writes.map(([id, status]) => `${id} ${status}`)).toEqual(['timeouts failed', 'timeouts passed']);
     expect(writes[0]![2]).toBe(writes[1]![2]);
-    expect(writes[2]![2]).toBe(writes[3]![2]);
   });
 
   it('a failure the runner recorded first, such as a timeout, is the error of the record', async () => {
@@ -237,15 +232,20 @@ describe('what the body gives', () => {
     });
     r.unit('bad-title', { when: 'x.', value: 'y.' }, (u) => u.example('ts', 'x', 'line1\nline2'));
     r.unit('bad-blank', { when: 'x.' }, (u) => u.value('first\n\nsecond'));
-    r.unit('bad-table-heading', { target: './SKILL.md#sec' }, (u) => u.table({ headers: ['A'], rows: [['1']] }));
-    r.unit('bad-list-heading', { target: './SKILL.md#sec' }, (u) => u.list(['a']));
+    r.unit('heading-table', { target: './SKILL.md#sec' }, (u) => u.table({ headers: ['A'], rows: [['1']] }));
+    r.unit('heading-list', { target: './SKILL.md#sec' }, (u) => u.list(['a']));
+    r.unit('mixed-sync-and-table', { target: './SKILL.md#sec' }, (u) => {
+      u.syncMatch(/a/, 'a');
+      u.table({ headers: ['A'], rows: [['1']] });
+    });
 
     const res = await r.run();
     expect(res.slice(0, 3)).toEqual(['ok', 'ok', 'ok']);
     expect(res[3]).toContain('title must be a non-empty single-line string');
     expect(res[4]).toContain('has a blank line');
-    expect(res[5]).toContain('use `u.syncTable()`');
-    expect(res[6]).toContain('use `u.syncList()`');
+    expect(res[5]).toBe('ok');
+    expect(res[6]).toBe('ok');
+    expect(res[7]).toContain('cannot combine `u.table()`');
 
     expect(r.records[0]!.record).toMatchObject({
       status: 'passed',
@@ -263,6 +263,34 @@ describe('what the body gives', () => {
       status: 'passed',
       lists: [{ ordered: true, items: ['Build', 'Verify'] }],
     });
+  });
+
+  it('narrows UnitContext by spec shape at compile time and runtime', () => {
+    const r = runner();
+    r.unit('gen-only', { when: 'generated.' }, (u) => {
+      u.value('ok');
+      // @ts-expect-error GeneratedUnitContext has no `section`.
+      void u.section;
+      // @ts-expect-error GeneratedUnitContext has no `markdown`.
+      void u.markdown;
+      // @ts-expect-error GeneratedUnitContext has no `syncMatch`.
+      void u.syncMatch;
+    });
+    r.unit('marker-only', { target: './AGENTS.md' }, (u) => {
+      u.markdown('ok');
+      // @ts-expect-error TargetMarkerUnitContext has no `section`.
+      void u.section;
+      // @ts-expect-error TargetMarkerUnitContext has no `syncMatch`.
+      void u.syncMatch;
+    });
+    r.unit('heading-target', { target: './AGENTS.md#api' }, (u) => {
+      void u.section;
+      void u.syncMatch;
+      void u.markdown;
+      void u.table;
+      void u.list;
+    });
+    expect(r.tests).toHaveLength(3);
   });
 });
 
@@ -398,9 +426,10 @@ describe('a spec with a mistake', () => {
     const message = async (spec: unknown) => (await fails('a-unit', spec)).message;
     expect(await message(null)).toBe('unit `a-unit`: the spec must be an object, such as `{ when: …, do: … }`');
     expect(await message({ do: 'y.' })).toBe('unit `a-unit`: `when` is missing: a unit without `target` says when it applies');
-    expect(await message({ when: 'x.', Do: 'y.' })).toBe('unit `a-unit`: unknown key `Do` (allowed: target, when, do, value, decide, paths, unknown, evenWhen, values, ask)');
-    // `check` is not a key of a unit.
-    expect(await message({ when: 'x.', do: 'y.', check: 'forbid `/x/` in ts' } as never)).toBe('unit `a-unit`: unknown key `check` (allowed: target, when, do, value, decide, paths, unknown, evenWhen, values, ask)');
+    expect(await message({ when: 'x.', Do: 'y.' })).toBe('unit `a-unit`: unknown key `Do` (allowed: target, when, do, value, decide, paths, unknown, evenWhen, values)');
+    // `check` is not a key of a unit; `ask` gives explicit 1.0 migration guidance.
+    expect(await message({ when: 'x.', do: 'y.', check: 'forbid `/x/` in ts' } as never)).toBe('unit `a-unit`: unknown key `check` (allowed: target, when, do, value, decide, paths, unknown, evenWhen, values)');
+    expect(await message({ when: 'x.', do: 'y.', ask: { scenario: 's.', question: 'q?', expect: 'yes' } } as never)).toContain('`ask` was removed in SkillUnit 1.0');
     expect(await message({ when: '', do: 'y.' })).toBe('unit `a-unit`: `when` must be text that is not empty');
     expect(await message({ when: 'x.', do: 'one.\n\ntwo.' })).toBe('unit `a-unit`: `do` has a blank line; a label is one paragraph');
     expect(await message({ when: 'x.', do: 'y.', paths: [] })).toMatch(/`do` and `decide` are two kinds/);
@@ -422,23 +451,20 @@ describe('a spec with a mistake', () => {
 describe('a file of the skill, with setup()', () => {
   const retries = { file: 'features/retries.md', title: 'tinyfetch — retries', when: 'Retry a request that failed', description: 'tinyfetch can repeat a request that failed.' };
 
-  it('leaves a record of kind `file`, and the units and questions after it belong to it, in order', async () => {
+  it('leaves a record of kind `file`, and the units after it belong to it, in order', async () => {
     const r = runner();
     r.unit('before', { when: 'x.', do: 'y.' }, noop);
     r.setup('retries', retries);
     r.unit('retry-defaults', { when: 'x.', value: 'y.' }, noop);
-    r.ask('when-to-retry', { scenario: 's.', question: 'q?', expect: 'yes' });
     r.unit('retry-idempotent-only', { when: 'x.', do: 'y.' });
-    expect(r.tests.map((t) => t.name)).toEqual(['rule before: y.', 'file retries: tinyfetch — retries', 'fact retry-defaults: y.', 'question when-to-retry: q?', 'rule retry-idempotent-only: y.']);
-    expect(await r.run()).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
-    const [before, file, defaults, question, idempotent] = r.records.map((x) => x.record);
+    expect(r.tests.map((t) => t.name)).toEqual(['rule before: y.', 'file retries: tinyfetch — retries', 'fact retry-defaults: y.', 'rule retry-idempotent-only: y.']);
+    expect(await r.run()).toEqual(['ok', 'ok', 'ok', 'ok']);
+    const [before, file, defaults, idempotent] = r.records.map((x) => x.record);
     expect(before).not.toHaveProperty('setup');
-    expect(file).toMatchObject({ skillunit: 2, status: 'passed', kind: 'file', id: 'retries', skillFile: 'features/retries.md', title: 'tinyfetch — retries', when: 'Retry a request that failed', description: 'tinyfetch can repeat a request that failed.' });
+    expect(file).toMatchObject({ skillunit: 3, status: 'passed', kind: 'file', id: 'retries', skillFile: 'features/retries.md', title: 'tinyfetch — retries', when: 'Retry a request that failed', description: 'tinyfetch can repeat a request that failed.' });
     expect(file).not.toHaveProperty('setup');
     expect(defaults).toMatchObject({ setup: 'retries', order: 0 });
     expect(idempotent).toMatchObject({ setup: 'retries', order: 1, body: false });
-    // A question with no `file` is about the file its `setup()` declares.
-    expect(question).toMatchObject({ kind: 'question', setup: 'retries', skillFile: 'features/retries.md' });
   });
 
   it('SKILL.md gives the frontmatter and has no row in the index', async () => {
@@ -461,7 +487,8 @@ describe('a file of the skill, with setup()', () => {
       'setup `retries`: the number 3 in `title`: a file of the skill has no `values`, so its text has no number. A sentence that states a value is a unit, whose test builds it from the code',
     );
     expect(await message('retries', { ...retries, description: 'Two\nlines.' })).toBe('setup `retries`: `description` is one line');
-    expect(await message('retries', { ...retries, when: undefined })).toBe('setup `retries`: `when` must be text that is not empty');
+    expect(await message('retries', { ...retries, when: '' })).toBe('setup `retries`: `when` must be text that is not empty');
+    expect(await message('retries', { ...retries, when: undefined })).toBe('ok');
     expect(await message('retries', { ...retries, frontmatter: { name: 'x', description: 'y' } })).toBe('setup `retries`: `frontmatter` goes in the `setup()` of `SKILL.md` only');
     expect(await message('retries', { ...retries, order: 2 })).toBe('setup `retries`: unknown key `order` (allowed: file, title, when, description, frontmatter, index)');
     expect(await message('skill', { file: 'SKILL.md', title: 'T', description: 'D.', when: 'x' })).toBe('setup `skill`: `SKILL.md` is the index, so it has no row in it and no `when`');
@@ -495,85 +522,6 @@ describe('a file of the skill, with setup()', () => {
   });
 });
 
-describe('questions for the decision model', () => {
-  const question = { scenario: 'The user asks how long a request waits.', question: 'What should the agent answer?', options: { right: '10 seconds', longer: '30 seconds' }, expect: 'right' };
-
-  it('one question takes the id of its unit, and goes in the record', async () => {
-    const r = runner();
-    r.unit('default-timeout', { when: 'x.', value: '10 seconds.', values: { seconds: 10 }, ask: question }, noop);
-    expect(await r.run()).toEqual(['ok']);
-    expect(r.records[0]!.record).toMatchObject({ status: 'passed', ask: [{ id: 'default-timeout', ...question }] });
-  });
-
-  it('a list: the questions without an id take `<unit id>.2`, `<unit id>.3` by their place', async () => {
-    const r = runner();
-    const yesNo = { scenario: 'The code sets no timeout.', question: 'Does the request give up after 10 seconds?', expect: 'Yes' };
-    r.unit('default-timeout', { when: 'x.', value: 'y.', ask: [question, { ...question, id: 'timeout-per-method' }, yesNo] }, noop);
-    expect(await r.run()).toEqual(['ok']);
-    const ask = (r.records[0]!.record as { ask: { id: string; expect: string }[] }).ask;
-    expect(ask.map((q) => q.id)).toEqual(['default-timeout', 'timeout-per-method', 'default-timeout.3']);
-    expect(ask[2]).toEqual({ id: 'default-timeout.3', scenario: yesNo.scenario, question: yesNo.question, expect: 'yes' });
-  });
-
-  it('keeps several phrasings, options as a list, `none` as the answer, `with` and `section`', async () => {
-    const r = runner();
-    const q = { scenario: ['First phrasing.', 'Second phrasing.'], question: 'Which?', options: ['raise', 'off'], expect: 'none', with: ['reference.md'], section: 'Timeouts' };
-    r.unit('never-disable-timeout', { when: 'x.', do: 'y.', ask: q }, noop);
-    expect(await r.run()).toEqual(['ok']);
-    expect(r.records[0]!.record).toMatchObject({ ask: [{ id: 'never-disable-timeout', ...q }] });
-  });
-
-  it('a unit whose body fails keeps its questions in its failed record, so the report can count them', async () => {
-    const r = runner();
-    r.unit('default-timeout', { when: 'x.', value: 'y.', ask: question }, () => {
-      throw new Error('expected 5000 to be 10000');
-    });
-    expect(await r.run()).toEqual(['expected 5000 to be 10000']);
-    expect(r.records[0]!.record).toMatchObject({ status: 'failed', ask: [{ id: 'default-timeout' }] });
-  });
-
-  it('two questions of the run with one id: the second unit fails and names the first', async () => {
-    const r = runner();
-    r.unit('default-timeout', { when: 'x.', value: 'y.', ask: question }, noop);
-    r.unit('retry-delay', { when: 'x.', value: 'y.', ask: { ...question, id: 'default-timeout' } }, noop);
-    const [first, second] = await r.run();
-    expect(first).toBe('ok');
-    expect(second).toMatch(/^unit `retry-delay`: the question `default-timeout` has the id of a question of the unit `default-timeout` \(.*create\.test\.ts:\d+\); give one of them another `id`$/);
-    expect(r.records[1]!.record).toMatchObject({ id: 'retry-delay', status: 'failed', error: second });
-  });
-
-  it('says what is wrong with a question, and fails its test before the body runs', async () => {
-    const message = async (ask: unknown) => {
-      const r = runner();
-      let ran = false;
-      r.unit('a-unit', { when: 'x.', do: 'y.', ask } as UnitSpec, () => void (ran = true));
-      const [m] = await r.run();
-      expect(ran).toBe(false);
-      expect(r.records[0]!.record).toMatchObject({ status: 'failed', error: m });
-      return m;
-    };
-    const q = { scenario: 's.', question: 'q?', options: { raise: 'r', off: 'o' }, expect: 'raise' };
-    expect(await message({ ...q, expect: 'lower' })).toBe('unit `a-unit`: the question `a-unit`: `expect` is "lower", which is not an option (use one of: raise, off, none)');
-    expect(await message([q, { ...q, expect: 'lower' }])).toMatch(/^unit `a-unit`: the question `a-unit\.2`: `expect` is "lower"/);
-    expect(await message({ ...q, options: undefined, expect: 'maybe' })).toBe('unit `a-unit`: the question `a-unit`: a question without `options` is answered yes or no, so `expect` must be `yes` or `no`; got "maybe"');
-    expect(await message({ ...q, options: { raise: 'r', none: 'n' } })).toBe('unit `a-unit`: the question `a-unit`: `none` is added to every question with options; remove it from `options`');
-    expect(await message({ ...q, options: { raise: 'r' } })).toBe('unit `a-unit`: the question `a-unit`: `options` needs at least two options');
-    expect(await message({ ...q, options: ['raise', 'raise'] })).toBe('unit `a-unit`: the question `a-unit`: `options` lists a label twice');
-    expect(await message({ ...q, file: 'SKILL.md' })).toBe('unit `a-unit`: the question `a-unit`: unknown key `file` (allowed: id, scenario, question, options, expect, with, section)');
-    expect(await message({ ...q, section: [] })).toBe('unit `a-unit`: the question `a-unit`: `section` must be a heading of the built file, or a list of headings');
-    expect(await message({ ...q, scenario: [] })).toBe('unit `a-unit`: the question `a-unit`: `scenario` must be a sentence or a list of sentences');
-    expect(await message({ ...q, question: '' })).toBe('unit `a-unit`: the question `a-unit`: `question` must be text that is not empty');
-    expect(await message({ ...q, with: ['a.md', 'a.md'] })).toBe('unit `a-unit`: the question `a-unit`: `with` lists the same file twice');
-    for (const path of ['../README.md', 'features/../../.env', '/etc/hosts', 'C:\\skill\\a.md', 'features\\..\\..\\a.md']) {
-      expect(await message({ ...q, with: ['features/retries.md', path] })).toBe(`unit \`a-unit\`: the question \`a-unit\`: \`with\` lists ${path}, which is outside the skill folder; the model reads only files of the skill`);
-    }
-    expect(await message({ ...q, id: 'Two words' })).toBe('unit `a-unit`: question 1: `id` must be kebab-case, such as `retry-delay`; got "Two words"');
-    expect(await message([q, { ...q, id: 'a-unit' }])).toBe('unit `a-unit`: the question `a-unit`: two questions of the unit have this id; give one of them another `id`');
-    expect(await message([])).toBe('unit `a-unit`: `ask` is an empty list; give a question, or leave `ask` out');
-    expect(await message('What should the agent do?')).toBe('unit `a-unit`: `ask` takes a question, such as `{ scenario, question, options, expect }`, or a list of them; item 1 is "What should the agent do?"');
-  });
-});
-
 describe('a unit with no body', () => {
   it('passes, and its record says it has no body', async () => {
     const r = runner();
@@ -594,22 +542,21 @@ describe('a unit with no body', () => {
     expect(r.records[0]!.record).not.toHaveProperty('body');
   });
 
-  it('takes questions, and goes through `skip`, `only` and a loop like any unit', async () => {
+  it('goes through `skip`, `only` and a loop like any unit', async () => {
     const r = runner();
-    const ask = { scenario: 'The code uploads a file that can take two minutes.', question: 'What does the agent do?', options: { raise: 'Set `timeout` above 10000', off: 'Set `timeout: 0`' }, expect: 'raise' };
-    r.unit('never-disable-timeout', { when: 'x.', do: 'y.', ask });
+    r.unit('never-disable-timeout', { when: 'x.', do: 'y.' });
     r.unit.skip('skipped-advice', { when: 'x.', do: 'y.' });
     for (const n of [1, 2]) r.unit(`advice-${n}`, { when: 'x.', do: 'y.' });
     expect(r.tests.map((t) => t.how)).toEqual(['', 'skip', '', '']);
     expect(await r.run()).toEqual(['ok', 'ok', 'ok']);
     expect(r.records.map((x) => x.record.id)).toEqual(['never-disable-timeout', 'advice-1', 'advice-2']);
-    expect(r.records[0]!.record).toMatchObject({ body: false, ask: [{ id: 'never-disable-timeout', ...ask }] });
+    expect(r.records[0]!.record).toMatchObject({ body: false });
   });
 
   it('takes no `examples` in a spec: a block comes from the body, with `u.example`', async () => {
     const r = runner();
     r.unit('init-first', { when: 'x.', do: 'y.', examples: [{ lang: 'sh', text: 'npx skillunit init skills/my-skill' }] } as never);
-    expect(await r.run()).toEqual(['unit `init-first`: unknown key `examples` (allowed: target, when, do, value, decide, paths, unknown, evenWhen, values, ask)']);
+    expect(await r.run()).toEqual(['unit `init-first`: unknown key `examples` (allowed: target, when, do, value, decide, paths, unknown, evenWhen, values)']);
   });
 
   it('a fact with no body needs `value`, and a third argument that is not a function fails', async () => {
@@ -621,102 +568,6 @@ describe('a unit with no body', () => {
       'unit `one-client`: the third argument is the body of the test, a function; leave it out for a unit no test proves',
     ]);
     expect(r.records.map((x) => x.record.status)).toEqual(['failed', 'failed']);
-  });
-});
-
-describe('ask()', () => {
-  const question = { scenario: 'The user wants a request repeated when the server answers 503.', question: 'Which file does the agent read?', options: { retries: '`features/retries.md`', errors: '`features/errors.md`' }, expect: 'retries' };
-
-  it('resolves state at test time and never attaches the active setup', async () => {
-    const r = runner();
-    let calls = 0;
-    r.setup('demo', { file: 'demo.md', title: 'Demo', when: 'Use it', description: 'Demo.' });
-    r.ask('sync', { ...question, state: null });
-    r.ask('async', { ...question, label: 'API', state: async () => ({ count: ++calls, omit: undefined }) });
-    expect(calls).toBe(0);
-    expect(await r.run()).toEqual(['ok', 'ok', 'ok']);
-    expect(r.records[1]!.record).toMatchObject({ state: null });
-    expect(r.records[2]!.record).toMatchObject({ label: 'API', state: { count: 1 } });
-    for (const { record } of r.records.slice(1)) {
-      expect(record).not.toHaveProperty('setup');
-      expect(record).not.toHaveProperty('skillFile');
-      expect(record).toStrictEqual(JSON.parse(JSON.stringify(record)));
-    }
-  });
-
-  it('records rejected state and invalid combinations as failed questions', async () => {
-    const circular: unknown[] = [];
-    circular.push(circular);
-    for (const more of [
-      { state: undefined }, { state: circular }, { state: 1n }, { state: () => undefined },
-      { state: Symbol() }, { state: () => () => null }, { state: async () => { throw new Error('offline'); } },
-      { state: {}, file: 'demo.md' }, { state: {}, section: 'Title' }, { state: {}, with: 'all' },
-      { state: {}, label: ' ' }, { state: {}, label: 'a\nb' }, { label: 'API' },
-    ]) {
-      const r = runner();
-      r.ask('invalid', { ...question, ...more });
-      const [error] = await r.run();
-      expect(error).toMatch(/state|label|offline/);
-      expect(r.records[0]!.record).toMatchObject({ status: 'failed', kind: 'question', error });
-    }
-  });
-
-  it('leaves a record of the question, about the file it names', async () => {
-    const r = runner();
-    r.ask('which-file-for-retries', { file: 'features/index.md', ...question, with: 'features/retries.md', section: 'Files' });
-    expect(r.tests.map((t) => t.name)).toEqual(['question which-file-for-retries: Which file does the agent read?']);
-    expect(await r.run()).toEqual(['ok']);
-    expect(r.records[0]!.record).toEqual({
-      skillunit: 2,
-      id: 'which-file-for-retries',
-      file: expect.stringMatching(/create\.test\.ts$/),
-      line: expect.any(Number),
-      test: 'question which-file-for-retries: Which file does the agent read?',
-      status: 'passed',
-      kind: 'question',
-      skillFile: 'features/index.md',
-      ask: [{ id: 'which-file-for-retries', ...question, with: 'features/retries.md', section: 'Files' }],
-    });
-  });
-
-  it('without `file`, the question is about SKILL.md', async () => {
-    const r = runner();
-    r.ask('which-file-for-retries', question);
-    await r.run();
-    expect(r.records[0]!.record).toMatchObject({ kind: 'question', skillFile: 'SKILL.md' });
-  });
-
-  it('shares its ids with the questions of units, and its record key with none of them', async () => {
-    const r = runner();
-    r.unit('default-timeout', { when: 'x.', value: 'y.', ask: { ...question, id: 'which-file-for-retries' } }, noop);
-    r.ask('which-file-for-retries', question);
-    r.ask('default-timeout', question);
-    const [, second, third] = await r.run();
-    expect(second).toMatch(/^ask `which-file-for-retries`: the question `which-file-for-retries` has the id of a question of the unit `default-timeout` \(.*create\.test\.ts:\d+\); give one of them another `id`$/);
-    // A question may take the id of a unit that has no question of that id.
-    expect(third).toBe('ok');
-    expect(new Set(r.records.map((x) => x.key)).size).toBe(3);
-    expect(r.records[1]!.record).toMatchObject({ kind: 'question', status: 'failed', error: second });
-  });
-
-  it('says what is wrong, and fails its test', async () => {
-    const message = async (id: string, spec: unknown) => {
-      const r = runner();
-      r.ask(id, spec as never);
-      const [m] = await r.run();
-      return { message: m, records: r.records.map((x) => x.record) };
-    };
-    expect((await message('which-file', { ...question, expect: 'index' })).message).toBe('ask `which-file`: `expect` is "index", which is not an option (use one of: retries, errors, none)');
-    expect((await message('which-file', { ...question, file: '' })).message).toBe('ask `which-file`: `file` must be the path of a built file of the skill, such as `SKILL.md`');
-    expect((await message('which-file', { ...question, with: ['SKILL.md'] })).message).toBe('ask `which-file`: `with` lists SKILL.md, the file the question is about; remove it');
-    expect((await message('which-file', { ...question, file: '../README.md' })).message).toBe('ask `which-file`: `file` is ../README.md, which is outside the skill folder; it must be a built file of the skill, such as `SKILL.md`');
-    expect((await message('which-file', { ...question, with: '../README.md' })).message).toBe('ask `which-file`: `with` lists ../README.md, which is outside the skill folder; the model reads only files of the skill');
-    // A path that climbs and comes back stays in the folder.
-    expect((await message('which-file', { ...question, file: 'features/../SKILL.md', with: './features/retries.md' })).message).toBe('ok');
-    expect((await message('which-file', { ...question, id: 'other' })).message).toBe('ask `which-file`: unknown key `id` (allowed: file, scenario, question, options, expect, with, section)');
-    const bad = await message('Which File', question);
-    expect(bad.message).toBe('ask `Which File`: the id must be kebab-case, such as `which-file-for-retries`');
-    expect(bad.records).toEqual([]);
   });
 });
 
@@ -742,8 +593,7 @@ describe('skip, only, and the runner', () => {
     r.unit.skip('retry-delay', { when: 'x.', do: 'y.' }, noop);
     r.unit.only('default-timeout', { when: 'x.', do: 'y.' }, noop);
     r.setup('retries', { file: 'features/retries.md', title: 'Retries', when: 'Retry a request', description: 'How a request is retried.' });
-    r.ask('which-file', { file: 'SKILL.md', scenario: 'A request hangs.', question: 'Which file?', options: { timeouts: 'timeouts', errors: 'errors' }, expect: 'timeouts' });
-    expect(r.tests.map((t) => t.fn.length)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(r.tests.map((t) => t.fn.length)).toEqual([0, 0, 0, 0, 0]);
     // Playwright Test reads the source of the function: a parameter of any form, a rest one too, is refused.
     for (const t of r.tests) expect(t.fn.toString()).toMatch(/^async function\s*\(\s*\)/);
   });
@@ -752,16 +602,15 @@ describe('skip, only, and the runner', () => {
     const seen: unknown[] = [];
     const tests: ((this: unknown, ...args: unknown[]) => unknown)[] = [];
     const fake = ((_name: string, fn: (typeof tests)[number]) => void tests.push(fn)) as RunnerIt<unknown>;
-    const { unit, ask, setup } = createUnit(fake, { write: () => {}, locate: (ctx) => void seen.push(ctx) as undefined });
+    const { unit, setup } = createUnit(fake, { write: () => {}, locate: (ctx) => void seen.push(ctx) as undefined });
     const bodies: unknown[] = [];
     unit('one-client', { when: 'x.', do: 'y.' }, (_u, ctx) => void bodies.push(ctx));
-    ask('which-file', { file: 'SKILL.md', scenario: 'A request hangs.', question: 'Which file?', options: { timeouts: 'timeouts', errors: 'errors' }, expect: 'timeouts' });
     setup('retries', { file: 'features/retries.md', title: 'Retries', when: 'Retry a request', description: 'How a request is retried.' });
     const argument = { from: 'argument' };
     const self = { from: 'this' };
     for (const t of tests) await t.call(self, argument);
     for (const t of tests) await t.call(self);
-    expect(seen).toEqual([argument, argument, argument, self, self, self]);
+    expect(seen).toEqual([argument, argument, self, self]);
     expect(bodies).toEqual([argument, self]);
   });
 
@@ -784,7 +633,6 @@ describe('skip, only, and the runner', () => {
 
 describe('the `test` option', () => {
   const file = { file: 'features/retries.md', title: 'Retries', when: 'Retry a request', description: 'How a request is retried.' };
-  const question = { file: 'SKILL.md', scenario: 'A request hangs.', question: 'Which file?', options: { timeouts: 'timeouts', errors: 'errors' }, expect: 'timeouts' };
 
   /** A runner that gets the steps of each test, and runs none of them itself. */
   function stepped(options: Partial<CreateUnitOptions<{ n: number }>> = {}) {
@@ -807,19 +655,17 @@ describe('the `test` option', () => {
     return { ...made, tests, records };
   }
 
-  it('gets the runner\'s `it`, `it.skip` or `it.only`, the title, and what follows the body, for unit(), ask() and setup()', () => {
+  it('gets the runner\'s `it`, `it.skip` or `it.only`, the title, and what follows the body, for unit() and setup()', () => {
     const r = stepped();
     r.unit('one-client', { when: 'x.', do: 'y.' }, noop, 5000, 'more');
     r.unit.skip('retry-delay', { when: 'x.', value: 'y.' }, noop);
     r.unit.only('default-timeout', { when: 'x.', value: 'y.' }, noop);
     r.setup.only('retries', file);
-    r.ask.skip('which-file', question, 10);
     expect(r.tests.map((t) => [t.how, t.title, t.rest])).toEqual([
       ['', 'rule one-client: y.', [5000, 'more']],
       ['skip', 'fact retry-delay: y.', []],
       ['only', 'fact default-timeout: y.', []],
       ['only', 'file retries: Retries', []],
-      ['skip', 'question which-file: Which file?', [10]],
     ]);
   });
 
@@ -827,28 +673,25 @@ describe('the `test` option', () => {
     const r = stepped();
     r.unit('one-client', { when: 'x.', do: 'y.' }, noop);
     r.setup('retries', file);
-    r.ask('which-file', question);
     for (const t of r.tests) {
       await t.steps.start();
       await t.steps.body();
     }
     expect(r.records.map((x) => [x.id, x.status, (x as { error?: string }).error])).toEqual(
-      ['one-client', 'retries', 'which-file'].map((id) => [id, 'failed', 'the test did not finish, because it timed out or the run stopped before it ended']),
+      ['one-client', 'retries'].map((id) => [id, 'failed', 'the test did not finish, because it timed out or the run stopped before it ended']),
     );
   });
 
   it('`end(error)` writes the failed record with that error\'s message, and does not throw', async () => {
     const r = stepped();
-    r.unit('one-client', { when: 'x.', do: 'y.', ask: { scenario: 's.', question: 'q?', expect: 'yes' } }, noop);
+    r.unit('one-client', { when: 'x.', do: 'y.' }, noop);
     r.setup('retries', file);
-    r.ask('which-file', question);
     for (const t of r.tests) {
       await t.steps.start();
       await t.steps.body();
       await t.steps.end(new Error('expected 1 to equal 10000'));
     }
-    expect(r.records.map((x) => [x.id, x.status, (x as { error?: string }).error])).toEqual(['one-client', 'retries', 'which-file'].map((id) => [id, 'failed', 'expected 1 to equal 10000']));
-    expect(r.records[0]).toMatchObject({ ask: [{ id: 'one-client' }] });
+    expect(r.records.map((x) => [x.id, x.status, (x as { error?: string }).error])).toEqual(['one-client', 'retries'].map((id) => [id, 'failed', 'expected 1 to equal 10000']));
   });
 
   it('what a passed body must have done is checked by `end()`, not before', async () => {
@@ -883,8 +726,7 @@ describe('the `test` option', () => {
     r.unit('a-unit', { when: 'x.', do: 'y.', value: 'z.' }, noop);
     r.unit('no-spec', null as never, noop);
     r.setup('retries', { ...file, title: '' });
-    r.ask('which-file', { ...question, expect: 'index' });
-    for (const [i, message] of [/`do` and `value` are two kinds/, /the spec must be an object/, /`title` must be text/, /`expect` is "index"/].entries()) {
+    for (const [i, message] of [/`do` and `value` are two kinds/, /the spec must be an object/, /`title` must be text/].entries()) {
       const { steps } = r.tests[i]!;
       await expect(steps.start()).rejects.toThrow(message);
       await steps.end(new Error('the hook of the runner'));

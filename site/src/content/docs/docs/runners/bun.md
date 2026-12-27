@@ -33,13 +33,12 @@ bun add --dev skillunit typescript bun-types
 bunx skillunit init skills/my-skill
 ```
 
-Configure `proof.run` in `skillunit.yaml`. The type check catches renamed types and options:
+Configure `run` in `skillunit.yaml`. The type check catches renamed types and options:
 
 ```yaml
 # skillunit.yaml
 skill: ./skills/my-skill
-proof:
-  run: "bunx tsc --noEmit && bun test src/skill"
+run: "bunx tsc --noEmit && bun test src/skill"
 ```
 
 ## Writing a skill unit in Bun
@@ -80,14 +79,14 @@ unit(
 Build and verify:
 
 ```sh
-bunx skillunit proof --write
-bunx skillunit check --dry-run
+bunx skillunit check --write
+bunx skillunit check
 ```
 
 ## Bun-specific behavior
 
 - **Timeout argument:** A trailing argument after the body sets the Bun test timeout.
-- **Timeouts & skips:** Bun provides no test context and no way to skip a test from inside its body. Like Jest, Bun does not notify the body when a test times out; the test run still fails, and Proof fails with it.
+- **Timeouts & skips:** Bun provides no test context and no way to skip a test from inside its body. Like Jest, Bun does not notify the body when a test times out; the test run still fails, and `skillunit check` fails with it.
 - **Assertion counting:** `skillunit/bun` does not count assertions; any passing body proves its unit.
 
-See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for more details.
+See the full [CLI & Test Runners reference](/docs/cli/) and [CI & GitHub Actions guide](/docs/ci/) for more details.

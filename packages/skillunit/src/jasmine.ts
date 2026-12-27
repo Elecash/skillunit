@@ -41,7 +41,7 @@ try {
   throw new Error(`skillunit/jasmine: Jasmine did not take a reporter, the only way to see an expectation that failed. Run these specs without \`--parallel\`. Jasmine says: ${(e as Error).message}`);
 }
 
-export const { unit, ask, setup } = createUnit<JasmineContext>(
+export const { unit, setup } = createUnit<JasmineContext>(
   globalIt('jasmine', (g) => ({ it: g.it, skip: g.xit, only: g.fit })),
   {
     ...nodeUnitOptions(),
@@ -78,4 +78,4 @@ export const { unit, ask, setup } = createUnit<JasmineContext>(
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';
-export type { AskSpec, SetupSpec, UnitContext, UnitQuestion, UnitSpec } from './unit/index.js';
+export type { SetupSpec, UnitContext, UnitSpec } from './unit/index.js';

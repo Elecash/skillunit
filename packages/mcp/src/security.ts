@@ -8,7 +8,8 @@ export const MAX_EXCERPT_BYTES = 8 * 1024;
 export const MAX_EXCERPT_LINES = 60;
 export const MAX_FILE_READ_BYTES = 256 * 1024;
 
-const SECRET_FILE_PATTERNS: RegExp[] = [
+/** Patterns blocked in any path segment regardless of file extension. */
+const ALWAYS_SENSITIVE_SEGMENT_PATTERNS: RegExp[] = [
   /^\.env($|\.)/i,
   /\.pem$/i,
   /\.key$/i,
@@ -19,18 +20,83 @@ const SECRET_FILE_PATTERNS: RegExp[] = [
   /^\.npmrc$/i,
   /^\.netrc$/i,
   /^\.pypirc$/i,
-  /^credentials(\..+)?$/i,
-  /(^|[._-])(secret|secrets|token|tokens|apikey|api_key|private[_-]?key)([._-]|$)/i,
 ];
+
+/** Filename heuristics applied only to non-source/non-doc files (fail-closed on data/config/unknown/extensionless files). */
+const HEURISTIC_SECRET_FILENAME =
+  /(^|[._-])(secret|secrets|token|tokens|apikey|api_key|private[_-]?key|credentials?)([._-]|$)/i;
+
+/** Standard source code and documentation extensions exempt from filename keyword heuristics. */
+const NON_CREDENTIAL_EXTENSIONS = new Set([
+  '.ts',
+  '.tsx',
+  '.mts',
+  '.cts',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.md',
+  '.mdx',
+  '.rst',
+  '.adoc',
+  '.py',
+  '.go',
+  '.rs',
+  '.java',
+  '.kt',
+  '.kts',
+  '.rb',
+  '.php',
+  '.cs',
+  '.c',
+  '.h',
+  '.cc',
+  '.cpp',
+  '.hpp',
+  '.swift',
+  '.scala',
+  '.ex',
+  '.exs',
+  '.erl',
+  '.hs',
+  '.lua',
+  '.vue',
+  '.svelte',
+  '.astro',
+  '.css',
+  '.scss',
+  '.sass',
+  '.less',
+  '.html',
+  '.htm',
+  '.sql',
+  '.graphql',
+  '.gql',
+  '.proto',
+  '.svg',
+]);
+
+function fileExtensionLower(filename: string): string {
+  const dot = filename.lastIndexOf('.');
+  if (dot <= 0) return '';
+  return filename.slice(dot).toLowerCase();
+}
 
 export function isSensitivePath(relPath: string): boolean {
   const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
   const segments = normalized.split('/').filter(Boolean);
   for (const seg of segments) {
     if (seg === '.git') return true;
-    for (const pattern of SECRET_FILE_PATTERNS) {
+    for (const pattern of ALWAYS_SENSITIVE_SEGMENT_PATTERNS) {
       if (pattern.test(seg)) return true;
     }
+  }
+  const fileName = segments.at(-1);
+  if (!fileName) return false;
+  if (HEURISTIC_SECRET_FILENAME.test(fileName)) {
+    const ext = fileExtensionLower(fileName);
+    if (!NON_CREDENTIAL_EXTENSIONS.has(ext)) return true;
   }
   return false;
 }
@@ -49,10 +115,12 @@ export function normalizeAllowedRoots(roots: string[]): string[] {
   return resolved;
 }
 
-const isInside = (root: string, path: string): boolean => {
+export const isInsidePath = (root: string, path: string): boolean => {
   const rel = relative(root, path);
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 };
+
+const isInside = isInsidePath;
 
 function realpathOrNull(path: string): string | null {
   try {
@@ -166,7 +234,7 @@ export function validateCommitRef(commit: string): string {
  * git writes nothing: no fsmonitor hook, and no opportunistic index refresh (which would write
  * `.git/index` and run the `post-index-change` hook).
  */
-const GIT_SAFE_OPTIONS = ['-c', 'core.fsmonitor=false', '--no-optional-locks'] as const;
+export const GIT_SAFE_OPTIONS = ['-c', 'core.fsmonitor=false', '--no-optional-locks'] as const;
 
 /**
  * The variables that tie git to one repository, as `git rev-parse --local-env-vars` lists them.
@@ -191,7 +259,7 @@ const GIT_REPOSITORY_ENV = [
   'GIT_COMMON_DIR',
 ] as const;
 
-function gitEnv(): NodeJS.ProcessEnv {
+export function gitEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const name of GIT_REPOSITORY_ENV) delete env[name];
   return env;

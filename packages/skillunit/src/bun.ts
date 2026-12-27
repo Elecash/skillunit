@@ -10,11 +10,11 @@ import { nodeUnitOptions } from './unit/write.js';
 
 ownFile(import.meta.url);
 
-export const { unit, ask, setup } = createUnit<undefined>(
+export const { unit, setup } = createUnit<undefined>(
   it as never,
   nodeUnitOptions({ updateHint: 'Set `SKILLUNIT_WRITE=1` when running `bun test` to update it.' }),
 );
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';
-export type { AskSpec, SetupSpec, UnitContext, UnitQuestion, UnitSpec } from './unit/index.js';
+export type { SetupSpec, UnitContext, UnitSpec } from './unit/index.js';

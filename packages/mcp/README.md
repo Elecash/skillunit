@@ -1,9 +1,6 @@
 # @skillunit/mcp
 
-A local MCP server that helps a coding agent audit the agent skills (`SKILL.md`) or instruction
-files (`CLAUDE.md`, `AGENTS.md`) of a checkout against its code. The agent finds what the docs get
-wrong; the server checks that each finding cites real lines, and shows the findings once, in an MCP
-App where the user accepts or skips each one.
+A local, read-only MCP server and review UI that helps a coding agent audit agent skills (`SKILL.md`) or instruction files (`CLAUDE.md`, `AGENTS.md`) against the repository's code. The agent finds where docs contradict code; the server checks that every finding cites real lines, and shows them once so you can accept or skip each one before your agent edits anything.
 
 ## Run it
 
@@ -13,9 +10,7 @@ Add it to your coding agent:
 npx add-mcp @skillunit/mcp --name skillunit-audit
 ```
 
-The same command works for every agent, Claude Desktop, Antigravity and Windsurf included. To
-name the agent, add `-a <agent> -y`, as in `-a claude-desktop -y`. Or add it to your MCP client
-by hand:
+The same command works for Claude Code, Codex, Cursor, VS Code, Gemini CLI, Antigravity, Claude Desktop, Windsurf, and any MCP client. To target a specific client, add `-a <agent> -y` (for example `-a claude-desktop -y`). Or configure it manually:
 
 ```json
 {
@@ -28,28 +23,17 @@ by hand:
 }
 ```
 
-From a clone of this repository, build it with `npx nx run mcp:build` and use
-`node packages/mcp/bin/skillunit-mcp.js` as the command.
+From a clone of this repository, build with `npm run build -w @skillunit/mcp` and run `node packages/mcp/bin/skillunit-mcp.js`.
 
 ## Which checkout it reads
 
-The agent passes `root`, the absolute path of the repository it works in, to every tool. The
-server decides on every call:
+The agent passes `root`, the absolute path of the repository it works in, to every tool. The server decides on every call:
 
-1. With folders you named with `--root <dir>`, repeatable, or `SKILLUNIT_MCP_ROOTS`, a
-   comma-separated list: a `root` inside them is read, a Git repository or not, and a `root`
-   outside them is refused. With no `root`, the one folder is read when it is a Git repository;
-   otherwise the call asks the agent for `root`.
-2. With no folder named, a `root` is read when it is inside a Git repository and is neither your
-   home folder nor `/`.
-3. With no `root`: the host's workspace root, when the host gives exactly one (`roots/list`,
-   `file:` URIs only); else the folder the server starts in, with the checks of line 2. Else the
-   call fails, says why, and asks the agent for `root`. The server reads no folder.
+1. With folders named via `--root <dir>` (repeatable) or `SKILLUNIT_MCP_ROOTS` (comma-separated): any `root` inside them is read (Git repository or not), and any `root` outside them is refused. Without `root`, a single configured Git folder is used; otherwise the server asks the agent for `root`.
+2. Without configured roots, a passed `root` is read when it is inside a Git repository and is neither your home folder nor `/`.
+3. Without `root`: the host's single workspace root (`roots/list`, `file:` URIs only), then the working directory (if inside a Git repository and not home or `/`). Otherwise the call refuses and asks the agent for `root`.
 
-`audit_start` says who named the checkout, in `rootSource`: `user`, `agent`, `host` or `cwd`.
-
-`--root` is optional. Use it to confine the server to some folders, or to fix one repository for
-every call:
+`audit_start` reports who named the checkout in `rootSource`: `user`, `agent`, `host`, or `cwd`.
 
 ```json
 {
@@ -71,109 +55,43 @@ Audit the skills in this repository against the code with the SkillUnit Audit to
 Follow the method that audit_start returns, and show me the review at the end.
 ```
 
-The agent's skill for this server is in [`skills/audit`](https://github.com/Elecash/skillunit/blob/main/skills/audit/SKILL.md), built
-from the tests in `src/skill`.
+The agent's skill for this server lives in [`skills/audit`](https://github.com/Elecash/skillunit/blob/main/skills/audit/SKILL.md), built from the tests in `src/skill`.
 
 ## Tools
 
-- `audit_start({ root?, hints?, paths?, exclude?, sample?, seed? })`: the head commit, whether
-  the tree is dirty, the skills (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with
-  their reference files, how many passages of each audited file are tied by markers or build,
-  statically matched by a declared `#heading` target (not run), or have unknown protection, the
-  method, and hints from a **JS/TS-only** static scan, which are unverified leads (in non-JS/TS
-  repositories, `hints.problems` notes that static hints do not apply so the agent audits claims by
-  reading the code directly). By default the agent audits skills, or `CLAUDE.md` and `AGENTS.md` if
-  the checkout has no `SKILL.md`. For partial audits or large doc sets (hundreds of linked notes),
-  pass `paths` (exact files, folders, or globs like `docs/notes/**/*.md`), `exclude` (files,
-  folders, or globs to leave out, e.g. recently audited notes), and/or `sample` (with optional
-  `seed`) to pick `N` candidate Markdown files at random; `selection.files` lists the chosen files.
-- `audit_check({ root?, findings, auditedFiles? })`: checks 1 to 50 findings against the checkout
-  as it is now. Every finding cites the document and quotes its text, and can carry an optional
-  `severity` for triage (`blocking`, `degraded`, or `harmless`). A `contradiction` also requires a
-  code citation and quote. For `needs_runtime`, the code citation and quote are optional as a pair.
-  The latter needs investigation and cannot be accepted as a fix. Pass `auditedFiles` (e.g.
-  `selection.files`) when checking findings in scoped or sampled Markdown files outside standard
-  entries.
-- `audit_review({ root?, findings, notChecked?, auditedFiles? })`: checks the findings the same way
-  and returns the review: each finding (sorted `blocking` → `degraded` → `harmless` when severities
-  are set) with its lines, the diff of each fix, one entry per file, what was not checked, `stats`
-  (stale-file share across audited files and counts by severity), the passage protection summary for
-  the audited documents, and a review ID. The agent calls it once, at the end, also when there are
-  no findings, passing the audited paths (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`, or
-  `selection.files`) in `auditedFiles` so clean audits, stale-file percentages, and Protect options
-  stay scoped to what was audited (omitting `auditedFiles` preserves legacy inference; passing `[]`
-  selects no documents). It opens the App when the host supports MCP Apps (with severity badges and
-  a severity filter bar); the text result is the same review as Markdown.
+- `audit_start({ root?, hints?, paths?, exclude?, sample?, seed? })`: returns the head commit, dirty status, discovered skills (`SKILL.md`) and instruction files (`CLAUDE.md`, `AGENTS.md`) with their references, passage protection counts per audited file (tied by markers or build, statically matched declared `#heading` targets, or protection unknown), the audit method, and optional leads from a JS/TS-only static scan (`import/invalid-subpath`, `import/missing-export`, `mcp/catalog-omission`, `mcp/enum-omission`). For scoped or large repositories, pass `paths`, `exclude`, or `sample` (with optional `seed`); `selection.files` lists the exact audited set, and scoped hints never inspect excluded or unsampled Markdown files.
+- `audit_check({ root?, findings, auditedFiles? })`: checks 1 to 50 findings against the current checkout. Every finding cites and quotes the document and may set `severity` (`blocking`, `degraded`, or `harmless`). A `contradiction` also requires a code citation and quote. `needs_runtime` flags claims that require running code and cannot be accepted as a direct fix. Pass `auditedFiles` (such as `selection.files`) for scoped audits.
+- `audit_review({ root?, findings, notChecked?, auditedFiles? })`: validates findings the same way and returns the review with findings sorted `blocking` → `degraded` → `harmless` when severities are set, per-file unified diffs, `notChecked`, `stats` (stale-file share and severity counts), passage protection summary, and a deterministic `reviewId`. Call it once at the end, including when there are zero findings, passing `auditedFiles`. Opens the MCP App when the host supports it; the text output renders the same review as Markdown.
 
-In the App, the user accepts or skips each contradiction. The available outcomes depend on the accepted fixes and remaining passages.
+## Outcomes and Verify · Sync · Generate handoff
 
-- **Fix & protect**, the default: apply the fixes and add SkillUnit tests for them.
-- **Fix & protect all**: the same, then tie to a test every other eligible passage the code backs,
-  in the audited files the user checks. Skipped findings and any passages overlapping them are
-  excluded. It takes longer.
-- **Fix only** applies the accepted Markdown edits. If a finding has no replacement, the agent writes the correction for the cited lines.
-- **Leave unchanged**: send nothing.
+In the review UI, accept or skip each contradiction, then pick an outcome:
 
-Proceed sends one message to the agent: it checks the findings again with `audit_check`, applies
-the accepted replacements, leaves skipped findings and their passages untouched (applying only the
-approved edit if a passage also contains a skipped issue), inspects existing tests before adding
-new ones, and adds the tests the outcome asks for. The server checks citations. Review the wording yourself.
-With Fix & protect, the agent also checks the corrected passages against the code.
+- **Fix & protect** (default): apply the accepted fixes and add SkillUnit tests for them.
+- **Fix & protect all**: apply accepted fixes, then tie remaining eligible code-backed passages in the selected files to SkillUnit tests (excluding skipped findings and passages overlapping them).
+- **Fix only**: apply accepted Markdown edits without adding dependencies to the repo.
+- **Leave unchanged**: finish without editing any files.
 
-After Fix & protect, Fix only or Leave unchanged, the last screen lists the audited files with
-eligible passages under **Protection unknown**, each with a checkbox, and **Protect the rest** sends
-one more message for the checked ones (still excluding passages overlapping skipped findings, and
-hiding the section when none remain). With no finding, the review shows the same list and
-**Protect all**. Files with statically detected `#heading` targets are shown under **Declared
-targets (not run)** so repeat audits avoid suggesting duplicate tests without claiming the tests
-passed. For each uncovered passage, the agent inspects existing tests first, then uses a zero-comment
-`#heading` target (`u.syncRegion()` for executable `#region` code examples, `u.syncTable()` /
-`u.syncList()` / `u.syncCodeBlock()` / `u.syncMatch()` for wholly code-derived structures, or
-`u.section` assertions for hand-written prose), an inline or table/list marker slot when there is
-no dedicated heading, or a declared unit with no body when no test checks the behaviour yet; advice
-and links stay untied. When the host cannot take a message, the App shows it to copy.
+Proceed sends one self-contained message to your agent (or displays it to copy if the host cannot take a follow-up message). It re-verifies citations via `audit_check`, applies only accepted edits while leaving skipped passages untouched, inspects existing tests before adding new ones, and protects passages using SkillUnit's Verify, Sync, and Generate workflow:
+
+1. Verify hand-written prose with `#heading` targets and `u.section` assertions.
+2. Sync executable `#region` examples (`u.syncRegion()`), inline values (`u.syncMatch()`), tables (`u.syncTable()`), lists (`u.syncList()`), or code blocks (`u.syncCodeBlock()`).
+3. Generate code-derived `#heading` sections (`u.table()`, `u.list()`, `u.example()`, `u.markdown()`) or standalone companion reference files (`setup()`).
+4. Use inline slots (`<!-- su:id -->value<!-- /su -->`) with `u.value()` when no dedicated heading exists.
+5. Leave advice, design rationale, and links untied.
 
 ## What it counts (and limits of static detection)
 
-The server splits each audited file into passages: paragraphs, top-level list items, tables and
-code blocks. It reports three distinct states without running repository code:
+The server splits each audited file into passages (paragraphs, top-level list items, tables, and code blocks) and reports three states without executing project code:
 
-- **Tied by markers or build**: every line of the passage sits inside a SkillUnit marker block
-  (`<!-- skillunit:start id -->` … `<!-- skillunit:end id -->` or `<!-- su:start/end -->`),
-  contains an inline `<!-- su:id -->...<!-- /su -->` slot, is a marked table/list slot, or sits in
-  a file SkillUnit built (`<!-- Built by SkillUnit ... -->`).
-- **Declared heading target (not run)**: a bounded, read-only AST scan of local JS/TS test files
-  that explicitly import `unit` from a `skillunit/*` runner entry found an unambiguous literal
-  `target: "./path.md#heading"` (including `#parent/child` for duplicate headings) with a specific
-  sync or element check (`u.syncMatch` with a literal pattern, `u.syncCodeBlock`, `u.syncRegion`,
-  `u.syncTable`, `u.syncList`, `u.section.table`, `u.section.codeBlocks`, `u.section.listItems`, or
-  a write-always section unit) matching that passage. Because the server never executes tests, this
-  is evidence of a declared target only — run your test suite to verify it passes.
-- **Protection unknown**: no marker, build line, or specific literal heading target was detected
-  statically.
-
-The scan considers up to 200 local JS/TS test files, prioritizing paths containing `skill`.
-For `u.syncMatch`, it can recognize literal text and simple patterns with a single `\d+` or
-`[0-9]+` between literal strings. More complex patterns can leave protection unknown even
-when a test exists.
-
-Comments, unrelated `unit()` functions without a `skillunit/*` import,
-`unit.skip`, dynamic targets (template interpolations or variables), ambiguous duplicate headings,
-and tests outside the bounded local JS/TS scan are ignored. Section-wide reads (`u.section.text`,
-`u.section.codes()`, `u.section.urls()`) are surfaced in **Declared targets (not run)** so the
-agent inspects and reuses the existing test, without marking every passage in the section as
-protected.
+- **Tied by markers or build**: inside a SkillUnit block marker (`<!-- su:start/end -->` or `<!-- skillunit:start/end -->`), containing an inline `<!-- su:id -->...<!-- /su -->` slot, or in a file generated by `setup()` (`<!-- Built by SkillUnit ... -->`).
+- **Declared heading target (not run)**: a bounded, read-only AST scan (up to 200 local JS/TS test files importing `unit` from a `skillunit/*` entry) found an unambiguous literal `target: "./file.md#heading"` with a specific sync, section-write (`u.value`, `u.markdown`, `u.table`, `u.list`, `u.example`), or element check matching that passage. Because the server never runs tests, this shows a declared target only; run your test suite or `skillunit check` to verify it passes.
+- **Protection unknown**: no marker, build banner, or specific literal heading target was detected statically.
 
 ## What it does not do
 
-- It does not run, import, install in or write to the checkout. It reads files and runs
-  `git rev-parse`, `git status` and `git ls-files`, with the repository's fsmonitor hook off.
-- It does not audit skill files git ignores: `audit_start` lists them apart, since a fix or a test
-  there would not reach a clean clone.
-- It keeps nothing between calls: no sessions. The same findings give the same review in any
-  server process.
-- It reads no credential files (`.env`, keys, `.npmrc` and the like), and no folder but the
-  checkout it decides on each call, as above.
-- It makes no network or model calls. Your agent's host may send tool results to its own model.
-- It does not edit files, write tests or decide what to fix. The agent does, after the user
-  chooses.
+- Never executes, imports, installs into, or writes to your checkout. Runs only read-only `git rev-parse`, `git status`, and `git ls-files` with `core.fsmonitor=false`.
+- Never audits gitignored skill or instruction files (`audit_start` lists them separately).
+- Never keeps state or sessions across calls.
+- Never reads credential files (`.env`, private keys, `.npmrc`, etc.) or paths outside the active checkout.
+- Makes no network or LLM API calls.

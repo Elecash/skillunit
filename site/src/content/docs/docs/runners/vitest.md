@@ -33,13 +33,12 @@ npm install --save-dev skillunit
 npx skillunit init skills/my-skill
 ```
 
-Point `proof.run` in `skillunit.yaml` at your TypeScript type-check followed by your skill test files. Running `tsc --noEmit` first ensures renamed options and types fail the proof, since Vitest strips types at runtime:
+Point `run` in `skillunit.yaml` at your TypeScript type-check followed by your skill test files. Running `tsc --noEmit` first ensures renamed options and types fail the check, since Vitest strips types at runtime:
 
 ```yaml
 # skillunit.yaml
 skill: ./skills/my-skill
-proof:
-  run: "npx tsc --noEmit && npx vitest run src/skill"
+run: "npx tsc --noEmit && npx vitest run src/skill"
 ```
 
 ## Writing a skill unit in Vitest
@@ -80,8 +79,8 @@ unit(
 Build and verify the skill:
 
 ```sh
-npx skillunit proof --write
-npx skillunit check --dry-run
+npx skillunit check --write
+npx skillunit check
 ```
 
 ## Vitest-specific behavior
@@ -89,6 +88,6 @@ npx skillunit check --dry-run
 - **Assertion counting:** `skillunit/vitest` counts assertions made with Vitest's `expect` (including `expect.soft` and the test context's `ctx.expect`). Assertions inside `beforeEach` do not count.
 - **Context & timeout:** The unit body receives Vitest's test context as its second argument; a trailing argument sets the Vitest timeout.
 - **Failure & skip detection:** Automatically handles thrown errors, `ctx.skip()`, `expect.soft`, and timeouts.
-- **Using `node:assert` instead of `expect`:** If your Vitest suite asserts with `node:assert`, build a custom helper with `createUnit(it)` from `skillunit/unit` without `assertions` (see [Any other runner](/docs/proof/#any-other-runner)).
+- **Using `node:assert` instead of `expect`:** If your Vitest suite asserts with `node:assert`, build a custom helper with `createUnit(it)` from `skillunit/unit` without `assertions` (see [Any other runner](/docs/cli/#any-other-runner)).
 
-See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for next steps.
+See the full [CLI & Test Runners reference](/docs/cli/) and [CI & GitHub Actions guide](/docs/ci/) for next steps.

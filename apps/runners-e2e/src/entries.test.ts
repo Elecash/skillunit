@@ -17,7 +17,7 @@ function left(entry: string, units: string, run?: (file: string) => string) {
   const file = fileOf(runner, 'entry');
   const text = `${runner.entry === 'cypress' ? '' : "import assert from 'node:assert/strict';"}\n${runner.globals ?? ''}\nimport { setup, unit } from './skillunit.js';\nconst wait = (ms) => new Promise((done) => setTimeout(done, ms));\nconst spec = { when: 'x.', do: 'y.' };\n${SETUP}\n${units}\n`;
   const project = new Project(runner, { file, text, ...(run ? { run: run(file) } : {}) });
-  const result = project.run('proof', '--write');
+  const result = project.run('check', '--write');
   const records = project.records();
   records.delete('tinylib');
   return { project, result, all: Object.fromEntries([...records].map(([id, r]) => [id, r.status === 'failed' ? `failed: ${r.error!.split('\n')[0]}` : r.status])) };
@@ -138,7 +138,7 @@ for (const runner of runners) {
         const file = fileOf(runner, 'entry');
         project.write(`__snapshots__/${file}.snap`, '// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing\n\nexports[`rule snapshot: y. 1`] = `"before"`;\n');
         project.edit('skillunit.yaml', '"exit 1"', JSON.stringify(`${runner.run(file)} --ci`));
-        const again = project.run('proof', '--write');
+        const again = project.run('check', '--write');
         expect(again.code).toBe(1);
         expect(project.records().get('snapshot')).toMatchObject({ status: 'failed', error: expect.stringContaining('expect(received).toMatchSnapshot()') });
         return;
@@ -168,9 +168,9 @@ describe.skipIf(skipped(cypress))('skillunit/cypress, what only a browser has', 
   it('a body made only of commands: its unit passes, and when the code is wrong it has the message of the assertion', () => {
     const file = fileOf(cypress, 'entry');
     const project = new Project(cypress, { file, text: `import { DEFAULT_TIMEOUT, resolveTimeout } from 'tinylib';\nimport { setup, unit } from './skillunit.js';\n${SETUP}\nunit('commands', { when: 'x.', do: 'y.' }, () => {\n  cy.wrap(null).then(() => resolveTimeout()).should('equal', DEFAULT_TIMEOUT);\n});\n` });
-    expect(project.run('proof', '--write').code).toBe(0);
+    expect(project.run('check', '--write').code).toBe(0);
     project.edit('src/index.js', 'options.timeout ?? DEFAULT_TIMEOUT', 'options.timeout ?? 1');
-    const run = project.run('proof');
+    const run = project.run('check');
     expect(run.code).toBe(1);
     expect(run.report.proof.units[0]).toMatchObject({ id: 'commands', state: 'failed', error: 'expected 1 to equal 10000' });
     expect(errors(run).map((p) => p.message).join('\n')).not.toContain('left no record of it');
@@ -183,7 +183,7 @@ describe.skipIf(skipped(cypress))('skillunit/cypress, what only a browser has', 
     const project = new Project(cypress, { file, text: units });
     project.write('cypress/support/shared.js', shared);
     if (config) project.write('cypress.config.js', config(project.read('cypress.config.js')));
-    const run = project.run('proof', '--write');
+    const run = project.run('check', '--write');
     const text = project.read(file);
     return { project, run, file, text, of: (id: string) => [project.records().get(id)!.file, project.records().get(id)!.line] };
   };
@@ -211,7 +211,7 @@ describe.skipIf(skipped(cypress))('skillunit/cypress, what only a browser has', 
   it('with no plugin, the run fails and says which task is missing', () => {
     const project = new Project(cypress);
     project.write('cypress.config.js', project.read('cypress.config.js').replace('skillunit(on, config);', ''));
-    const run = project.run('proof', '--write');
+    const run = project.run('check', '--write');
     expect(run.code).toBe(1);
     expect(errors(run)[0].message).toContain("`cy.task('skillunit:write')` failed");
   });

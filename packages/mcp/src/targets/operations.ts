@@ -60,6 +60,9 @@ function syncOperation(method: string, args: readonly ts.Expression[]): StaticOp
     }
     case 'value':
     case 'markdown':
+    case 'table':
+    case 'list':
+    case 'example':
       return { kind: 'section-write' };
   }
 }

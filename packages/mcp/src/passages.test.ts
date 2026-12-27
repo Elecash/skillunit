@@ -1,11 +1,9 @@
 // The passages of a skill file, and which a block ties to a test: one fixture per rule.
-import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUILT_LINE, MARKER, MARKER_PREFIX, SU_COMMENT, passageSummary, passagesOf, type Passage } from './passages.js';
-import { FENCE } from './markdown-utils.js';
-import { ATX_HEADING, slugifyHeading } from './targets/sections.js';
-import { TARGET_HEADING } from './targets/unit-calls.js';
+import { ATX_HEADING, FENCE, TARGET_HEADING, slugifyHeading } from './markdown.js';
 import { cleanUp, fixture } from './testing/fixture.js';
 
 afterEach(cleanUp);
@@ -152,23 +150,12 @@ describe('passageSummary', () => {
   });
 });
 
-describe('the marker grammar', () => {
-  // `@skillunit/mcp` does not depend on `skillunit`: the expressions are copied, and must stay the same.
-  const core = (file: string) => readFileSync(new URL(`../../skillunit/src/units/${file}`, import.meta.url), 'utf8');
-
-  it('ties passages with su inline, table column, list, and su:start/end block markers', () => {
+describe('shared @skillunit/markdown grammar', () => {
+  it('ties passages with inline value slots and su:start/end block markers', () => {
     const md = [
       '# CLI',
       '',
       'Supports <!-- su:count -->29<!-- /su --> types.',
-      '',
-      '| Command <!-- su:cmds --> | Purpose |',
-      '| --- | --- |',
-      '| `init` | Initialize |',
-      '',
-      '<!-- su:steps -->',
-      '1. `model_list` — list models',
-      '2. `model_info` — inspect model',
       '',
       '<!-- su:start caveat -->',
       'Known limitation.',
@@ -179,30 +166,28 @@ describe('the marker grammar', () => {
     const passages = passagesOf(md);
     expect(passages.map((p) => [p.kind, p.tied])).toEqual([
       ['prose', true],
-      ['table', true],
-      ['list-item', true],
-      ['list-item', true],
       ['prose', true],
       ['prose', false],
     ]);
   });
 
-  it('is the core’s', () => {
-    expect(core('targets.ts')).toContain(`const MARKER = ${MARKER};`);
-    expect(core('targets.ts')).toContain(`const MARKER_PREFIX = ${MARKER_PREFIX};`);
-    expect(core('targets.ts')).toContain(`const SU_COMMENT = ${SU_COMMENT};`);
-    expect(core('headings.ts')).toContain(`const FENCE = ${FENCE};`);
+  it('rejects unclosed inline slots cleanly', () => {
+    const md = ['<!-- su:steps -->', '1. `model_list` — list models'];
+    const root = fixture({ 'skills/widget/references/list.md': md.join('\n') });
+    const [list] = passageSummary(root, ['skills/widget/references/list.md']);
+    expect(list?.tied).toBe(0);
+    expect(list?.error).toContain('unclosed inline slot steps');
   });
 
-  it('marks a built file with the core’s line', () => {
-    const contract = readFileSync(new URL('../../skillunit/src/unit/contract.ts', import.meta.url), 'utf8');
-    expect(contract).toContain(`export const BUILT_LINE = ${JSON.stringify(BUILT_LINE)};`);
-    expect(contract).toContain(`const TARGET_HEADING = ${TARGET_HEADING};`);
-  });
-
-  it('keeps heading slug semantics aligned with the core', () => {
-    expect(core('sections.ts')).toContain(`const ATX_HEADING = ${ATX_HEADING};`);
+  it('shares heading slug, marker, and target heading rules from @skillunit/markdown', () => {
+    expect(MARKER.test('<!-- su:start demo -->')).toBe(true);
+    expect(MARKER_PREFIX.test('<!-- su:start demo -->')).toBe(true);
+    expect(SU_COMMENT.source).toContain('su:');
+    expect(FENCE.test('```ts')).toBe(true);
+    expect(ATX_HEADING.test('## Export formats')).toBe(true);
+    expect(TARGET_HEADING.test('configuración/ejemplos')).toBe(true);
     expect(slugifyHeading('Export formats')).toBe('export-formats');
     expect(slugifyHeading('Keep `SKILL.md` in sync (zero config)')).toBe('keep-skillmd-in-sync-zero-config');
+    expect(slugifyHeading('Configuración inicial')).toBe('configuración-inicial');
   });
 });

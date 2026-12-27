@@ -29,16 +29,15 @@ npm install --save-dev skillunit
 npx skillunit init skills/my-skill
 ```
 
-Jest must run in **ESM mode** so it can load `skillunit/jest`. Set `proof.run` in `skillunit.yaml`:
+Jest must run in ESM mode so it can load `skillunit/jest`. Set `run` in `skillunit.yaml`:
 
 ```yaml
 # skillunit.yaml
 skill: ./skills/my-skill
-proof:
-  run: "NODE_OPTIONS=--experimental-vm-modules npx jest src/skill"
+run: "NODE_OPTIONS=--experimental-vm-modules npx jest src/skill"
 ```
 
-If you configure a TypeScript transform for Jest and write `.ts` tests, prepend `npx tsc --noEmit &&` so renamed options and types fail the proof.
+If you configure a TypeScript transform for Jest and write `.ts` tests, prepend `npx tsc --noEmit &&` so renamed options and types fail the check.
 
 ## Writing a skill unit in Jest
 
@@ -76,14 +75,14 @@ unit(
 Build and verify:
 
 ```sh
-npx skillunit proof --write
-npx skillunit check --dry-run
+npx skillunit check --write
+npx skillunit check
 ```
 
 ## Jest-specific behavior
 
 - **ESM required:** Run Jest with `NODE_OPTIONS=--experimental-vm-modules npx jest` and install `@jest/globals`. CommonJS mode cannot load the package.
-- **Assertion counting:** `skillunit/jest` counts assertions from Jest's own `expect` (including mismatched snapshots). A body that only asserts with `node:assert` counts zero assertions and fails—use `createUnit(it)` from `skillunit/unit` if you rely on `node:assert`.
-- **Timeouts & skips:** A trailing argument after the body sets the Jest timeout. Jest has no way to skip a test from inside its body, and does not report to the body that a test timed out; if a body completes after its timeout, the run still fails and Proof fails with it.
+- **Assertion counting:** `skillunit/jest` counts assertions from Jest's own `expect` (including mismatched snapshots). A body that only asserts with `node:assert` counts zero assertions and fails. Use `createUnit(it)` from `skillunit/unit` if you rely on `node:assert`.
+- **Timeouts & skips:** a trailing argument after the body sets the Jest timeout. Jest has no way to skip a test from inside its body, and does not report to the body that a test timed out; if a body completes after its timeout, the run still fails and `skillunit check` fails with it.
 
-See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for more details.
+See the full [CLI & Test Runners reference](/docs/cli/) and [CI & GitHub Actions guide](/docs/ci/) for more details.

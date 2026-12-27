@@ -25,13 +25,13 @@ Even when: the project has a skill or a README already: units copied from them s
 
 When: a test declares a file of the skill with `setup()`.
 
-Value: `setup(id, spec)` declares a file of the skill; its spec takes `file`, `title`, `when`, `description`, `frontmatter` and `index`. `SKILL.md` needs `frontmatter`, the name and description of the skill, and takes no `when`. Any other file needs `when`: the task its parent index lists. Use `index` to name a parent from the skill folder. It defaults to `SKILL.md`. Links are relative to the parent. The text of a `setup()` has no number.
+Value: `setup(id, spec)` declares a generated file of the skill; its spec takes `file`, `title`, `when`, `description`, `frontmatter` and `index`. `SKILL.md` needs `frontmatter`, the name and description of the skill, and takes no `when`. Any file indexed under `SKILL.md` or another `index` needs `when`: the task its parent index lists. Standalone generated reference files in hybrid projects may omit `when`. Use `index` to name a parent from the skill folder; links are relative to the parent. The text of a `setup()` has no number.
 
 ### fact: target-blocks
 
 When: the project already has a hand-written Markdown file.
 
-Value: use `target` with a heading slug (`./SKILL.md#section-slug`, or `#parent/child` when headings repeat) so the Markdown needs no HTML comments. Omit `setup()` and optionally `when`. For executable, type-checked code examples, wrap real code in `#region skill:<id>` inside the test and call `u.syncRegion()` (or `{ region, lang, index }`) so the example compiles, runs, and updates the fenced block in place. For inline counts, defaults, or tokens inside a sentence without HTML comments, call `u.syncMatch(pattern, replacement, { all? })`. For tables, lists, or non-executable blocks derived wholly from code, call `u.syncTable()` (`{ headers, rows }` or `{ keyColumn, column, values }` to update one column without touching other columns), `u.syncList(items, index?)`, or `u.syncCodeBlock(lang, code, index?)` — always target the most specific subheading (such as `#examples`) and never use `sync*` to mirror hand-written prose bullets. For hand-written prose that has nothing to rewrite, inspect the section with `u.section` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`) and assert against code. Marker targets (`<!-- su:id -->value<!-- /su -->` with `u.value()`, `| Col <!-- su:id --> |` / `<!-- su:id -->` with `u.items()`, and write-always `<!-- skillunit:start id -->` / `<!-- su:start id -->` blocks with `u.markdown()`) also work; every target unit must read `u.section` or generate/sync output.
+Value: use `target` with a heading slug (`./SKILL.md#section-slug`, or `#parent/child` when headings repeat) so the Markdown needs no HTML comments. Omit `setup()` and optionally `when`. For executable, type-checked code examples, wrap real code in `#region skill:<id>` inside the test and call `u.syncRegion()` (or `{ region, lang, index }`) so the example compiles, runs, and updates the fenced block in place. For inline counts, defaults, or tokens inside a sentence without HTML comments, call `u.syncMatch(pattern, replacement, { all? })`. For tables, lists, or non-executable blocks derived wholly from code, call `u.syncTable()` (`{ headers, rows }` or `{ keyColumn, column, values }` to update one column without touching other columns), `u.syncList(items, index?)`, or `u.syncCodeBlock(lang, code, index?)` — always target the most specific subheading (such as `#examples`) and never use `sync*` to mirror hand-written prose bullets. For hand-written prose that has nothing to rewrite, inspect the section with `u.section` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`) and assert against code. You can also generate an entire `#heading` section body with `u.markdown()`, `u.table()`, `u.list()`, and `u.example()`. Inline markers (`<!-- su:id -->value<!-- /su -->` with `u.value()`) and write-always block markers (`<!-- su:start id -->...<!-- su:end id -->`) also work; every target unit must read `u.section` or generate/sync output.
 
 ```ts
 unit('examples', { target: './SKILL.md#examples' }, (u) => {
@@ -46,9 +46,9 @@ unit('examples', { target: './SKILL.md#examples' }, (u) => {
 
 ### fact: units-belong
 
-When: a test file declares units and questions after a `setup()`.
+When: a test file declares units after a `setup()`.
 
-Value: each unit without `target` and each question without an explicit file or state belongs to the file of the last `setup()` before it in its test file, in the order they are declared. A unit without `target` and with no `setup()` before it fails the build.
+Value: each unit without `target` belongs to the file of the last `setup()` before it in its test file, in the order they are declared. A unit without `target` and with no `setup()` before it fails the build.
 
 ### decision: which-entry
 
@@ -56,19 +56,19 @@ When: a project declares the units of its skill in its tests.
 
 Decide: where `unit()` comes from.
 
-- **runner-with-an-entry** — the tests run on a runner that has an entry: import `and`, `ask`, `code`, `key`, `or`, `setup` and `unit` from `skillunit/vitest` for Vitest, `skillunit/node-test` for `node:test`, `skillunit/jest` for Jest, `skillunit/mocha` for Mocha, `skillunit/jasmine` for Jasmine, `skillunit/bun` for Bun, `skillunit/playwright` for Playwright Test or `skillunit/cypress` for Cypress. Where an example of this skill imports from `skillunit/vitest`, import from the entry of the runner. Jest runs in ESM mode: `NODE_OPTIONS=--experimental-vm-modules npx jest skill.test.js`. Cypress also needs `skillunit(on, config)`, from `skillunit/cypress/plugin`, in the `setupNodeEvents` of its config.
+- **runner-with-an-entry** — the tests run on a runner that has an entry: import `and`, `code`, `key`, `or`, `setup` and `unit` from `skillunit/vitest` for Vitest, `skillunit/node-test` for `node:test`, `skillunit/jest` for Jest, `skillunit/mocha` for Mocha, `skillunit/jasmine` for Jasmine, `skillunit/bun` for Bun, `skillunit/playwright` for Playwright Test or `skillunit/cypress` for Cypress. Where an example of this skill imports from `skillunit/vitest`, import from the entry of the runner. Jest runs in ESM mode: `NODE_OPTIONS=--experimental-vm-modules npx jest skill.test.js`. Cypress also needs `skillunit(on, config)`, from `skillunit/cypress/plugin`, in the `setupNodeEvents` of its config.
 
-- **other-runner** — another JavaScript runner: `createUnit(it, options)` from `skillunit/unit` gives `unit`, `ask` and `setup` for that runner's `it`, and its option `test` registers a test that does not end with the promise of its function. A runner in a browser passes a `write` that puts the path of the test file in the `file` of each record: a record whose `file` the proof cannot read fails the proof.
+- **other-runner** — another JavaScript runner: `createUnit(it, options)` from `skillunit/unit` gives `unit` and `setup` for that runner's `it`, and its option `test` registers a test that does not end with the promise of its function. A runner in a browser passes a `write` that puts the path of the test file in the `file` of each record: a record whose `file` the check cannot read fails the check.
 
-- **other-language** — another language: each test writes its record itself, one JSON file per unit in `proof.units`, in version 2 of the contract, whose types `skillunit/unit` exports.
+- **other-language** — another language: each test writes its record itself, one JSON file per unit in `units`, in version 3 of the contract, whose types `skillunit/unit` exports.
 
 ### rule: text-from-code
 
 When: a test writes any text of the skill.
 
-Do: write the skill as code in prose: every claim comes from a test that checks it, or from a value or a name of the code. Text that no test builds, the text of a `setup()` and a unit with no body, carries from the code the value or the name it stands on, with `key()`, a `name`, or a constant listed in `values`, so a change in the code changes its line and the proof stops there. A claim is written once: another unit names it, or builds its words from the same value of the code.
+Do: write the skill as code in prose: every claim comes from a test that checks it, or from a value or a name of the code. Text that no test builds, the text of a `setup()` and a unit with no body, carries from the code the value or the name it stands on, with `key()`, a `name`, or a constant listed in `values`, so a change in the code changes its line and the check stops there. A claim is written once: another unit names it, or builds its words from the same value of the code.
 
-Even when: the text is advice in a unit with no body that a question already checks: the question checks how an agent reads the advice, not the code, so advice to leave an option off still names the default it stands on, and only with the default in its line does a change of the default show there.
+Even when: the text is advice in a unit with no body: advice to leave an option off still names the default it stands on, so a change of that default fails the check.
 
 ### rule: setup-text-from-code
 
@@ -94,19 +94,19 @@ Value: the keys of its spec make the kind of a unit: `do` a rule, `value` a fact
 
 When: a test writes the spec of a unit.
 
-Value: a spec takes `target`, `when`, `do`, `value`, `decide`, `paths`, `unknown`, `evenWhen`, `values` and `ask`, and no other key; every unit without `target` has `when`. `unknown` goes only with a fact and `evenWhen` goes only with a rule or a decision.
+Value: a spec takes `target`, `when`, `do`, `value`, `decide`, `paths`, `unknown`, `evenWhen` and `values`, and no other key; every unit without `target` has `when`. `unknown` goes only with a fact and `evenWhen` goes only with a rule or a decision.
 
 ### fact: ids
 
-When: a test gives the id of a file, a unit or a question.
+When: a test gives the id of a file or a unit.
 
-Value: an id is kebab-case, such as `retry-delay`. Files and units share one space of ids, and each is declared once across the tests; so is each question id. A unit's first question takes the unit's id unless it gives `id`, and the next ones `<id>.2` and `<id>.3`.
+Value: an id is kebab-case, such as `retry-delay`. Files and units share one space of ids, and each is declared once across the tests.
 
 ### fact: body-asserts
 
 When: the body of a unit makes no assertion.
 
-Value: `skillunit/vitest`, `skillunit/jest` and `skillunit/cypress` count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls `u.value`, `u.markdown`, `u.list`, `u.table`, `u.items`, `u.syncRegion`, `u.syncMatch`, `u.syncCodeBlock`, `u.syncTable`, or `u.syncList`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. `skillunit/node-test`, `skillunit/mocha`, `skillunit/jasmine`, `skillunit/bun` and `skillunit/playwright` count nothing, and neither does `createUnit(it)` without the option `assertions`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.
+Value: `skillunit/vitest`, `skillunit/jest` and `skillunit/cypress` count the assertions of their runner. With them, a body proves its unit when it makes an assertion, calls `u.value`, `u.markdown`, `u.list`, `u.table`, `u.syncRegion`, `u.syncMatch`, `u.syncCodeBlock`, `u.syncTable`, or `u.syncList`. A body that only calls `u.example` builds its unit, counted as declared: no test proves it. A body that does none of those fails its test, so its unit is not built. `skillunit/node-test`, `skillunit/mocha`, `skillunit/jasmine`, `skillunit/bun` and `skillunit/playwright` count nothing, and neither does `createUnit(it)` without the option `assertions`: there, a body that asserts nothing reads as proved, so assert in it what the unit says.
 
 ### fact: no-body
 
@@ -120,12 +120,6 @@ When: the body of a fact computes a text value, number or boolean from code.
 
 Value: `u.value(text | number | boolean)` in a body sets the value of a fact (or inline `<!-- su:id -->` slot), in place of `value` in the spec. Passing a finite number or boolean directly skips the prose number rule. A rule or a decision refuses it.
 
-### fact: u-items
-
-When: a table column or Markdown list in a `target` file enumerates items from code alongside human descriptions.
-
-Value: `u.items(values, { ordered? })` requires `target` and checks the items extracted from a table column (`| Col <!-- su:id --> |`) or a Markdown list preceded by `<!-- su:id -->`. Human prose in other columns or after ` — ` / `: ` stays untouched in Markdown, and `proof --write` never overwrites it. Order is ignored unless `ordered: true`.
-
 ### rule: sentence-and-assertion
 
 When: a test writes the sentence of a fact about what the code does.
@@ -136,9 +130,9 @@ Even when: a sentence built from the outcome would be shorter to write: a test t
 
 ### fact: u-table-and-list
 
-When: a generated `setup()` unit needs a Markdown table, a structured list, or a titled code block.
+When: a generated `setup()` unit or write-always `#heading` section needs a Markdown table, a structured list, or a titled code block.
 
-Value: Call `u.table({ headers, rows, title? })` to emit a GFM Markdown table, `u.list(items, { ordered?, title? })` to emit a bulleted or numbered list, and `u.example(lang, code, title?)` to label multiple code blocks in bold. Multiline bullet or numbered lists inside `u.value` or `Do` also preserve line breaks automatically. Facts using `u.table()` or `u.list()` do not need a separate `value`. On `#heading` targets, use `u.syncTable()` and `u.syncList()` instead.
+Value: Call `u.table({ headers, rows, title? })` to emit a GFM Markdown table, `u.list(items, { ordered?, title? })` to emit a bulleted or numbered list, and `u.example(lang, code, title?)` to label multiple code blocks in bold. Multiline bullet or numbered lists inside `u.value` or `Do` also preserve line breaks automatically. Facts using `u.table()` or `u.list()` do not need a separate `value`. To update an existing table or list in place without owning the surrounding section prose, use `u.syncTable()` or `u.syncList()` instead.
 
 ### fact: u-example
 
@@ -211,6 +205,6 @@ Even when: the whole test would show that the example works: set up before the `
 
 When: the tests of the skill use `key()` or an object typed against a type of the code.
 
-Do: start `proof.run` with a type-check that includes the test files, as `npx tsc --noEmit && npx vitest run skill.test`: what `key` says fails, fails there.
+Do: start `run` with a type-check that includes the test files, as `npx tsc --noEmit && npx vitest run skill.test`: what `key` says fails, fails there.
 
 Even when: the tests pass: a test run that strips the types, as Vitest does, does not check them.

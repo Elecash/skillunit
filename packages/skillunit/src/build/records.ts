@@ -4,13 +4,10 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { checkAsk, checkNumbers, checkQuestions, checkSetup, checkSpec, FENCE_LANG, parseTarget, validTarget, QUESTION_ID, UNIT_CONTRACT, UNIT_ID, type FailedUnit, type PassedFile, type PassedQuestion, type PassedUnit, type SectionSyncOp, type UnitExample, type UnitList, type UnitTable } from '../unit/contract.js';
+import { checkNumbers, checkSetup, checkSpec, FENCE_LANG, parseTarget, validTarget, UNIT_CONTRACT, UNIT_ID, type FailedUnit, type PassedFile, type PassedUnit, type SectionSyncOp, type UnitExample, type UnitList, type UnitTable } from '../unit/contract.js';
 
 /** A record, with the absolute path of its test file and of the record itself. */
 export type ReadUnit = (PassedUnit | FailedUnit) & { path: string; abs: string };
-
-/** The record of a question declared with `ask()`, passed or failed. */
-export type ReadQuestion = (PassedQuestion | (FailedUnit & { kind: 'question' })) & { path: string; abs: string };
 
 /** The record of a file of the skill declared with `setup()`, passed or failed. */
 export type ReadFile = (PassedFile | (FailedUnit & { kind: 'file' })) & { path: string; abs: string };
@@ -26,8 +23,6 @@ export interface RecordProblem {
 export interface Records {
   /** In the order of the test files and their lines. */
   units: ReadUnit[];
-  /** The records of `ask()`, in the same order. */
-  questions: ReadQuestion[];
   /** The records of `setup()`, in the same order. */
   files: ReadFile[];
   problems: RecordProblem[];
@@ -36,10 +31,9 @@ export interface Records {
 /** The records of `dir`. `cwd` is the folder of `skillunit.yaml`, which `file` starts from. */
 export function readRecords(dir: string, cwd: string): Records {
   const units: ReadUnit[] = [];
-  const questions: ReadQuestion[] = [];
   const files: ReadFile[] = [];
   const problems: RecordProblem[] = [];
-  if (!existsSync(dir)) return { units, questions, files, problems };
+  if (!existsSync(dir)) return { units, files, problems };
   const names = readdirSync(dir, { withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith('.json') && !e.name.startsWith('.'))
     .map((e) => e.name)
@@ -59,17 +53,15 @@ export function readRecords(dir: string, cwd: string): Records {
       fail(problem);
       continue;
     }
-    const record = raw as PassedUnit | FailedUnit | PassedQuestion | PassedFile;
+    const record = raw as PassedUnit | FailedUnit | PassedFile;
     const read = { path, abs: resolve(cwd, record.file) };
-    if (record.kind === 'question') questions.push({ ...record, ...read } as ReadQuestion);
-    else if (record.kind === 'file') files.push({ ...record, ...read } as ReadFile);
+    if (record.kind === 'file') files.push({ ...record, ...read } as ReadFile);
     else units.push({ ...(record as PassedUnit | FailedUnit), ...read });
   }
   const order = (a: { abs: string; line: number; id: string }, b: { abs: string; line: number; id: string }) => a.abs.localeCompare(b.abs) || a.line - b.line || a.id.localeCompare(b.id);
   units.sort(order);
-  questions.sort(order);
   files.sort(order);
-  return { units, questions, files, problems };
+  return { units, files, problems };
 }
 
 /** Where a record that parsed says it was declared, if it says. */
@@ -81,14 +73,18 @@ function declaredAt(raw: unknown, cwd: string): Pick<RecordProblem, 'test'> {
   return { test: { file: resolve(cwd, r.file), line: r.line, ...(unit ? { unit } : {}) } };
 }
 
-/** What is wrong with a record, if anything. */
+/** What is wrong with a record, if anything. Deterministic v2 records without `ask` remain readable. */
 export function checkRecord(raw: unknown): string | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'a unit record is a JSON object';
   const r = raw as Record<string, unknown>;
-  if (r.skillunit !== UNIT_CONTRACT) return `\`skillunit\` must be ${UNIT_CONTRACT}, the version of the contract this SkillUnit reads; got ${JSON.stringify(r.skillunit)}`;
-  const question = r.kind === 'question';
+  if (r.kind === 'question' || 'ask' in r) {
+    return 'decision-model questions (`ask`) were removed in SkillUnit 1.0: remove `ask()` / `spec.ask` from your tests and re-run them, or use independent evals for LLM testing';
+  }
+  if (r.skillunit !== UNIT_CONTRACT && r.skillunit !== 2) {
+    return `\`skillunit\` must be ${UNIT_CONTRACT} (or deterministic v2), the contract version this SkillUnit reads; got ${JSON.stringify(r.skillunit)}`;
+  }
   const file = r.kind === 'file';
-  if (typeof r.id !== 'string' || !(question ? QUESTION_ID : UNIT_ID).test(r.id)) return `\`id\` must be ${question ? 'a question' : file ? 'a file' : 'a unit'} id in kebab-case; got ${JSON.stringify(r.id)}`;
+  if (typeof r.id !== 'string' || !UNIT_ID.test(r.id)) return `\`id\` must be ${file ? 'a file' : 'a unit'} id in kebab-case; got ${JSON.stringify(r.id)}`;
   if (typeof r.file !== 'string' || !r.file) return '`file` must be the test file, from the folder of skillunit.yaml';
   if (typeof r.line !== 'number' || !Number.isInteger(r.line) || r.line < 0) return '`line` must be the line of the declaration, from 1';
   if (r.test !== undefined && typeof r.test !== 'string') return '`test` must be the title of the test';
@@ -96,15 +92,17 @@ export function checkRecord(raw: unknown): string | undefined {
   if (r.order !== undefined && (typeof r.order !== 'number' || !Number.isInteger(r.order) || r.order < 0)) return '`order` must be the place of the unit in its file, from 0';
   if (file && (r.setup !== undefined || r.order !== undefined)) return 'a file has no `setup` and no `order`';
   if (r.target !== undefined) {
-    if (file || question || r.setup !== undefined || r.order !== undefined) return '`target` belongs to a unit without `setup` or `order`';
+    if (file || r.setup !== undefined || r.order !== undefined) return '`target` belongs to a unit without `setup` or `order`';
     if (!validTarget(r.target)) return '`target` must be a relative .md path inside the skill folder (optionally with `#heading-slug`)';
   }
   if (r.status === 'failed') return typeof r.error === 'string' ? undefined : '`error` must be the message of what failed';
   if (r.status !== 'passed') return `\`status\` must be "passed" or "failed"; got ${JSON.stringify(r.status)}`;
-  if (question) return checkQuestionRecord(r);
   if (file) return checkFileRecord(r);
 
   const { skillunit: _v, status: _s, id, kind, file: _f, line: _l, test: _t, setup: _p, order: _o, examples, tables, lists, error: _e, body, scalar, verified, sync, items, ordered, ...spec } = r;
+  if (items !== undefined || ordered !== undefined) {
+    return '`u.items()` and table/list comment slots were removed in SkillUnit 1.0: target the heading (`file.md#section`) and use `u.section.table()`, `u.section.listItems()`, `u.syncTable()`, or `u.syncList()` instead';
+  }
   if (body !== undefined && body !== false) return '`body` is `false` for a unit declared with no body, and absent otherwise';
   if (scalar !== undefined && scalar !== true) return '`scalar` must be `true` when present';
   if (verified !== undefined && verified !== true) return '`verified` must be `true` when present';
@@ -114,15 +112,8 @@ export function checkRecord(raw: unknown): string | undefined {
     const syncErr = checkSyncOps(sync);
     if (syncErr) return syncErr;
   }
-  if (items !== undefined) {
-    if (!spec.target || parseTarget(spec.target as string).heading !== undefined) return '`items` belongs to a marker `target` unit (without `#heading`)';
-    if (!Array.isArray(items) || !items.length || items.some((x) => typeof x !== 'string' || !x.trim() || /[\r\n]/.test(x))) {
-      return '`items` must be a non-empty array of single-line strings';
-    }
-  }
-  if (ordered !== undefined && (ordered !== true || items === undefined)) return '`ordered` must be `true` and requires `items`';
   if (tables !== undefined) {
-    if (spec.target && parseTarget(spec.target as string).heading !== undefined) return '`tables` is for generated units; heading targets use `sync`';
+    if (sync !== undefined) return '`tables` cannot be combined with `sync`';
     if (!Array.isArray(tables) || !tables.length) return '`tables` must be a non-empty array of `{ headers, rows, title? }`';
     for (const t of tables as Partial<UnitTable>[]) {
       if (!t || typeof t !== 'object' || Array.isArray(t)) return 'each entry in `tables` must be an object';
@@ -138,7 +129,7 @@ export function checkRecord(raw: unknown): string | undefined {
     }
   }
   if (lists !== undefined) {
-    if (spec.target && parseTarget(spec.target as string).heading !== undefined) return '`lists` is for generated units; heading targets use `sync`';
+    if (sync !== undefined) return '`lists` cannot be combined with `sync`';
     if (!Array.isArray(lists) || !lists.length) return '`lists` must be a non-empty array of `{ items, ordered?, title? }`';
     for (const l of lists as Partial<UnitList>[]) {
       if (!l || typeof l !== 'object' || Array.isArray(l)) return 'each entry in `lists` must be an object';
@@ -159,11 +150,11 @@ export function checkRecord(raw: unknown): string | undefined {
   }
   if (kind !== found) return `\`kind\` is ${JSON.stringify(kind)}, and the keys make it a ${found}`;
   if (found === 'decision' && (tables !== undefined || lists !== undefined)) return 'a decision has no `tables` or `lists`';
-  if (found === 'fact' && spec.value === undefined && items === undefined && verified !== true && sync === undefined && tables === undefined && lists === undefined && !(spec.target && Array.isArray(examples) && examples.length)) {
+  if (found === 'fact' && spec.value === undefined && verified !== true && sync === undefined && tables === undefined && lists === undefined && !(spec.target && Array.isArray(examples) && examples.length)) {
     return 'a fact needs `value`';
   }
   // As `unit()` checks it: a unit a test proves has no number its `values` does not have.
-  if (body !== false && items === undefined && sync === undefined) {
+  if (body !== false && sync === undefined) {
     try {
       checkNumbers(id as string, (scalar === true ? { ...spec, value: undefined } : spec) as Parameters<typeof checkNumbers>[1]);
     } catch (e) {
@@ -251,29 +242,6 @@ function checkFileRecord(r: Record<string, unknown>): string | undefined {
   if (typeof skillFile !== 'string') return '`skillFile` must be the path of the file in the skill folder, such as `features/retries.md`';
   try {
     checkSetup(id, { file: skillFile, ...spec });
-  } catch (e) {
-    return (e as Error).message;
-  }
-  return undefined;
-}
-
-/** What is wrong with the record of a question declared with `ask()`, if anything. */
-function checkQuestionRecord(r: Record<string, unknown>): string | undefined {
-  const { skillunit: _v, status: _s, id, kind: _k, file: _f, line: _l, test: _t, setup: _p, skillFile, state, label, ask, ...rest } = r;
-  const extra = Object.keys(rest)[0];
-  if (extra !== undefined) return `a question has no \`${extra}\``;
-  const inMemory = 'state' in r;
-  if (inMemory && ('skillFile' in r || 'setup' in r)) return 'a question with `state` takes no `skillFile` or `setup`';
-  if (!inMemory && 'label' in r) return '`label` requires `state`';
-  if (!inMemory && (typeof skillFile !== 'string' || !skillFile.trim())) return '`skillFile` must be the built file the question is about, such as `SKILL.md`';
-  try {
-    const list = checkQuestions(id as string, ask);
-    if (list.length !== 1) return '`ask` of a question holds that one question';
-    if (list[0]!.id !== id) return `the question in \`ask\` has the id \`${list[0]!.id}\`, and the record \`${id as string}\``;
-    if (inMemory) {
-      const { id: _id, ...spec } = list[0]!;
-      checkAsk(id, { ...spec, state, ...('label' in r ? { label } : {}) });
-    }
   } catch (e) {
     return (e as Error).message;
   }

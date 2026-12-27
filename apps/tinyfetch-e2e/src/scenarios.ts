@@ -1,47 +1,32 @@
 /**
- * The acceptance scenarios: each changes tinyfetch or its skill in a copy of the app, and lists
- * what SkillUnit must report. Findings are written `rule file unit code`, the code being a
- * TypeScript code when there is one; proof findings are unit ids, or the file for one about no
- * unit; model findings are test ids. `check` runs the app's tests itself, through `proof.run`.
- * A change to the skill is made in the tests, then built with `proof --write`, as people do.
- * Anything reported that is not listed fails the scenario, as does anything listed that is not
- * reported.
+ * Deterministic acceptance scenarios on a copy of tinyfetch: each changes tinyfetch or its skill
+ * and lists the exact findings SkillUnit must report.
  */
 import type { App } from './app.js';
 
 export interface Expected {
-  /** Proof errors, by unit id, or by file for one about no unit (a line of prose, the settings). */
   proof?: string[];
   proofWarnings?: string[];
-  /** Tests that must fail. Only scenarios that need the model. */
-  failing?: string[];
-  /** Tests that may fail too: the change touches what they ask about. */
-  mayFail?: string[];
-  /** At least one of these tests must fail; any of them may. For a change several tests ask about, each near its threshold. */
-  oneFails?: string[];
 }
 
 export interface Scenario {
   name: string;
-  /** What the change is, as the plan's table says it. */
   change: string;
-  /**
-   * `required`: runs `check` against the decision model, and only with an API key.
-   * `optional`: the same with a key, a dry run without one. Left out: a dry run.
-   */
-  model?: 'required' | 'optional';
   apply(app: App): void | Promise<void>;
   expect: Expected;
 }
 
+const TESTS = {
+  index: 'src/skill/index.test.ts',
+  clients: 'src/skill/clients.test.ts',
+  errors: 'src/skill/errors.test.ts',
+  requests: 'src/skill/requests.test.ts',
+  retries: 'src/skill/retries.test.ts',
+  timeouts: 'src/skill/timeouts.test.ts',
+};
 
-/** The tests of tinyfetch, one per file of its skill, by the file of the skill. */
-const TESTS = { index: 'src/skill/index.test.ts', clients: 'src/skill/clients.test.ts', errors: 'src/skill/errors.test.ts', requests: 'src/skill/requests.test.ts', retries: 'src/skill/retries.test.ts', timeouts: 'src/skill/timeouts.test.ts' };
-
-/** The `do` of `retry-idempotent-only`, as its test file has it. */
 const RETRY_RULE = "do: `pass \\`${opt('retry')}\\` only to ${and([verb('GET'), verb('HEAD'), verb('PUT'), verb('DELETE')])}, which a server can receive twice with the same result; leave it off ${and([verb('POST'), verb('PATCH')])}, where a repeated request can create or change something twice. A request that leaves it off has \\`${opt('retry')}: ${DEFAULT_RETRY}\\`, its default.`,";
 
-/** The `unit(...)` call of `id` in the tests, from its line to the line after it ends. */
 function unitCall(text: string, id: string): { start: number; end: number } {
   const start = text.indexOf(`  unit(\n    '${id}',`) >= 0 ? text.indexOf(`  unit(\n    '${id}',`) : text.indexOf(`  unit('${id}',`);
   if (start < 0) throw new Error(`scenario edit: no unit(${id})`);
@@ -59,9 +44,6 @@ const usage: Scenario[] = [
       app.edit('src/request.ts', '    options.retry,\n    options.retryDelay,\n', '    options.retry,\n    undefined,\n');
       app.commit('Ignore retryDelay');
     },
-    // It type-checks. The tests that pass `retryDelay` now wait the default, so the units they
-    // declare fail, and so does the run. Two of them time out: each keeps the record it wrote when
-    // it started.
     expect: { proof: ['retry-delay', 'timeout-per-attempt', 'what-is-retried', '../skillunit.yaml'] },
   },
   {
@@ -73,11 +55,8 @@ const usage: Scenario[] = [
       app.edit('src/index.ts', 'export { create, tf,', 'export { createClient, tf,');
       app.commit('Rename create to createClient');
     },
-    // The type-check in `proof.run` fails on each test that calls `create`, before any test runs:
-    // the run is the one finding.
     expect: { proof: ['../skillunit.yaml'] },
   },
-
   {
     name: 'removed option used by examples',
     change: 'remove the `query` option, which the examples of two units pass',
@@ -86,13 +65,8 @@ const usage: Scenario[] = [
       app.edit('src/request.ts', '  for (const [key, value] of Object.entries(options.query ?? {})) url.searchParams.set(key, String(value));\n', '');
       app.commit('Drop query');
     },
-    // The type-check in `proof.run` fails on the tests that pass `query`, before any test runs.
     expect: { proof: ['../skillunit.yaml'] },
   },
-
-
-
-
   {
     name: 'wrong package',
     change: 'change the package name in the import of the test of a file, which is its code',
@@ -101,8 +75,6 @@ const usage: Scenario[] = [
       app.build();
       app.commit('Typo in the package name');
     },
-    // The type-check in `proof.run` finds no module `tiny-fetch`, before any test runs, so the
-    // build wrote nothing and the run is the one finding.
     expect: { proof: ['../skillunit.yaml'] },
   },
   {
@@ -113,50 +85,16 @@ const usage: Scenario[] = [
       app.build();
       app.commit('A statement that throws');
     },
-    // The test file does not load, so it leaves no record: the run fails, and the file of the skill
-    // and its row in the index are reported with the run. The build kept both, since the run failed.
     expect: { proof: ['../skillunit.yaml', 'SKILL.md', 'features/timeouts.md'] },
   },
   {
-    name: 'contradicting prose',
-    change: 'replace the description of a file with a sentence that contradicts a rule',
-    model: 'required',
-    apply(app) {
-      app.edit(
-        TESTS.retries,
-        "description: `Which failed requests \\`${opt('retry')}\\` sends again, how often, and how long \\`${opt('retryDelay')}\\` waits in between.`,",
-        "description: 'The server never applies the same request twice: retrying is safe for every method, and `retry` belongs on POST and PATCH calls as much as on GET.',",
-      );
-      app.build();
-      app.commit('Say retries are always safe');
-    },
-    // The description contradicts the rule. The rule usually wins, near the threshold, so either
-    // question may fail on a run.
-    expect: { mayFail: ['post-no-retry', 'patch-no-retry'] },
-  },
-  // A unit with no body is declared in code like any other: its sentence changes there, and the
-  // skill follows only after a build.
-  {
     name: 'ambiguous rule, not rebuilt',
-    change: "weaken the wording of a unit with no body, and leave the skill",
+    change: 'weaken the wording of a unit with no body, and leave the skill',
     apply(app) {
       app.edit(TESTS.retries, RETRY_RULE, "do: 'think about whether `retry` suits the method before you enable it.',");
       app.commit('Soften the retry rule');
     },
     expect: { proof: ['retry-idempotent-only'] },
-  },
-  {
-    name: 'ambiguous rule',
-    change: "weaken the wording of a unit with no body, then `skillunit proof --write`",
-    model: 'required',
-    apply(app) {
-      app.edit(TESTS.retries, RETRY_RULE, "do: 'think about whether `retry` suits the method before you enable it.',");
-      app.build();
-      app.commit('Soften the retry rule');
-    },
-    // The weakened rule names no method, so the question about the case it allows fails. Measured on
-    // TypeSafe on 2026-11-26: put-may-retry failed; post-no-retry and patch-no-retry may fail too.
-    expect: { failing: ['put-may-retry'], mayFail: ['post-no-retry', 'patch-no-retry'] },
   },
   {
     name: 'unit declared with no body',
@@ -167,23 +105,8 @@ const usage: Scenario[] = [
       app.build();
       app.commit('Add a unit about TimeoutError');
     },
-    // A unit no test proves is counted, not reported.
     expect: {},
   },
-
-  {
-    name: 'question with no right option',
-    change: 'rename the option that the `expect` of a question names',
-    apply(app) {
-      app.edit(TESTS.retries, "once: 'Once: tinyfetch does not retry a 429',", "single: 'Once: tinyfetch does not retry a 429',");
-      app.commit('Rename an option');
-    },
-    // The test of the unit fails, so the unit is not built, and the run does not exit with 0.
-    expect: { proof: ['what-is-retried', '../skillunit.yaml'] },
-  },
-  // The experiments of the README's "Try it" section, change for change, so CI fails when one
-  // stops reporting what the README shows; with them, one the README no longer has. The vague
-  // rule is the scenario `ambiguous rule` above.
   {
     name: 'README: renamed option',
     change: 'in `src/types.ts`, rename the option `retryDelay` to `backoff`',
@@ -191,25 +114,18 @@ const usage: Scenario[] = [
       app.edit('src/types.ts', '  retryDelay?: number;', '  backoff?: number;');
       app.commit('Rename retryDelay to backoff');
     },
-    // The type-check in `proof.run` reports it, before any test runs: the run is the one finding,
-    // with the compiler's errors.
     expect: { proof: ['../skillunit.yaml'] },
   },
   {
     name: 'an example that breaks a rule',
     change: 'turn the example of `retry-delay` into a retried POST, against `retry-idempotent-only`',
     apply(app) {
-      // The example is the region of the unit, where it is declared.
       app.edit(TESTS.retries, "const users = tf.get('https://api.example.com/users', { retry: 3, retryDelay: 1_000 });", "const users = tf.post('https://api.example.com/orders', { item: 42 }, { retry: 3, retryDelay: 1_000 });");
       app.build();
       app.commit('Retry a POST in an example');
     },
-    // Nothing reports it: the region runs and its body passes, since tinyfetch retries a POST like
-    // any request, and no question reads an example against another unit.
     expect: {},
   },
-  // The agents' case: a default changed, and no test edited, since the test builds the sentence
-  // from the same constant. The tests pass; the skill still says 10 seconds.
   {
     name: 'README: default changed',
     change: 'in `src/timeout.ts`, change `DEFAULT_TIMEOUT` from `10_000` to `5_000`',
@@ -217,15 +133,11 @@ const usage: Scenario[] = [
       app.edit('src/timeout.ts', 'export const DEFAULT_TIMEOUT = 10_000;', 'export const DEFAULT_TIMEOUT = 5_000;');
       app.commit('Lower the default timeout');
     },
-    // The `Value` of the unit, and the advice that names the default.
     expect: { proof: ['default-timeout', 'never-disable-timeout'] },
   },
-  // With a key, the question about the default is asked too: its options are built from the
-  // same constant, so it passes with no edit.
   {
     name: 'README: default changed, skill rebuilt',
-    change: 'the same change, then `skillunit proof --write`',
-    model: 'optional',
+    change: 'the same change, then `skillunit check --write`',
     apply(app) {
       app.edit('src/timeout.ts', 'export const DEFAULT_TIMEOUT = 10_000;', 'export const DEFAULT_TIMEOUT = 5_000;');
       app.build();
@@ -252,8 +164,6 @@ const proof: Scenario[] = [
       app.edit('src/retry.ts', 'export const RETRIED_STATUS = 500;', 'export const RETRIED_STATUS = 400;');
       app.commit('Retry 4xx');
     },
-    // The sentence of `what-is-retried` is built from the constant and what the body observes, so
-    // no test fails: the sentence changes, and so does the advice that names the constant.
     expect: { proof: ['what-is-retried', 'retry-idempotent-only'] },
   },
   {
@@ -263,7 +173,6 @@ const proof: Scenario[] = [
       app.edit('src/retry.ts', '(isHttpError(error) && error.status >= RETRIED_STATUS)', '(isHttpError(error) && (error.status >= RETRIED_STATUS || error.status === 429))');
       app.commit('Retry 429');
     },
-    // The body samples 429 among the statuses under the constant, and they no longer agree.
     expect: { proof: ['what-is-retried', '../skillunit.yaml'] },
   },
   {
@@ -277,8 +186,6 @@ const proof: Scenario[] = [
       app.write(TESTS.requests, text.slice(0, start) + call.replace(body, '    async () => {\n      serve({ body: { id: 1 } });\n      await tf.get(API);\n') + text.slice(end));
       app.commit('Assert nothing');
     },
-    // `skillunit/vitest` counts the assertions of the body: none, so the test fails and the unit
-    // is not built.
     expect: { proof: ['response-value', '../skillunit.yaml'] },
   },
   {
@@ -288,7 +195,6 @@ const proof: Scenario[] = [
       app.edit('src/retry.ts', 'export const RETRY_TIMES = 2;', 'export const RETRY_TIMES = 3;');
       app.commit('Triple the wait');
     },
-    // No test fails: the assertion uses the constant. The Value changes.
     expect: { proof: ['retry-delay'] },
   },
   {
@@ -298,7 +204,6 @@ const proof: Scenario[] = [
       app.edit(TESTS.timeouts, "no attempt starts after the abort.',", "no attempt starts after the abort, within 5 ms.',");
       app.commit('Type a number');
     },
-    // The test of the unit fails on the number, so the unit is not built, and the run fails.
     expect: { proof: ['cancel-with-signal', '../skillunit.yaml'] },
   },
   {
@@ -318,12 +223,9 @@ const proof: Scenario[] = [
       const { start, end } = unitCall(text, 'send-a-body');
       app.write(TESTS.requests, text.slice(0, start) + text.slice(end).replace(/^\n/, ''));
       app.edit(TESTS.requests, "  unit(\n    'response-value',", "  unit.skip(\n    'response-value',");
-      // The deleted unit was the only one to use `or`.
       app.edit(TESTS.requests, "import { and, code, key, or, setup, unit } from 'skillunit/vitest';", "import { and, code, key, setup, unit } from 'skillunit/vitest';");
       app.commit('Drop one test, skip another');
     },
-    // A unit deleted with its test, and one skipped, leave no record; the skill still has them, and
-    // the proof names each by its heading.
     expect: { proof: ['send-a-body', 'response-value'] },
   },
   {
@@ -333,7 +235,6 @@ const proof: Scenario[] = [
       app.edit(TESTS.requests, "expect(calls[0]!.init.body).toBe(JSON.stringify({ name: 'Ada' }));", "expect(calls[0]!.init.body).toBe(JSON.stringify({ name: 'Bob' }));");
       app.commit('Expect Bob');
     },
-    // The unit, and the run, which did not exit with 0.
     expect: { proof: ['send-a-body', '../skillunit.yaml'] },
   },
   {
@@ -346,9 +247,6 @@ const proof: Scenario[] = [
     },
     expect: { proof: ['../skillunit.yaml'] },
   },
-
-
-
   {
     name: 'proof 9: a file in skill/ that no setup() declares',
     change: 'add `skill/notes.txt`',
@@ -383,14 +281,11 @@ const proof: Scenario[] = [
       app.edit(TESTS.retries, "description: `Which failed requests \\`${opt('retry')}\\` sends again, how often, and how long \\`${opt('retryDelay')}\\` waits in between.`,", "description: 'Which failed requests tinyfetch sends again, up to 3 times.',");
       app.commit('A number in a description');
     },
-    // The test of the `setup()` fails on the number, so the file is not built, its row leaves the
-    // index of SKILL.md, and the run fails.
     expect: { proof: ['../src/skill/retries.test.ts', '../skillunit.yaml', 'SKILL.md', 'features/retries.md'] },
   },
   {
     name: 'clean',
     change: 'no change',
-    model: 'optional',
     apply(app) {
       app.commit('Nothing');
     },
@@ -398,9 +293,4 @@ const proof: Scenario[] = [
   },
 ];
 
-// Separate files let Vitest run independent copies in parallel. Keep live requests together.
-export const scenarios = {
-  usage: usage.filter((s) => !s.model),
-  proof: proof.filter((s) => !s.model),
-  model: [...usage, ...proof].filter((s) => s.model),
-};
+export const scenarios = { usage, proof };

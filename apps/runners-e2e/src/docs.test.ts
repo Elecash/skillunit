@@ -27,9 +27,9 @@ function version(entry: string): string {
 }
 
 describe('the runners of the docs', () => {
-  const rows = [...read('docs/proof.md').matchAll(/^\| `skillunit\/([\w-]+)` \| (.+?) \| (.+?) \| (yes|no) \|/gm)].map(([, entry, name, tested, counts]) => ({ entry, name, tested, counts }));
+  const rows = [...read('docs/cli.md').matchAll(/^\| `skillunit\/([\w-]+)` \| (.+?) \| (.+?) \| (yes|no) \|/gm)].map(([, entry, name, tested, counts]) => ({ entry, name, tested, counts }));
 
-  it('the table of docs/proof.md has every runner that CI runs, and no other, with its version and whether it counts assertions', () => {
+  it('the table of docs/cli.md has every runner that CI runs, and no other, with its version and whether it counts assertions', () => {
     expect(rows).toEqual(runners.map((r) => ({ entry: r.entry, name: r.name, tested: version(r.entry), counts: r.counts ? 'yes' : 'no' })));
   });
 
@@ -40,14 +40,14 @@ describe('the runners of the docs', () => {
 
   it('no doc names a test runner that is not in the table', () => {
     const others = /\b(?:AVA|uvu|tape|node-tap|Deno|WebdriverIO|Testem|Karma|QUnit|Nightwatch|TestCafe)\b/;
-    for (const doc of ['README.md', 'docs/proof.md', 'docs/index.md', 'docs/cli.md', 'docs/units.md', 'docs/style-guide.md', 'docs/questions.md', 'docs/configuration.md', 'docs/ci.md', 'skills/skillunit/SKILL.md', 'skills/skillunit/setup.md', 'skills/skillunit/units.md']) {
+    for (const doc of ['README.md', 'docs/index.md', 'docs/targets.md', 'docs/generate.md', 'docs/units.md', 'docs/configuration.md', 'docs/cli.md', 'docs/ci.md', 'docs/migration.md', 'skills/skillunit/SKILL.md', 'skills/skillunit/setup.md', 'skills/skillunit/units.md']) {
       expect(others.exec(read(doc))?.[0], doc).toBeUndefined();
     }
   });
 });
 
-describe('the code of docs/proof.md runs as it is there', () => {
-  const doc = read('docs/proof.md');
+describe('the code of docs/cli.md runs as it is there', () => {
+  const doc = read('docs/cli.md');
   /** The first block of `lang` under a heading that has `text`. */
   const block = (heading: string, lang: string, text: string) => {
     const section = doc.slice(doc.indexOf(`\n${heading}\n`));
@@ -63,10 +63,10 @@ describe('the code of docs/proof.md runs as it is there', () => {
   ])('%s, on node:test: the same skill as the entry, and a body that fails fails its unit', (_what, code) => {
     const project = new Project(runner('node-test'));
     project.write('skillunit.js', code);
-    expect(project.run('proof', '--write').code).toBe(0);
+    expect(project.run('check', '--write').code).toBe(0);
     expect(project.read('skill/SKILL.md')).toBe(EXPECTED);
     project.edit('src/index.js', 'options.timeout ?? DEFAULT_TIMEOUT', 'options.timeout ?? 1');
-    const run = project.run('proof');
+    const run = project.run('check');
     expect(run.code).toBe(1);
     // The message of the assertion, and not that the test did not finish.
     for (const u of run.report.proof.units) expect(u).toMatchObject({ state: 'failed', error: expect.stringMatching(/^Expected values to be strictly equal/) });
@@ -79,7 +79,7 @@ describe('the code of docs/proof.md runs as it is there', () => {
     const imports = "import { DEFAULT_TIMEOUT, resolveTimeout } from 'tinylib';\nimport { setup } from 'skillunit/cypress';\nsetup('tinylib', { file: 'SKILL.md', title: 'tinylib', description: 'A library.', frontmatter: { name: 'tinylib', description: 'Use it.' } });\n";
     const project = new Project(cypress, { file: cypress.test, text: `${imports}${spec}` });
     project.write('cypress.config.js', block('#### Cypress', 'js', '// cypress.config.js').replace('e2e: {', 'e2e: {\n    supportFile: false,'));
-    const run = project.run('proof', '--write');
+    const run = project.run('check', '--write');
     expect(errors(run)).toEqual([]);
     expect(project.read('skill/SKILL.md')).toContain('Value: it waits 10 seconds.');
   });

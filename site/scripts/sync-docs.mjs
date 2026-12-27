@@ -17,55 +17,57 @@ const DOCS_META = {
   'index.md': {
     title: 'Quick Start',
     description:
-      'Get started with SkillUnit in minutes: install the package and skill, let your coding agent write your skill tests, or set up by hand.',
+      'Audit existing instructions with @skillunit/mcp or write your first deterministic unit with skillunit. Verify, Sync, and Generate in one test suite.',
   },
-  'style-guide.md': {
-    title: 'Writing the Tests of a Skill',
+  'targets.md': {
+    title: 'Verify & Sync Existing Markdown (target)',
     description:
-      'Best practices for authoring SkillUnit tests: building the list from source code, writing proved units, declared units, and decision questions.',
+      'Attach tests to headings in AGENTS.md, SKILL.md, or CLAUDE.md: verify prose with u.section, sync values and #region examples with u.sync*, or generate whole sections.',
+  },
+  'generate.md': {
+    title: 'Generate Files & Hybrid Reference Docs (setup)',
+    description:
+      'Generate standalone reference files alongside hand-written docs or build full skills with setup(), key(), exportNames(), inspectMcp(), and the JSON unit contract.',
   },
   'units.md': {
-    title: 'The Kinds of Unit: Fact, Rule & Decision',
+    title: 'Units & Authoring Guide',
     description:
-      'Learn how SkillUnit facts, rules, and decisions map from TypeScript or JavaScript unit tests into structured SKILL.md instructions.',
-  },
-  'proof.md': {
-    title: 'Proof — Compile SKILL.md or Target Blocks from Unit Tests',
-    description:
-      'Reference for target blocks in existing Markdown, setup() (including nested indexes), unit(), key(), exportNames(), test runners, and the JSON unit contract.',
-  },
-  'questions.md': {
-    title: 'Questions for the Decision Model & MCP Servers',
-    description:
-      'Test SKILL.md guidelines, in-memory JSON state, and local stdio MCP servers (skillunit/inspect-mcp) using closed questions and decision models.',
+      'Authoring SkillUnit facts, rules, and decisions: proved vs. declared units, the number rule, and writing maintainable code-backed documentation tests.',
   },
   'configuration.md': {
     title: 'Configuration (skillunit.yaml)',
     description:
-      'Complete reference for skillunit.yaml: skill path (or skill: false for MCP/state-only suites), proof.run, thresholds, credentials, and decision models.',
+      'Reference for the flat SkillUnit 1.0 skillunit.yaml schema (skill, run, units, format) for hybrid and full-generated projects.',
   },
   'cli.md': {
-    title: 'Command Line (CLI) Reference',
+    title: 'CLI & Test Runners',
     description:
-      'Reference for skillunit init, proof, test, and check commands, flags, reporters, exit codes, dry runs, and borderline verdicts.',
+      'Reference for skillunit init and skillunit check (--write, --dry-run, --no-run), exit codes, reporters, and all 8 supported test runners.',
   },
   'ci.md': {
     title: 'CI & GitHub Actions',
     description:
-      'Stop SKILL.md drift in pull requests with GitHub Actions, safe fork PR handling via --dry-run, and decision-model cost control.',
+      'Prevent instruction drift in pull requests offline with zero API keys using your test runner or skillunit check --reporter github.',
+  },
+  'migration.md': {
+    title: 'Migrating from 0.7 to 1.0',
+    description:
+      'Upgrade guide from SkillUnit 0.7 to 1.0: skillunit check, flat skillunit.yaml, hybrid target + setup() docs, and removal of decision models.',
   },
 };
 
 const DOC_SLUGS = new Map([
   ['index.md', '/docs/'],
-  ['style-guide.md', '/docs/style-guide/'],
+  ['targets.md', '/docs/targets/'],
+  ['generate.md', '/docs/generate/'],
   ['units.md', '/docs/units/'],
-  ['proof.md', '/docs/proof/'],
-  ['questions.md', '/docs/questions/'],
   ['configuration.md', '/docs/configuration/'],
   ['cli.md', '/docs/cli/'],
   ['ci.md', '/docs/ci/'],
+  ['migration.md', '/docs/migration/'],
 ]);
+
+const RETIRED_SYNCED_DOCS = ['proof.md', 'questions.md', 'style-guide.md'];
 
 function rewriteLinksForHtml(markdown) {
   let out = markdown;
@@ -99,7 +101,6 @@ function rewriteLinksForHtml(markdown) {
 function rewriteLinksForMarkdown(markdown) {
   let out = markdown;
 
-  // Rewrite relative docs/*.md links to absolute skillunit.dev/docs/*.md URLs.
   out = out.replace(
     /\]\(([a-z0-9-]+\.md)(#[a-z0-9-]+)?\)/gi,
     (match, file, hash = '') => {
@@ -108,7 +109,6 @@ function rewriteLinksForMarkdown(markdown) {
     },
   );
 
-  // Rewrite GitHub docs/*.md links to skillunit.dev/docs/*.md URLs.
   out = out.replace(
     /\]\(https:\/\/github\.com\/Elecash\/skillunit\/blob\/main\/docs\/([a-z0-9-]+\.md)(#[a-z0-9-]+)?\)/gi,
     (match, file, hash = '') => {
@@ -117,7 +117,6 @@ function rewriteLinksForMarkdown(markdown) {
     },
   );
 
-  // Rewrite Starlight internal routes (/docs/foo/ or /docs/runners/bar/) to .md URLs.
   out = out.replace(
     /\]\(\/docs\/(runners\/[a-z0-9-]+|[a-z0-9-]+)\/(#[a-z0-9-]+)?\)/gi,
     (_, slug, hash = '') => `](${SITE_URL}/docs/${slug}.md${hash})`,
@@ -143,6 +142,9 @@ function parseFrontmatter(markdown) {
 }
 
 fs.mkdirSync(targetDocsDir, { recursive: true });
+for (const stale of RETIRED_SYNCED_DOCS) {
+  fs.rmSync(path.join(targetDocsDir, stale), { force: true });
+}
 fs.rmSync(publicDocsDir, { recursive: true, force: true });
 fs.mkdirSync(publicRunnersDir, { recursive: true });
 
@@ -205,33 +207,33 @@ for (const page of extraPages) {
 // 3. Generate llms.txt linking directly to the clean .md endpoints
 const llmsTxt = `# SkillUnit
 
-> SkillUnit keeps agent instructions in sync with code using your existing test runner.
+> Keep AI instructions in sync with your code. Write the parts that need human judgment, generate the parts your code already knows, and test them together.
 
-- **Existing Markdown**. Use \`unit(id, { target: "./AGENTS.md#retries" }, body)\` to check a heading in any Markdown document. Read it with \`u.section\` or sync specific values with \`u.syncMatch\`, \`u.syncRegion\`, \`u.syncTable\`, \`u.syncList\` and \`u.syncCodeBlock\`. Vitest can check and update these targets without HTML markers, a config file or a model key.
-- **Generated skills**. Declare \`SKILL.md\` and any reference files with \`setup()\`. Configure \`proof.run\` in \`skillunit.yaml\`. Run \`skillunit proof --write\` to generate the files and \`skillunit proof\` to check them.
-- **Optional decision tests**. Ask closed questions about Markdown or JSON state, including MCP tool descriptions from \`inspectMcp\`. A decision model tests the guidance. It cannot guarantee that an agent will follow it.
+Two public packages ship together, offline and without model credentials:
 
-Supported test runners: Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, any JS runner via \`createUnit()\`, and any other language via the JSON unit contract.
-Supported decision models: TypeSafe (default), OpenAI Decisions, Gemini Decisions, Cloudflare Workers AI (Clef), or a custom adapter.
-Compatible with AI coding agents that read Agent Skills (SKILL.md / agentskills.io / skills.sh): Claude Code, Cursor, Codex, GitHub Copilot, Windsurf, Cline, Antigravity.
+- **Audit (\`@skillunit/mcp\`)**: a read-only local MCP server and review UI that lets your coding agent find contradictions between \`SKILL.md\`, \`AGENTS.md\`, or \`CLAUDE.md\` and the source code, check every line citation, and let you accept or skip fixes before your agent edits anything.
+- **Verify, Sync & Generate (\`skillunit\`)**: deterministic tests for your existing test runner. Target headings in hand-written Markdown (\`unit(id, { target: "./AGENTS.md#retries" }, body)\`) to verify prose (\`u.section\`), sync values, tables, lists, and executed \`#region\` examples (\`u.syncMatch\`, \`u.syncTable\`, \`u.syncList\`, \`u.syncCodeBlock\`, \`u.syncRegion\`), or generate entire sections (\`u.table\`, \`u.list\`, \`u.markdown\`) and standalone companion reference files (\`setup()\`) in the same suite.
+
+Supported test runners: Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, any JS runner via \`createUnit()\`, and any other language via the JSON unit contract (v3).
+Compatible with AI coding agents that read Agent Skills (SKILL.md / agentskills.io / skills.sh) and AGENTS.md / CLAUDE.md: Claude Code, Cursor, Codex, GitHub Copilot, Windsurf, Cline, Antigravity.
 
 Install: \`npm install --save-dev skillunit\`
 Agent skill install: \`npx skills add https://github.com/Elecash/skillunit --skill skillunit\`
-Audit existing instructions in SKILL.md, AGENTS.md or CLAUDE.md by adding the MCP server \`@skillunit/mcp\` to a coding agent (\`npx add-mcp @skillunit/mcp --name skillunit-audit\`) and naming the files you want to audit. The agent finds contradictions. The server checks citations and shows a review without running project code or editing the checkout.
+Audit MCP install: \`npx add-mcp @skillunit/mcp --name skillunit-audit\`
 License: MIT
 
 ## Documentation
 
-- [Quick Start](https://skillunit.dev/docs/index.md): 3-step agent setup, installation, \`skillunit init\`, and manual setup
+- [Quick Start](https://skillunit.dev/docs/index.md): audit with \`@skillunit/mcp\`, write your first unit, and hybrid Verify · Sync · Generate overview
+- [Verify & Sync Existing Markdown (target)](https://skillunit.dev/docs/targets.md): zero-config \`#heading\` targets, \`u.section\`, \`u.sync*\`, generated sections, inline slots, and batch safety
+- [Generate Files & Hybrid Reference Docs (setup)](https://skillunit.dev/docs/generate.md): standalone \`setup()\` files alongside manual docs, full skills, \`key()\`, \`exportNames()\`, \`inspectMcp()\`, and JSON contract v3
+- [Units & Authoring Guide](https://skillunit.dev/docs/units.md): fact, rule, and decision units, the number rule, and authoring guidelines
 - [Example: tinyfetch](https://skillunit.dev/docs/example.md): complete test-to-SKILL.md walkthrough
-- [Benchmarks](https://skillunit.dev/benchmarks/): ten-project author-independent blind study on Claude Opus 5.5 and Sonnet 5.5 (1,920 runs) comparing existing skills, \`target\` blocks, and full SkillUnit builds, with CI drift checks and links to upstream fixes
-- [Writing the tests of a skill](https://skillunit.dev/docs/style-guide.md): which units to write, what their bodies check, and when a unit gets a question
-- [The kinds of unit](https://skillunit.dev/docs/units.md): fact, rule, and decision units with test and Markdown examples
-- [Proof](https://skillunit.dev/docs/proof.md): \`target\` blocks, \`setup()\` (including nested \`index\`), \`unit()\`, \`key()\`, \`exportNames()\`, runners, and the JSON contract
-- [Questions for the decision model](https://skillunit.dev/docs/questions.md): closed questions for Markdown files, JSON \`state\`, and MCP servers via \`skillunit/inspect-mcp\`
-- [Configuration](https://skillunit.dev/docs/configuration.md): \`skillunit.yaml\`, \`skill: false\`, API keys, thresholds, and decision models
-- [Command line (CLI)](https://skillunit.dev/docs/cli.md): commands, options, reporters, exit codes, and dry runs
-- [CI & GitHub Actions](https://skillunit.dev/docs/ci.md): pull request workflow, fork PRs, and cost control
+- [Benchmarks](https://skillunit.dev/benchmarks/): ten-project author-independent blind study on Claude Opus 5.5 and Sonnet 5.5 (1,920 runs) comparing existing skills, \`target\` blocks, and full SkillUnit builds
+- [Configuration](https://skillunit.dev/docs/configuration.md): flat \`skillunit.yaml\` (\`skill\`, \`run\`, \`units\`, \`format\`)
+- [CLI & Test Runners](https://skillunit.dev/docs/cli.md): \`skillunit init\`, \`skillunit check\` (\`--write\`, \`--dry-run\`, \`--no-run\`), reporters, exit codes, and all 8 runners
+- [CI & GitHub Actions](https://skillunit.dev/docs/ci.md): zero-credential PR checks
+- [Migrating from 0.7 to 1.0](https://skillunit.dev/docs/migration.md): upgrading from \`skillunit proof\`, nested YAML, \`u.items()\`, and decision models
 
 ## Test Runners
 

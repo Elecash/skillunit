@@ -1,0 +1,22 @@
+{
+  "name": "@skillunit/markdown",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Private shared zero-dependency Markdown parsing and location primitives for skillunit and @skillunit/mcp.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "nx": {
+    "name": "markdown"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node ../../tools/tsc.mjs -p tsconfig.build.json",
+    "typecheck": "node ../../tools/tsc.mjs --noEmit",
+    "test": "vitest run"
+  }
+}

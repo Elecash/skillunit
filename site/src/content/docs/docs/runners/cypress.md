@@ -48,13 +48,12 @@ export default defineConfig({
 });
 ```
 
-3. Point `proof.run` in `skillunit.yaml` at Cypress:
+3. Point `run` in `skillunit.yaml` at Cypress:
 
 ```yaml
 # skillunit.yaml
 skill: ./skills/my-skill
-proof:
-  run: "npx cypress run --spec 'cypress/e2e/skill.cy.js'"
+run: "npx cypress run --spec 'cypress/e2e/skill.cy.js'"
 ```
 
 ## Writing a skill unit in Cypress
@@ -92,8 +91,8 @@ unit(
 Build and verify:
 
 ```sh
-npx skillunit proof --write
-npx skillunit check --dry-run
+npx skillunit check --write
+npx skillunit check
 ```
 
 ## Cypress-specific behavior
@@ -103,4 +102,4 @@ npx skillunit check --dry-run
 - **Source maps:** Keep Cypress source maps enabled so SkillUnit resolves original spec line numbers and `#region` examples accurately.
 - **Install from npm:** Install `skillunit` inside `node_modules` (do not symlink it from outside `node_modules`, or Cypress's bundler will follow the Node writer import).
 
-See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for more details.
+See the full [CLI & Test Runners reference](/docs/cli/) and [CI & GitHub Actions guide](/docs/ci/) for more details.

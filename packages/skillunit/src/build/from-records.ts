@@ -107,6 +107,7 @@ export function buildFromRecords(input: RecordsInput): Build {
   // ---------------------------------------------------------------- each file
   const built: BuiltFile[] = [];
   const units: BuiltUnit[] = [];
+  const hasTargets = input.units.some((u) => u.target !== undefined);
   const passed = [...byId.values()].filter((f): f is PassedFile & ReadFile => f.status === 'passed');
   const filePath = (f: PassedFile) => normalizeSkillPath(f.skillFile);
   const parentOf = (f: PassedFile) => (f.index !== undefined ? normalizeSkillPath(f.index) : SKILL_INDEX);
@@ -120,11 +121,17 @@ export function buildFromRecords(input: RecordsInput): Build {
       add(o.abs, o.line, `\`index\` is \`${parent}\`, which no \`setup()\` declares`);
       continue;
     }
-    const list = childrenOf.get(parent);
-    if (list) list.push(o);
-    else childrenOf.set(parent, [o]);
+    if (byPath.has(parent)) {
+      if (o.when === undefined) {
+        add(o.abs, o.line, `\`setup('${o.id}')\` is listed in \`${parent}\` and needs \`when\`, a one-line description of when to open it`);
+        continue;
+      }
+      const list = childrenOf.get(parent);
+      if (list) list.push(o);
+      else childrenOf.set(parent, [o]);
+    }
 
-    // Walk toward SKILL.md to reject cycles so no orphan island can exist in the skill folder.
+    // Walk toward SKILL.md (or root standalone file) to reject cycles.
     const trail = [filePath(o)];
     let cur = parent;
     while (cur !== SKILL_INDEX) {
@@ -218,7 +225,8 @@ export function buildFromRecords(input: RecordsInput): Build {
     at('');
     built.push({ file: fPath, text: out.join('\n'), origins, broken });
   }
-  if (passed.length && !byPath.has(SKILL_INDEX)) {
+  const standaloneOnly = hasTargets || passed.every((f) => f.when === undefined && f.index === undefined);
+  if (passed.length && !byPath.has(SKILL_INDEX) && !standaloneOnly) {
     const first = passed[0]!;
     add(first.abs, first.line, `no \`setup()\` declares \`${SKILL_INDEX}\`, the file an agent reads first: declare it, with \`frontmatter\``);
   }

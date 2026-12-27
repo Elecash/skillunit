@@ -66,7 +66,7 @@ describe('skillunit/node-test', () => {
     expect(existsSync(join(root, 'node_modules/.cache/skillunit'))).toBe(false);
 
     // 2. Even WITH `skillunit.yaml` present, plain `node --test` still catches drift (no silent false green) and writes no cache files.
-    writeFileSync(join(root, 'skillunit.yaml'), 'skill: .\nproof:\n  units: ./tmp/skill-units\n');
+    writeFileSync(join(root, 'skillunit.yaml'), 'skill: .\nunits: ./tmp/skill-units\n');
     const driftedWithConfig = runNodeTest();
     expect(driftedWithConfig.status, driftedWithConfig.stdout + driftedWithConfig.stderr).toBe(1);
     expect(existsSync(join(root, 'tmp'))).toBe(false);

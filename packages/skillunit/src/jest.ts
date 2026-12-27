@@ -17,7 +17,7 @@ interface ExpectState {
   snapshotState?: { _updateSnapshot?: string };
 }
 
-export const { unit, ask, setup } = createUnit<unknown>(it as never, {
+export const { unit, setup } = createUnit<unknown>(it as never, {
   ...nodeUnitOptions({ updateHint: 'Run `jest -u` (or set `SKILLUNIT_WRITE=1`) to update it.' }),
   isUpdate: () => (expect.getState() as ExpectState).snapshotState?._updateSnapshot === 'all',
   // The assertions of this test: Jest starts again from 0 for each.
@@ -28,4 +28,4 @@ export const { unit, ask, setup } = createUnit<unknown>(it as never, {
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';
-export type { AskSpec, SetupSpec, UnitContext, UnitQuestion, UnitSpec } from './unit/index.js';
+export type { SetupSpec, UnitContext, UnitSpec } from './unit/index.js';

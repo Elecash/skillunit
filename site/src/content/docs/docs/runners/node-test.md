@@ -29,16 +29,15 @@ npm install --save-dev skillunit
 npx skillunit init skills/my-skill
 ```
 
-Configure `proof.run` in `skillunit.yaml`:
+Configure `run` in `skillunit.yaml`:
 
 ```yaml
 # skillunit.yaml
 skill: ./skills/my-skill
-proof:
-  run: "node --test 'src/skill/**/*.test.mjs'"
+run: "node --test 'src/skill/**/*.test.mjs'"
 ```
 
-For TypeScript tests on Node 22+, prepend `npx tsc --noEmit &&` so type errors fail the proof.
+For TypeScript tests on Node 22+, prepend `npx tsc --noEmit &&` so type errors fail the check.
 
 ## Writing a skill unit with `node:test`
 
@@ -76,8 +75,8 @@ unit(
 Build and verify:
 
 ```sh
-npx skillunit proof --write
-npx skillunit check --dry-run
+npx skillunit check --write
+npx skillunit check
 ```
 
 ## `node:test`-specific behavior
@@ -87,4 +86,4 @@ npx skillunit check --dry-run
 - **Running a single unit:** `unit.only` requires passing `--test-only` to `node --test`, matching `node:test`'s native `it.only`.
 - **Assertion counting:** `node:test` does not count assertions; a passing body proves the unit.
 
-See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for more details.
+See the full [CLI & Test Runners reference](/docs/cli/) and [CI & GitHub Actions guide](/docs/ci/) for more details.

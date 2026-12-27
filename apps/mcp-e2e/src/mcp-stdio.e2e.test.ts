@@ -239,13 +239,13 @@ describe('Fix & protect, as the handoff asks it', () => {
         '});',
       ].join('\n') + '\n',
     );
-    writeFileSync(join(fixture, 'skillunit.yaml'), ['skill: ./skills/demo', 'proof:', '  run: "node --test test/default-retries.skill.test.mjs"'].join('\n') + '\n');
+    writeFileSync(join(fixture, 'skillunit.yaml'), ['skill: ./skills/demo', 'run: "node --test test/default-retries.skill.test.mjs"'].join('\n') + '\n');
 
-    execFileSync(process.execPath, [SKILLUNIT_CLI, 'proof', '--write'], { cwd: fixture, encoding: 'utf8' });
+    execFileSync(process.execPath, [SKILLUNIT_CLI, 'check', '--write'], { cwd: fixture, encoding: 'utf8' });
     const updated = readFileSync(join(fixture, 'skills/demo/SKILL.md'), 'utf8');
     expect(updated).toContain('Default retries: 3.');
     expect(updated).not.toContain('Default retries: 5.');
-    execFileSync(process.execPath, [SKILLUNIT_CLI, 'proof'], { cwd: fixture, encoding: 'utf8' });
+    execFileSync(process.execPath, [SKILLUNIT_CLI, 'check'], { cwd: fixture, encoding: 'utf8' });
   });
 
   it('recognizes a real passing heading-target u.syncMatch test on a second audit without recommending duplicate tests', async () => {

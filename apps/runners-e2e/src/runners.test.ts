@@ -19,17 +19,17 @@ for (const runner of runners) {
       return errors(run);
     };
 
-    it('1. proof --write from an empty skill folder builds it, and the skipped unit leaves no record', () => {
-      const run = project.run('proof', '--write');
+    it('1. check --write from an empty skill folder builds it, and the skipped unit leaves no record', () => {
+      const run = project.run('check', '--write');
       expect(failures(0, run)).toEqual([]);
       expect(run.report.proof.summary).toMatchObject({ units: 2, proved: 2, declared: 0, failed: 0 });
-      expect([...project.records().keys()].sort()).toEqual(['default-timeout', 'no-connect-timeout', 'own-timeout', 'tinylib']);
+      expect([...project.records().keys()].sort()).toEqual(['default-timeout', 'own-timeout', 'tinylib']);
     });
 
-    it('2. check --dry-run passes', () => {
+    it('2. check --dry-run passes cleanly with zero diff', () => {
       const run = project.run('check', '--dry-run');
       expect(failures(0, run)).toEqual([]);
-      expect(run.report.test.summary).toMatchObject({ tests: 1 });
+      expect(run.report.proof.diffs).toEqual([]);
     });
 
     it('3. each record names the test file and the line of its declaration', () => {
@@ -41,13 +41,12 @@ for (const runner of runners) {
         // `unit(` is on the line before its id.
         'default-timeout': [runner.test, lineOf(text, "'default-timeout',") - 1],
         'own-timeout': [runner.test, lineOf(text, "'own-timeout',") - 1],
-        'no-connect-timeout': [runner.test, lineOf(text, "ask('no-connect-timeout'")],
       });
     });
 
-    it('4. a changed default: the tests pass, and proof fails on the line of the Value, with both texts', () => {
+    it('4. a changed default: the tests pass, and check fails on the line of the Value, with both texts', () => {
       project.edit(SOURCE, '10_000', '5_000');
-      const run = project.run('proof');
+      const run = project.run('check');
       project.write(SOURCE, source);
       const found = failures(1, run);
       expect(run.report.proof.run.status).toBe(0);
@@ -56,9 +55,9 @@ for (const runner of runners) {
       expect(found[0].message).toContain('the build has `Value: the request waits 5 seconds.`, the skill has `Value: the request waits 10 seconds.`');
     });
 
-    it('5. the default is ignored: proof fails on both units, each with the message of its assertion', () => {
+    it('5. the default is ignored: check fails on both units, each with the message of its assertion', () => {
       project.edit(SOURCE, 'options.timeout ?? DEFAULT_TIMEOUT', 'options.timeout ?? 1');
-      const run = project.run('proof');
+      const run = project.run('check');
       project.write(SOURCE, source);
       const found = failures(1, run);
       for (const id of ['default-timeout', 'own-timeout']) {
@@ -72,8 +71,8 @@ for (const runner of runners) {
       }
     });
 
-    it('6. back to the original: proof passes', () => {
-      expect(failures(0, project.run('proof'))).toEqual([]);
+    it('6. back to the original: check passes', () => {
+      expect(failures(0, project.run('check'))).toEqual([]);
     });
 
     it('7. the built SKILL.md is the same, byte for byte, as on every other runner', () => {
@@ -82,7 +81,7 @@ for (const runner of runners) {
 
     it('in a folder whose name has spaces, `@` and parentheses: the same records and the same skill', () => {
       const other = new Project(runner, undefined, 'My @work (old)');
-      const run = other.run('proof', '--write');
+      const run = other.run('check', '--write');
       expect(failures(0, run)).toEqual([]);
       expect([...other.records().values()].map((r) => [r.id, r.file, r.line]).sort()).toEqual([...project.records().values()].map((r) => [r.id, r.file, r.line]).sort());
       expect(other.read('skill/SKILL.md')).toBe(EXPECTED);
@@ -106,7 +105,7 @@ unit('asserts-elsewhere', { when: 'x.', do: 'y.' }, () => { if (1 + 1 !== 2) thr
 unit('shows-only', { when: 'x.', do: 'y.' }, (u) => u.example('text', 'z'));
 `,
     });
-    const run = project.run('proof', '--write');
+    const run = project.run('check', '--write');
     expect(run.code).toBe(1);
     const message = (id: string) => `unit \`${id}\`: the body made no assertion, so no test proves this unit. Assert in the body what the unit says, or declare it with no body: \`unit(id, spec)\` is a unit no test proves`;
     const of = (id: string) => [project.records().get(id)?.status, project.records().get(id)?.error ?? project.records().get(id)?.body];

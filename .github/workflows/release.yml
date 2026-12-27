@@ -15,6 +15,10 @@ on:
         type: choice
         options: [stable, rc, beta, alpha]
         default: stable
+      version:
+        description: Optional explicit version (e.g. 1.0.0-rc.0 or 1.0.0) for intentional major transitions; leave blank for conventional commits
+        type: string
+        default: ''
       dry-run:
         description: Work out and print the release, pack both packages, and change nothing
         type: boolean
@@ -62,12 +66,11 @@ jobs:
       # The checks of CI's build job, then the offline end-to-end suites of the two packages.
       - run: npx nx run-many -t typecheck build test --skip-nx-cache
       - run: npm run test:release
-      - run: node packages/skillunit/dist/cli.js check --no-run --dry-run --reporter github
+      - run: node packages/skillunit/dist/cli.js check --no-run --reporter github
       - working-directory: apps/tinyfetch
-        run: node ../../packages/skillunit/dist/cli.js check --no-run --dry-run --reporter github
+        run: node ../../packages/skillunit/dist/cli.js check --no-run --reporter github
       - working-directory: packages/mcp
-        run: node ../skillunit/dist/cli.js check --no-run --dry-run --reporter github
-      # No API key here, so the scenarios that ask the model are skipped.
+        run: node ../skillunit/dist/cli.js check --no-run --reporter github
       - run: npx nx e2e tinyfetch-e2e
       # The App's tests drive Chromium through Playwright.
       - run: npx playwright install --with-deps chromium
@@ -79,9 +82,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TYPE: ${{ inputs.release-type }}
+          EXPLICIT_VERSION: ${{ inputs.version }}
           DRY_RUN: ${{ inputs.dry-run }}
           NPM_CONFIG_PROVENANCE: ${{ !inputs.dry-run }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          node tools/release.mjs --type "$TYPE" $([ "$DRY_RUN" = true ] && echo --dry-run)
+          node tools/release.mjs --type "$TYPE" ${EXPLICIT_VERSION:+--version "$EXPLICIT_VERSION"} $([ "$DRY_RUN" = true ] && echo --dry-run)

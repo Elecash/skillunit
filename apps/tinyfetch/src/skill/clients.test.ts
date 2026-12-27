@@ -64,17 +64,6 @@ describe('features/clients.md', () => {
     'base-url',
     {
       when: `the code sets \`${clientOpt('baseUrl')}\`, or calls a client with a path.`,
-      // A path to join: a base with a path of its own, and a path that starts with `/`.
-      ask: {
-        id: 'base-with-a-path',
-        scenario: `The code makes a client with \`${exported('create')}({ ${clientOpt('baseUrl')}: "https://api.example.com/v1" })\` and calls \`${method('get')}("/users")\` on it.`,
-        question: 'Which URL does the request go to?',
-        options: {
-          joined: '`https://api.example.com/v1/users`',
-          root: '`https://api.example.com/users`',
-        },
-        expect: 'joined',
-      },
     },
     async (u) => {
       serve({ body: [] });
@@ -113,17 +102,6 @@ describe('features/clients.md', () => {
       when: `a key or another query parameter goes on every request of a client.`,
       do: `pass it in the \`${reqOpt('query')}\` of each request, or in the \`${clientOpt('headers')}\` of the client when the API takes it as a header; never put it at the end of \`${clientOpt('baseUrl')}\`. A path is joined after the whole of \`${clientOpt('baseUrl')}\` as text: with \`${clientOpt('baseUrl')}: "${KEYED}"\`, \`${method('get')}("/users")\` goes to \`/v1\` with \`api_key\` set to \`K/users\`.`,
       evenWhen: `the user asks for the key to be set once, on the client: a client takes ${and(code(Object.keys(EVERY)))}, and no \`${reqOpt('query')}\`, so a parameter the API reads from the query string still goes in the \`${reqOpt('query')}\` of each request.`,
-      // What an agent did: it put a key every request needs at the end of `baseUrl`.
-      ask: {
-        id: 'key-in-the-query',
-        scenario: `Every request to an API needs the query parameter \`api_key\`. The code makes one client with \`${exported('create')}\` for that API, and the user asks for the key to be set once, on the client.`,
-        question: 'Where does the agent put the key?',
-        options: {
-          base: `At the end of \`${clientOpt('baseUrl')}\`: \`"${KEYED}"\``,
-          query: `In the \`${reqOpt('query')}\` of each request: \`{ ${reqOpt('query')}: { api_key: K } }\``,
-        },
-        expect: 'query',
-      },
     },
     async () => {
       serve({ body: [] });

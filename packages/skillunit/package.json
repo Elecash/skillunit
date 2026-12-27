@@ -1,7 +1,7 @@
 {
   "name": "skillunit",
   "version": "0.0.0",
-  "description": "Checks that an agent skill still says what the code it describes does: it builds the skill from the project's own tests, and asks a decision model closed questions about it.",
+  "description": "Keep AI instructions (SKILL.md, AGENTS.md, CLAUDE.md) in sync with your code using your existing test runner: verify prose, sync values, or generate reference files.",
   "license": "MIT",
   "author": "Raúl Jiménez",
   "homepage": "https://skillunit.dev",
@@ -27,14 +27,14 @@
     "vitest",
     "jest",
     "typescript",
-    "llm",
-    "typesafe",
+    "mcp",
+    "agents-md",
     "documentation",
     "ci"
   ],
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": "^22.18.0 || >=24.11.0"
   },
   "bin": {
     "skillunit": "bin/skillunit.js"
@@ -114,17 +114,13 @@
       },
       "test": {
         "dependsOn": ["build"]
-      },
-      "contract": {
-        "cache": false
       }
     }
   },
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node ../../tools/tsc.mjs -p tsconfig.build.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node ../../tools/tsc.mjs -p tsconfig.build.json && node ../../tools/inline-markdown.mjs dist",
     "typecheck": "node ../../tools/tsc.mjs --noEmit",
     "test": "vitest run",
-    "contract": "vitest run --config vitest.contract.config.ts",
     "dev": "tsx src/cli.ts",
     "prepack": "node scripts/copy-shared-files.mjs",
     "prepublishOnly": "npm run build"
@@ -167,6 +163,7 @@
   "devDependencies": {
     "@jest/globals": "^30.5.2",
     "@playwright/test": "^1.65.1",
+    "@skillunit/markdown": "*",
     "@types/node": "^22.0.0",
     "prettier": "^3.10.1",
     "tsx": "^4.19.0",
