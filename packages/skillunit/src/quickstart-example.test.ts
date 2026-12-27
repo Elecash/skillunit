@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RUNNERS } from './runners.js';
 import { findRegions } from './proof/regions.js';
@@ -338,7 +339,14 @@ describe('published zero-config examples', () => {
 
   it('runs the site/src/data/home.ts first unit and both hybrid demo scenarios with exact diff parity', async () => {
     const homeDataPath = join(REPO_ROOT, 'site/src/data/home.ts');
-    const home = (await import(/* @vite-ignore */ homeDataPath)) as {
+    const homeTmpDir = mkdtempSync(join(tmpdir(), 'skillunit-home-data-'));
+    tempDirs.push(homeTmpDir);
+    const { outputText } = ts.transpileModule(readFileSync(homeDataPath, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    });
+    const homeModuleFile = join(homeTmpDir, 'home.mjs');
+    writeFileSync(homeModuleFile, outputText);
+    const home = (await import(/* @vite-ignore */ pathToFileURL(homeModuleFile).href)) as {
       siteMeta: { title: string; description: string; imageAlt: string };
       faqs: ReadonlyArray<{ q: string; a: string; aHtml: string }>;
       runners: ReadonlyArray<{ name: string; href: string; logo: string }>;
