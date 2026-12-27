@@ -194,10 +194,12 @@ function initHome(): void {
 
   if (menuEl && menuBtn) {
     if (hasNativePopover) {
-      menuEl.addEventListener('toggle', (event) => {
+      const onPopoverToggle = (event: Event): void => {
         const toggleEvent = event as ToggleEvent;
         syncMenuButton(toggleEvent.newState === 'open');
-      });
+      };
+      menuEl.addEventListener('beforetoggle', onPopoverToggle);
+      menuEl.addEventListener('toggle', onPopoverToggle);
     } else {
       // Lightweight fallback for browsers lacking Popover API
       menuBtn.addEventListener('click', () => {
