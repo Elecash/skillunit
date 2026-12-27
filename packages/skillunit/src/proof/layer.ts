@@ -19,13 +19,12 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, type Dirent } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { alignLines, differences } from '../build/align.js';
 import { listFiles, type Build, type BuiltFile, type LineOrigin } from '../build/build.js';
 import { renderUnifiedDiff } from '../build/diff.js';
 import { buildFromRecords } from '../build/from-records.js';
 import { checkRecord, readRecords, type ReadFile, type ReadUnit, type Records } from '../build/records.js';
-import { CONFIG_FILE, FORMAT_FILE, type ProofConfig } from '../config.js';
+import { CONFIG_FILE, FORMAT_FILE, loadConfig, type ProofConfig } from '../config.js';
 import { ConfigError, type Origin, type Problem } from '../problems.js';
 import { isBuilt } from '../markdown.js';
 import { BUILT_LINE, normalizeSkillPath, SKILL_INDEX, type PassedFile, type UnitKind } from '../unit/contract.js';
@@ -628,17 +627,11 @@ function listHybridMarkdownFiles(dir: string, activeConfigFile: string | undefin
     const nestedCfgAbs = join(at, CONFIG_FILE);
     if (nestedCfgAbs === activeConfigFile) return false;
     excludedDirs.add(at);
-    const raw = readText(nestedCfgAbs);
-    if (raw) {
-      try {
-        const parsed = parseYaml(raw) as { skill?: unknown } | null;
-        if (typeof parsed?.skill === 'string' && parsed.skill.trim()) {
-          const nestedSkill = resolve(at, parsed.skill.trim());
-          if (isStrictDescendant(rootDir, nestedSkill)) excludedDirs.add(nestedSkill);
-        }
-      } catch {
-        // Ignore malformed nested YAML; keep `at` excluded.
-      }
+    try {
+      const nestedSkill = loadConfig(nestedCfgAbs).skill;
+      if (isStrictDescendant(rootDir, nestedSkill)) excludedDirs.add(nestedSkill);
+    } catch {
+      // Ignore unreadable, malformed, or invalid nested YAML; keep `at` excluded.
     }
     return true;
   };
