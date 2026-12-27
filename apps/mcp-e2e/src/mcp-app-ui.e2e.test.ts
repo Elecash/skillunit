@@ -117,7 +117,7 @@ function findings() {
 
 /** The structured result of `audit_review`, from the built server, in-process. */
 async function review(
-  args: { findings: unknown[]; notChecked?: string[]; auditedFiles?: string[] },
+  args: { findings: unknown[]; notChecked?: string[]; auditedFiles?: string[]; exactScope?: boolean },
   extra: Record<string, string> = {},
 ): Promise<{ structuredContent: { review: AuditReview }; content: unknown }> {
   const root = checkout(extra);
@@ -782,6 +782,113 @@ describe('protect the passages with unknown protection', () => {
       expect(await app.locator('article.review-item').count()).toBe(3);
     } finally {
       await page.close();
+    }
+  });
+
+  it('RC1 #3: keeps exactScope selection through App checkboxes, handoff JSON, and copy fallback without leaking excluded linked docs', async () => {
+    const extra = {
+      'SKILL.md': [
+        '---',
+        'name: root-skill',
+        'description: Root skill.',
+        '---',
+        '',
+        'The retries setting is 20.',
+        '',
+        'See [API](api.md) for more.',
+        '',
+      ].join('\n'),
+      'api.md': [
+        '# API',
+        '',
+        'The retries setting is 20.',
+        '',
+        'See [Details](details.md).',
+        '',
+      ].join('\n'),
+      'details.md': '# Details\n\nThe retries setting is 20.\n',
+    };
+
+    // 1. Clean scoped review: Protect all lists ONLY SKILL.md (never api.md or details.md).
+    const cleanResult = await review(
+      { findings: [], auditedFiles: ['SKILL.md'], exactScope: true },
+      extra,
+    );
+    const cleanRun = await open(cleanResult, 'ok');
+    try {
+      const { page, app } = cleanRun;
+      expect(await app.locator('h1').innerText()).toBe('Nothing to fix');
+      expect(await listed(app)).toEqual(['SKILL.md 2 of 2 protection unknown true']);
+      await app.locator('#protect-rest').click();
+      await app.locator('#protect-result').waitFor();
+      const msg = await lastMessage(page);
+      expect(msg).toContain('   - `SKILL.md`');
+      expect(msg).not.toMatch(/(?<!references\/)api\.md/);
+      expect(msg).not.toContain('details.md');
+    } finally {
+      await cleanRun.page.close();
+    }
+
+    // 2. One finding in SKILL.md: summary strip shows 1/1 files stale (100%), Fix & protect all checkboxes list ONLY SKILL.md,
+    //    and handoff JSON preserves auditedFiles + exactScope: true.
+    const scopedFinding = {
+      id: 'root-retries',
+      kind: 'contradiction',
+      severity: 'blocking',
+      title: 'Root retries',
+      explanation: 'SKILL.md says 20; `RETRIES` is 2.',
+      doc: 'SKILL.md:6',
+      docQuote: 'The retries setting is 20.',
+      source: 'src/settings.ts:1',
+      sourceQuote: 'RETRIES = 2',
+      fix: { replacement: 'The retries setting is 2.' },
+    };
+    const scopedResult = await review(
+      { findings: [scopedFinding], auditedFiles: ['SKILL.md'], exactScope: true },
+      extra,
+    );
+    const fixRun = await open(scopedResult, 'ok');
+    try {
+      const { page, app } = fixRun;
+      expect(await app.locator('.summary-strip').innerText()).toContain('1/1 files stale (100%)');
+      await app.locator('article[data-finding-id="root-retries"] [data-mark="accepted"]').click();
+      await app.locator('#complete-review').click();
+      await app.locator('[data-choice="fix_and_protect_all"]').click();
+      expect(await listed(app)).toEqual(['SKILL.md 1 of 2 protection unknown true']);
+      await app.locator('#proceed').click();
+      await app.locator('h1', { hasText: 'Sent to your agent' }).waitFor();
+      const msg = await lastMessage(page);
+      expect(msg).not.toMatch(/(?<!references\/)api\.md/);
+      expect(msg).not.toContain('details.md');
+      const args = JSON.parse(/```json\n([\s\S]*)\n```/.exec(msg)![1]!);
+      expect(args.auditedFiles).toEqual(['SKILL.md']);
+      expect(args.exactScope).toBe(true);
+    } finally {
+      await fixRun.page.close();
+    }
+
+    // 3. Copy fallback (mode 'none') + follow-up Protect the rest: both messages keep exactScope and omit excluded files.
+    const copyRun = await open(scopedResult, 'none');
+    try {
+      const { app } = copyRun;
+      await app.locator('article[data-finding-id="root-retries"] [data-mark="accepted"]').click();
+      await app.locator('#complete-review').click();
+      await app.locator('[data-choice="fix_only"]').click();
+      await app.locator('#proceed').click();
+      await app.locator('h1', { hasText: 'Copy the message' }).waitFor();
+      const fixCopy = await app.locator('#handoff-message').innerText();
+      const copyArgs = JSON.parse(/```json\n([\s\S]*)\n```/.exec(fixCopy)![1]!);
+      expect(copyArgs.auditedFiles).toEqual(['SKILL.md']);
+      expect(copyArgs.exactScope).toBe(true);
+      expect(await listed(app)).toEqual(['SKILL.md 2 of 2 protection unknown true']);
+      await app.locator('#protect-rest').click();
+      await app.locator('#protect-message').waitFor();
+      const protectCopy = await app.locator('#protect-message').innerText();
+      expect(protectCopy).toContain('   - `SKILL.md`');
+      expect(protectCopy).not.toMatch(/(?<!references\/)api\.md/);
+      expect(protectCopy).not.toContain('details.md');
+    } finally {
+      await copyRun.page.close();
     }
   });
 });

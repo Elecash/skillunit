@@ -217,10 +217,31 @@ export function proveTarget(
       }
       const rendered = renderUnit(u, ownRegions(regions.regions, id), (r) => r.file);
       for (const p of rendered.problems) problems.push({ ...p, file: fromSkill(p.file), severity: 'error', unit: id });
-      const eol = lines[section.headingLine]!.endsWith('\r\n') ? '\r\n' : '\n';
-      const expectedLines = [eol, ...rendered.lines.map((l) => l.text + eol), ...(section.end < lines.length ? [eol] : [])];
-      rangeClaims.push({ id, origin, start: section.start, end: section.end });
-      if (old.join('') !== expectedLines.join('')) {
+      const headingLineText = lines[section.headingLine]!;
+      const headingHasNewline = /\r?\n$/.test(headingLineText);
+      const eol = headingLineText.endsWith('\r\n')
+        ? '\r\n'
+        : headingLineText.endsWith('\n')
+          ? '\n'
+          : lines.some((l) => l.endsWith('\r\n'))
+            ? '\r\n'
+            : '\n';
+      const isFinalSection = section.end === lines.length;
+      const docEndsWithNewline = lines.length > 0 && /\r?\n$/.test(lines[lines.length - 1]!);
+      const expectedLines = [
+        eol,
+        ...rendered.lines.map((l, idx) => {
+          const isLastRendered = idx === rendered.lines.length - 1;
+          const needsEol = !isLastRendered || !isFinalSection || docEndsWithNewline;
+          return l.text + (needsEol ? eol : '');
+        }),
+        ...(!isFinalSection ? [eol] : []),
+      ];
+      // If the heading line itself lacked a line break (final line of a file with no trailing newline),
+      // prepend one `eol` to terminate the heading before the blank line preceding the body.
+      const replacementText = (headingHasNewline ? '' : eol) + expectedLines.join('');
+      rangeClaims.push({ id, origin, start: section.start, end: section.end, headingLine: section.headingLine });
+      if (!headingHasNewline || old.join('') !== expectedLines.join('')) {
         let i = 0;
         while (i < old.length && old[i] === expectedLines[i]) i++;
         differences.push({
@@ -232,7 +253,7 @@ export function proveTarget(
           message: `section #${section.slug} differs from its test. Run \`skillunit check --write\` to update it.`,
           lines: { build: expectedLines[i]?.replace(/\r?\n$/, '') ?? null, skill: old[i]?.replace(/\r?\n$/, '') ?? null },
         });
-        replacements.push({ id, origin, start: section.start, end: section.end, text: expectedLines.join('') });
+        replacements.push({ id, origin, start: section.start, end: section.end, text: replacementText });
       }
     }
 

@@ -134,9 +134,9 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
         const declaredFiles = result.passages.filter((f) => f.declaredTargets?.length);
         const selectionLines = result.selection
           ? [
-              `Selection (${result.selection.files.length} of ${result.selection.pool} candidate Markdown file${result.selection.pool === 1 ? '' : 's'}${result.selection.sampled ? ', sampled' : ''}):`,
+              `Selection (${result.selection.files.length} of ${result.selection.pool} candidate Markdown file${result.selection.pool === 1 ? '' : 's'}${result.selection.sampled ? ', sampled' : ''}, exactScope: true):`,
               ...result.selection.files.map((p) => `- ${p}`),
-              `Pass these paths in \`auditedFiles\` when calling \`${TOOL_NAMES.check}\` and \`${TOOL_NAMES.review}\`.`,
+              `Pass these paths in \`auditedFiles\` with \`exactScope: true\` when calling \`${TOOL_NAMES.check}\` and \`${TOOL_NAMES.review}\`.`,
             ]
           : [];
         const text = [
@@ -190,16 +190,20 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
           .max(LIMITS.maxAuditedFiles)
           .optional()
           .describe('Optional scoped or sampled Markdown paths being audited, relative to `root` (pass `selection.files` from `audit_start` when auditing custom paths or samples).'),
+        exactScope: z
+          .boolean()
+          .optional()
+          .describe('When `true`, treat `auditedFiles` as the exact file set without expanding linked Markdown references. Pass `exactScope: true` whenever forwarding `selection.files` from `audit_start`.'),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ root, findings, auditedFiles }, extra) => {
+    async ({ root, findings, auditedFiles, exactScope }, extra) => {
       try {
         const at = (await checkout(root, extra)).root;
         const skillFiles = discoverSkillFiles(at);
-        let explicitSelection: { auditedFiles: string[]; entries: { path: string; references: string[] }[]; allowedFiles: Set<string> } | undefined;
+        let explicitSelection: { auditedFiles: string[]; exactScope: boolean; entries: { path: string; references: string[] }[]; allowedFiles: Set<string> } | undefined;
         if (auditedFiles !== undefined) {
-          const resolved = resolveAuditedEntries(at, auditedFiles, skillFiles);
+          const resolved = resolveAuditedEntries(at, auditedFiles, skillFiles, exactScope ?? false);
           if (!resolved.ok) {
             return {
               isError: true as const,
@@ -240,6 +244,10 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
           .describe(
             'Audited Markdown paths relative to `root`: either entry paths (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`) or explicit/sampled Markdown files from `audit_start` (`selection.files`). Pass this on every review, including clean audits with `findings: []`, so `passages`, stale-file counts, and Protect actions stay scoped to what was audited. Omit only for legacy callers. Passing `[]` scopes the review to no documents (`passages: []`) and rejects any findings.',
           ),
+        exactScope: z
+          .boolean()
+          .optional()
+          .describe('When `true`, treat `auditedFiles` as the exact file set without expanding linked Markdown references. Pass `exactScope: true` whenever forwarding `selection.files` from `audit_start`.'),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: {
@@ -249,13 +257,13 @@ export function createAuditMcpServer(options: CreateAuditMcpServerOptions): { se
         },
       },
     },
-    async ({ root, findings, notChecked, auditedFiles }, extra) => {
+    async ({ root, findings, notChecked, auditedFiles, exactScope }, extra) => {
       try {
         const at = (await checkout(root, extra)).root;
         const skillFiles = discoverSkillFiles(at);
-        let explicitSelection: { auditedFiles: string[]; entries: { path: string; references: string[] }[]; allowedFiles: Set<string> } | undefined;
+        let explicitSelection: { auditedFiles: string[]; exactScope: boolean; entries: { path: string; references: string[] }[]; allowedFiles: Set<string> } | undefined;
         if (auditedFiles !== undefined) {
-          const resolved = resolveAuditedEntries(at, auditedFiles, skillFiles);
+          const resolved = resolveAuditedEntries(at, auditedFiles, skillFiles, exactScope ?? false);
           if (!resolved.ok) {
             return {
               isError: true as const,

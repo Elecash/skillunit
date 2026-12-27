@@ -181,20 +181,22 @@ function parseRange(field: string, raw: string): { path: string; start: number; 
 
 export interface AuditedScope {
   auditedFiles: string[];
+  exactScope: boolean;
   entries: { path: string; references: string[] }[];
   allowedFiles: Set<string>;
 }
 
 /**
  * Validates and resolves an explicit `auditedFiles` list against the checkout, deduplicating paths
- * and enforcing path/gitignore safeguards. When all paths are standard discovered entries
- * (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`), resolves their references as well; when any path is an
- * explicit/sampled Markdown file outside the entry list, scopes strictly to the exact listed files.
+ * and enforcing path/gitignore safeguards. When `exactScope` is `true` (or when any path is outside
+ * the standard discovered entry list), scopes strictly to the exact listed files without expanding
+ * linked references. Legacy callers omitting `exactScope` with standard entries keep entry expansion.
  */
 export function resolveAuditedEntries(
   root: string,
   rawAuditedFiles: readonly string[],
   skillFiles: SkillFiles,
+  exactScope = false,
 ): { ok: true; scope: AuditedScope } | { ok: false; errors: string[] } {
   const allEntries = [...skillFiles.skills, ...skillFiles.instructions];
   const entrySet = new Set(allEntries.map((e) => e.path));
@@ -246,15 +248,16 @@ export function resolveAuditedEntries(
 
   if (errors.length) return { ok: false, errors };
   if (!selected.length) {
-    return { ok: true, scope: { auditedFiles: [], entries: [], allowedFiles: new Set() } };
+    return { ok: true, scope: { auditedFiles: [], exactScope: Boolean(exactScope), entries: [], allowedFiles: new Set() } };
   }
 
-  // Exact file scope when auditing specific or sampled Markdown files (never expand 100s of sibling refs).
-  if (hasNonEntryFile) {
+  // Exact file scope when explicitly requested (`exactScope: true`) or when auditing custom/sampled Markdown files.
+  if (exactScope || hasNonEntryFile) {
     return {
       ok: true,
       scope: {
         auditedFiles: selected,
+        exactScope: true,
         entries: selected.map((path) => ({ path, references: [] })),
         allowedFiles: new Set(selected),
       },
@@ -297,6 +300,7 @@ export function resolveAuditedEntries(
     ok: true,
     scope: {
       auditedFiles: selected,
+      exactScope: false,
       entries,
       allowedFiles: new Set(discovery.files.map((f) => f.path)),
     },

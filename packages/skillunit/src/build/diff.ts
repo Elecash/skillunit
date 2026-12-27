@@ -1,40 +1,65 @@
 /**
  * Unified diff renderer for `skillunit check --dry-run` (zero dependencies).
  * Produces standard unified diffs (`--- a/<file>`, `+++ b/<file>`, `@@ -old +new @@`)
- * between existing on-disk Markdown and the exact output `--write` would write.
+ * between existing on-disk Markdown and the exact output `--write` would write,
+ * preserving line endings (`LF`/`CRLF`) and missing-final-newline markers.
  */
 import { alignLines } from './align.js';
 
 const CONTEXT = 3;
 
-function splitLines(text: string): string[] {
-  if (text === '') return [];
-  const raw = text.replace(/\r\n/g, '\n');
-  return raw.endsWith('\n') ? raw.slice(0, -1).split('\n') : raw.split('\n');
+interface DiffLine {
+  text: string;
+  eol: '\r\n' | '\n' | '';
 }
+
+function splitLinesWithEol(text: string): DiffLine[] {
+  if (text === '') return [];
+  const out: DiffLine[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\n') {
+      const crlf = i > start && text[i - 1] === '\r';
+      out.push({
+        text: text.slice(start, crlf ? i - 1 : i),
+        eol: crlf ? '\r\n' : '\n',
+      });
+      start = i + 1;
+    }
+  }
+  if (start < text.length) {
+    out.push({ text: text.slice(start), eol: '' });
+  }
+  return out;
+}
+
+const lineKey = (l: DiffLine): string => `${l.text}${l.eol}`;
+const lineEq = (a: DiffLine, b: DiffLine): boolean => a.text === b.text && a.eol === b.eol;
 
 interface EditOp {
   kind: 'ctx' | 'del' | 'add';
-  line: string;
+  line: DiffLine;
   oldNum: number;
   newNum: number;
 }
 
 /** Computes a compact unified diff between `before` (null when missing on disk) and `after`. */
 export function renderUnifiedDiff(file: string, before: string | null, after: string): string {
-  const oldLines = before === null ? [] : splitLines(before);
-  const newLines = splitLines(after);
-  if (before !== null && oldLines.length === newLines.length && oldLines.every((l, i) => l === newLines[i])) {
-    return '';
+  if (before !== null && before === after) return '';
+
+  const oldLines = before === null ? [] : splitLinesWithEol(before);
+  const newLines = splitLinesWithEol(after);
+  if (before === null && newLines.length === 0) {
+    return `--- /dev/null\n+++ b/${file}`;
   }
 
-  // `alignLines(oldLines, newLines)` maps each index in `newLines` to a matching index in `oldLines`
-  // or -1 when inserted; build strictly monotonic matched pairs via LCS on the changed middle.
   let prefix = 0;
-  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix++;
+  while (prefix < oldLines.length && prefix < newLines.length && lineEq(oldLines[prefix]!, newLines[prefix]!)) {
+    prefix++;
+  }
   let oldEnd = oldLines.length;
   let newEnd = newLines.length;
-  while (oldEnd > prefix && newEnd > prefix && oldLines[oldEnd - 1] === newLines[newEnd - 1]) {
+  while (oldEnd > prefix && newEnd > prefix && lineEq(oldLines[oldEnd - 1]!, newLines[newEnd - 1]!)) {
     oldEnd--;
     newEnd--;
   }
@@ -44,7 +69,7 @@ export function renderUnifiedDiff(file: string, before: string | null, after: st
 
   const midOld = oldLines.slice(prefix, oldEnd);
   const midNew = newLines.slice(prefix, newEnd);
-  const matches = matchMonotonic(midOld, midNew);
+  const matches = matchMonotonic(midOld.map(lineKey), midNew.map(lineKey));
 
   let oi = 0;
   let ni = 0;
@@ -98,7 +123,9 @@ export function renderUnifiedDiff(file: string, before: string | null, after: st
     const newStart = newCount === 0 ? Math.max(0, firstNew - 1) : firstNew;
     out.push(`@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`);
     for (const op of slice) {
-      out.push(`${op.kind === 'del' ? '-' : op.kind === 'add' ? '+' : ' '}${op.line}`);
+      const marker = op.kind === 'del' ? '-' : op.kind === 'add' ? '+' : ' ';
+      out.push(`${marker}${op.line.text}${op.line.eol === '\r\n' ? '\r' : ''}`);
+      if (op.line.eol === '') out.push('\\ No newline at end of file');
     }
   }
   return out.join('\n');

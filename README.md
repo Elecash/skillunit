@@ -80,6 +80,7 @@ A single `AGENTS.md` or `SKILL.md` can mix verified prose, synced values, and ge
 | `references/api.md` | Test declarations | Generates the companion reference file with `setup()` |
 
 ```ts
+// sdk.skill.test.ts
 import { setup, unit } from 'skillunit/vitest';
 import { expect } from 'vitest';
 import { createClient, DEFAULT_RETRIES, PUBLIC_EXPORTS } from './src/sdk.js';
@@ -97,13 +98,14 @@ unit('default-retries', { target: './AGENTS.md#retries' }, (u) => {
 
 // 3. Generate an entire section body from public exports
 unit('public-api', { target: './AGENTS.md#public-api' }, (u) => {
+  expect(PUBLIC_EXPORTS.length).toBeGreaterThan(0);
   u.table({
     headers: ['Export', 'Kind'],
     rows: PUBLIC_EXPORTS.map(([name, kind]) => [`\`${name}\``, kind]),
   });
 });
 
-// 4. Sync an executable code example from #region skill:quick-example
+// 4. Sync an executable code example from the named region below
 unit('quick-example', { target: './AGENTS.md#examples' }, async (u) => {
   // #region skill:quick-example
   const client = createClient({ retries: 3 });
@@ -119,9 +121,81 @@ setup('api-ref', {
   title: 'SDK API Reference',
   description: 'Generated from public exports.',
 });
+
+unit('exported-api', { when: 'importing symbols from the SDK.' }, (u) => {
+  expect(PUBLIC_EXPORTS.length).toBeGreaterThan(0);
+  u.table({
+    headers: ['Export', 'Kind'],
+    rows: PUBLIC_EXPORTS.map(([name, kind]) => [`\`${name}\``, kind]),
+  });
+});
 ```
 
-Run your test runner (`npx vitest run -u`, `npx jest -u`, or `SKILLUNIT_WRITE=1`) for zero-config target units. When you also want atomic batch checks (`npx skillunit check`), unified diff previews (`npx skillunit check --dry-run`), and multi-file writes (`npx skillunit check --write`) across both targeted and `setup()` files, scaffold a flat `skillunit.yaml` with `npx skillunit init`.
+<details>
+<summary>Copyable prerequisites: <code>src/sdk.js</code> and <code>AGENTS.md</code></summary>
+
+```js
+// src/sdk.js
+export const DEFAULT_RETRIES = 3;
+
+export function createClient(opts = {}) {
+  const retries = opts.retries ?? DEFAULT_RETRIES;
+  return {
+    retries,
+    async ping() {
+      return { ok: true, retries };
+    },
+  };
+}
+
+export const PUBLIC_EXPORTS = [
+  ['createClient', 'function'],
+  ['DEFAULT_RETRIES', 'constant'],
+];
+```
+
+````md
+# Acme SDK
+
+## When to use the SDK
+
+Use `createClient()` for all authenticated API calls instead of raw `fetch`.
+
+## Retries
+
+The client retries failed requests up to 3 times before throwing.
+
+## Public API
+
+| Export | Kind |
+| --- | --- |
+| `createClient` | function |
+| `DEFAULT_RETRIES` | constant |
+
+## Examples
+
+Initialize a client with explicit retries:
+
+```ts
+const client = createClient({ retries: 3 });
+await client.ping();
+```
+
+## Design rationale
+
+This section holds human architectural guidance and stays untouched byte for byte.
+````
+
+</details>
+
+Run your test runner (`npx vitest run -u`, `npx jest -u`, or `SKILLUNIT_WRITE=1`) for zero-config target units. When you also generate companion files with `setup()` or want atomic multi-file checks, scaffold `skillunit.yaml` and run the CLI:
+
+```sh
+npx skillunit init
+npx skillunit check --dry-run
+npx skillunit check --write
+npx skillunit check
+```
 
 ## Supported test runners
 

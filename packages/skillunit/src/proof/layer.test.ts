@@ -339,9 +339,16 @@ describe('what --write takes out', () => {
     const r = run(root, {}, { write: true });
     expect(read(root, 'skill/SKILL.md')).toContain('(other.md)');
     expect(errors(r)).toContainEqual(expect.stringContaining('the skill has the row of `other.md` in the index, and no `setup()` declares that file. The check has an error elsewhere, and `--write` leaves the row until it has none'));
-    // With the error fixed, the row goes.
+    // With the region error fixed, the extra `other.md` file still blocks writing the batch until removed.
     writeFileSync(join(root, 'tests/a.test.ts'), TEST.replace(/.*skill:check-status[\s\S]*?endregion\n/, ''));
-    run(root, {}, { write: true });
+    const stillBlocked = run(root, {}, { write: true });
+    expect(stillBlocked.ok).toBe(false);
+    expect(stillBlocked.summary.written).toBe(0);
+    expect(read(root, 'skill/SKILL.md')).toContain('(other.md)');
+    // Once the undeclared file is removed too, the batch writes cleanly and drops the row.
+    rmSync(join(root, 'skill/other.md'));
+    const clean = run(root, {}, { write: true });
+    expect(clean.ok).toBe(true);
     expect(read(root, 'skill/SKILL.md')).not.toContain('(other.md)');
   });
 
