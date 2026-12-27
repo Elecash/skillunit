@@ -598,6 +598,13 @@ function isInsideDir(parent: string, child: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
+/** True only when `child` is strictly inside `parent` (rejects equal paths, ancestors, outside siblings, and cross-volume paths). */
+function isStrictDescendant(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  if (!rel || isAbsolute(rel)) return false;
+  return rel.split(sep)[0] !== '..';
+}
+
 const ALLOWED_HIDDEN_AGENT_ROOTS = new Set(['.agents', '.claude']);
 const AGENT_SKILLS_CHILD = 'skills';
 
@@ -615,33 +622,37 @@ function listHybridMarkdownFiles(dir: string, activeConfigFile: string | undefin
   const candidates: Array<{ abs: string; rel: string }> = [];
   const toRelPosix = (abs: string) => relative(rootDir, abs).split(sep).join('/');
 
+  const recordNestedConfig = (at: string, entries: readonly Dirent[]): boolean => {
+    const nestedCfg = entries.find((e) => e.isFile() && !e.isSymbolicLink() && e.name === CONFIG_FILE);
+    if (!nestedCfg) return false;
+    const nestedCfgAbs = join(at, CONFIG_FILE);
+    if (nestedCfgAbs === activeConfigFile) return false;
+    excludedDirs.add(at);
+    const raw = readText(nestedCfgAbs);
+    if (raw) {
+      try {
+        const parsed = parseYaml(raw) as { skill?: unknown } | null;
+        if (typeof parsed?.skill === 'string' && parsed.skill.trim()) {
+          const nestedSkill = resolve(at, parsed.skill.trim());
+          if (isStrictDescendant(rootDir, nestedSkill)) excludedDirs.add(nestedSkill);
+        }
+      } catch {
+        // Ignore malformed nested YAML; keep `at` excluded.
+      }
+    }
+    return true;
+  };
+
   const isExcludedBoundary = (at: string, entries: readonly Dirent[]): boolean => {
+    // Inspect a regular non-symlinked `skillunit.yaml` at this directory even if it is also a Git boundary,
+    // so an independent nested repo's in-tree `skill:` output stays excluded without walking below `.git`.
+    const hasNestedConfig = recordNestedConfig(at, entries);
     // Nested Git repository or worktree boundary (`.git` directory or `.git` file).
     if (entries.some((e) => e.name === '.git')) {
       excludedDirs.add(at);
       return true;
     }
-    // Nested SkillUnit project boundary.
-    const nestedCfg = entries.find((e) => e.isFile() && !e.isSymbolicLink() && e.name === CONFIG_FILE);
-    if (nestedCfg) {
-      const nestedCfgAbs = join(at, CONFIG_FILE);
-      if (nestedCfgAbs !== activeConfigFile) {
-        excludedDirs.add(at);
-        const raw = readText(nestedCfgAbs);
-        if (raw) {
-          try {
-            const parsed = parseYaml(raw) as { skill?: unknown } | null;
-            if (typeof parsed?.skill === 'string' && parsed.skill.trim()) {
-              const nestedSkill = resolve(at, parsed.skill.trim());
-              if (nestedSkill !== rootDir) excludedDirs.add(nestedSkill);
-            }
-          } catch {
-            // Ignore malformed nested YAML; keep `at` excluded.
-          }
-        }
-        return true;
-      }
-    }
+    if (hasNestedConfig) return true;
     // Nested independent full generated skill folder (contains a generated `SKILL.md` not owned by this run).
     if (entries.some((e) => e.isFile() && !e.isSymbolicLink() && e.name === SKILL_INDEX)) {
       const relSkill = toRelPosix(join(at, SKILL_INDEX));

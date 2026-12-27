@@ -4,7 +4,7 @@
  * and one real error snapshot per reporter: table, json, junit, github).
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -785,6 +785,484 @@ describe('SkillUnit 1.0 CLI contracts', () => {
         claudeOrphan,
       ]);
       expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe('## Retries\n\nRetry up to 3 times.\n');
+    });
+  });
+
+  describe('RC3 nested-project and Git-boundary regressions', () => {
+    const manualRetries = '## Retries\n\nRetry up to 3 times.\n';
+    const currentRetries = '## Retries\n\nRetry up to 5 times.\n';
+    const targetRetriesBlock = [
+      "unit('retries', { target: 'AGENTS.md#retries' }, (u) => {",
+      "  u.syncMatch(/up to \\d+ times/, 'up to 5 times');",
+      '});',
+    ].join('\n');
+    const setupRefBlock = [
+      "setup('ref', { file: 'references/api.md', title: 'API Reference', description: 'SDK docs.' });",
+      "unit('methods', { when: 'looking for exports.' }, (u) => u.value('The client.'));",
+    ].join('\n');
+    const vitestRunFor = (file: string) => `node ${JSON.stringify(VITEST_BIN)} run ${file}`;
+
+    function snapshotAllMarkdown(rootDir: string): Record<string, string> {
+      const out: Record<string, string> = {};
+      const walk = (at: string) => {
+        for (const e of readdirSync(at, { withFileTypes: true })) {
+          if (e.isSymbolicLink() || e.name === 'node_modules' || e.name === '.git' || e.name === 'tmp') continue;
+          const full = join(at, e.name);
+          if (e.isDirectory()) walk(full);
+          else if (e.isFile() && /\.md$/i.test(e.name)) {
+            const rel = full.slice(rootDir.length + 1).split('\\').join('/');
+            out[rel] = readFileSync(full, 'utf8');
+          }
+        }
+      };
+      walk(rootDir);
+      return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+    }
+
+    function createPrivateWorkspace(files: Record<string, string>) {
+      const ws = tempProject(files, true);
+      return { ws, projectDir: join(ws, 'project') };
+    }
+
+    function setupRc3Case1Fixture(agentDir: '.agents' | '.claude') {
+      const { ws, projectDir } = createPrivateWorkspace({
+        'package.json': JSON.stringify({ name: 'rc3-ws', type: 'module', private: true, devDependencies: { vitest: '^5.1.1' } }),
+        'WORKSPACE.md': currentRetries,
+        'project/package.json': JSON.stringify({ name: 'rc3-project', type: 'module', private: true }),
+        'project/vitest.config.mjs': `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['**/*.test.ts'] } });\n`,
+        'project/AGENTS.md': manualRetries,
+        'project/case.skill.test.ts': ["import { setup, unit } from 'skillunit/vitest';", '', targetRetriesBlock, '', setupRefBlock, ''].join('\n'),
+        'project/skillunit.yaml': ['skill: .', `run: ${vitestRunFor('case.skill.test.ts')}`, 'units: ./tmp/outer-units', ''].join('\n'),
+      });
+
+      // Generate references/api.md and sync AGENTS.md to 5, then remove setup() + unit leaving the orphan.
+      expect(runCli(projectDir, ['check', '--write', '--json']).status).toBe(0);
+      const generatedRef = readFileSync(join(projectDir, 'references/api.md'), 'utf8');
+      expect(generatedRef).toContain(BUILT_LINE);
+      writeFileSync(join(projectDir, 'case.skill.test.ts'), ["import { unit } from 'skillunit/vitest';", '', targetRetriesBlock, ''].join('\n'));
+
+      const baselineCheck = runCli(projectDir, ['check', '--json']);
+      expect(baselineCheck.status).toBe(1);
+      expect(JSON.parse(baselineCheck.stdout).proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([
+        'references/api.md',
+      ]);
+
+      // Add nested project under project/.agents or project/.claude (WITHOUT a skills/ child) targeting workspace root (`../..`).
+      const nestedDir = join(projectDir, agentDir);
+      mkdirSync(nestedDir, { recursive: true });
+      writeFileSync(join(nestedDir, 'vitest.config.mjs'), `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['**/*.test.ts'] } });\n`);
+      writeFileSync(
+        join(nestedDir, 'skillunit.yaml'),
+        ['skill: ../..', `run: ${vitestRunFor('workspace.test.ts')}`, 'units: ./tmp/nested-units', ''].join('\n'),
+      );
+      writeFileSync(
+        join(nestedDir, 'workspace.test.ts'),
+        ["import { unit } from 'skillunit/vitest';", '', targetRetriesBlock.replace('AGENTS.md', 'WORKSPACE.md'), ''].join('\n'),
+      );
+      const inner = runCli(nestedDir, ['check', '--json']);
+      expect(inner.status, inner.stdout + inner.stderr).toBe(0);
+
+      return { ws, projectDir, nestedDir, generatedRef };
+    }
+
+    describe.each(['.agents', '.claude'] as const)('RC3 #1: ancestor destination in %s/skillunit.yaml cannot hide outer orphans', (agentDir) => {
+      it('still reports references/api.md as extra on fresh outer check', () => {
+        const { ws, projectDir } = setupRc3Case1Fixture(agentDir);
+        const before = snapshotAllMarkdown(ws);
+
+        const fresh = runCli(projectDir, ['check', '--json']);
+        expect(fresh.status, fresh.stdout + fresh.stderr).toBe(1);
+        const json = JSON.parse(fresh.stdout);
+        expect(json.proof.ok).toBe(false);
+        expect(json.proof.summary.extra).toBe(1);
+        expect(json.proof.summary.written).toBe(0);
+        expect(json.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual(['references/api.md']);
+        const errors = json.proof.problems.filter((p: { severity: string }) => p.severity === 'error');
+        expect(errors).toHaveLength(1);
+        expect(errors[0].file).toBe('references/api.md');
+        expect(snapshotAllMarkdown(ws)).toEqual(before);
+      });
+
+      it('blocks --no-run --dry-run, --no-run --write, and fresh --write with zero writes, then recovers after orphan removal', () => {
+        const { ws, projectDir } = setupRc3Case1Fixture(agentDir);
+        // Refresh records before --no-run checks.
+        runCli(projectDir, ['check', '--json']);
+
+        writeFileSync(join(projectDir, 'AGENTS.md'), manualRetries);
+        const before = snapshotAllMarkdown(ws);
+
+        const dry = runCli(projectDir, ['check', '--no-run', '--dry-run', '--json']);
+        const dryJson = JSON.parse(dry.stdout);
+        const afterDry = snapshotAllMarkdown(ws);
+
+        const noRunWrite = runCli(projectDir, ['check', '--no-run', '--write', '--json']);
+        const noRunWriteJson = JSON.parse(noRunWrite.stdout);
+        const afterNoRunWrite = snapshotAllMarkdown(ws);
+
+        const freshWrite = runCli(projectDir, ['check', '--write', '--json']);
+        const freshWriteJson = JSON.parse(freshWrite.stdout);
+        const afterFreshWrite = snapshotAllMarkdown(ws);
+
+        expect({
+          dryStatus: dry.status,
+          dryExtra: dryJson.proof.summary.extra,
+          dryWritten: dryJson.proof.summary.written,
+          noRunWriteStatus: noRunWrite.status,
+          noRunWriteExtra: noRunWriteJson.proof.summary.extra,
+          noRunWriteWritten: noRunWriteJson.proof.summary.written,
+          freshWriteStatus: freshWrite.status,
+          freshWriteExtra: freshWriteJson.proof.summary.extra,
+          freshWriteWritten: freshWriteJson.proof.summary.written,
+        }).toEqual({
+          dryStatus: 1,
+          dryExtra: 1,
+          dryWritten: 0,
+          noRunWriteStatus: 1,
+          noRunWriteExtra: 1,
+          noRunWriteWritten: 0,
+          freshWriteStatus: 1,
+          freshWriteExtra: 1,
+          freshWriteWritten: 0,
+        });
+        expect(dryJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual(['references/api.md']);
+        expect(dryJson.proof.diffs.some((d: { file: string; diff: string }) => d.file === 'AGENTS.md' && d.diff.includes('+Retry up to 5 times.'))).toBe(true);
+        expect(afterDry).toEqual(before);
+        expect(noRunWriteJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual(['references/api.md']);
+        expect(afterNoRunWrite).toEqual(before);
+        expect(freshWriteJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual(['references/api.md']);
+        expect(afterFreshWrite).toEqual(before);
+
+        // Explicitly remove confirmed orphan -> recovery updates only AGENTS.md; WORKSPACE.md stays untouched.
+        rmSync(join(projectDir, 'references/api.md'));
+        const recovered = runCli(projectDir, ['check', '--write', '--json']);
+        expect(recovered.status, recovered.stdout + recovered.stderr).toBe(0);
+        expect(JSON.parse(recovered.stdout).proof.summary.written).toBe(1);
+
+        const cleanCheck = runCli(projectDir, ['check', '--json']);
+        expect(cleanCheck.status, cleanCheck.stdout + cleanCheck.stderr).toBe(0);
+        expect(JSON.parse(cleanCheck.stdout).proof.summary.extra).toBe(0);
+        expect(JSON.parse(cleanCheck.stdout).proof.summary.written).toBe(0);
+
+        const secondWrite = runCli(projectDir, ['check', '--write', '--json']);
+        expect(secondWrite.status, secondWrite.stdout + secondWrite.stderr).toBe(0);
+        expect(JSON.parse(secondWrite.stdout).proof.summary.extra).toBe(0);
+        expect(JSON.parse(secondWrite.stdout).proof.summary.written).toBe(0);
+
+        const expectedAfter = { ...before };
+        delete expectedAfter['project/references/api.md'];
+        expectedAfter['project/AGENTS.md'] = currentRetries;
+        expect(snapshotAllMarkdown(ws)).toEqual(expectedAfter);
+      });
+    });
+
+    it('RC3 #2: preserves ownership of a nested Git repo config output under .agents/skills/external without blocking outer updates', () => {
+      const { ws, projectDir } = createPrivateWorkspace({
+        'package.json': JSON.stringify({ name: 'rc3-git-ws', type: 'module', private: true, devDependencies: { vitest: '^5.1.1' } }),
+        'project/package.json': JSON.stringify({ name: 'rc3-git-project', type: 'module', private: true }),
+        'project/vitest.config.mjs': `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['**/*.test.ts'] } });\n`,
+        'project/AGENTS.md': currentRetries,
+        'project/case.skill.test.ts': ["import { unit } from 'skillunit/vitest';", '', targetRetriesBlock, ''].join('\n'),
+        'project/skillunit.yaml': ['skill: .', `run: ${vitestRunFor('case.skill.test.ts')}`, 'units: ./tmp/outer-units', ''].join('\n'),
+        'project/tools/vitest.config.mjs': `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['**/*.test.ts'] } });\n`,
+        'project/tools/inner.test.ts': ["import { setup, unit } from 'skillunit/vitest';", '', setupRefBlock, ''].join('\n'),
+        'project/tools/skillunit.yaml': [
+          'skill: ../.agents/skills/external',
+          `run: ${vitestRunFor('inner.test.ts')}`,
+          'units: ./tmp/tools-units',
+          '',
+        ].join('\n'),
+      });
+      const toolsDir = join(projectDir, 'tools');
+      const externalRef = join(projectDir, '.agents/skills/external/references/api.md');
+
+      // 1. Before Git init: inner writes external reference, both projects pass.
+      expect(runCli(toolsDir, ['check', '--write', '--json']).status).toBe(0);
+      const generatedExternal = readFileSync(externalRef, 'utf8');
+      expect(generatedExternal).toContain(BUILT_LINE);
+      expect(runCli(toolsDir, ['check', '--json']).status).toBe(0);
+      expect(runCli(projectDir, ['check', '--json']).status).toBe(0);
+      const beforeGitSnap = snapshotAllMarkdown(ws);
+
+      // 2. Initialize Git in tools/ keeping layout, declarations, and generated bytes identical.
+      const gitInit = spawnSync('git', ['init', '-q'], {
+        cwd: toolsDir,
+        encoding: 'utf8',
+        env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+      });
+      expect(gitInit.status, gitInit.stderr).toBe(0);
+      expect(snapshotAllMarkdown(ws)).toEqual(beforeGitSnap);
+
+      // 3. Repeat both checks after Git init, plus drifted outer preview/write/recheck.
+      const innerAfterGit = runCli(toolsDir, ['check', '--json']);
+      const outerAfterGit = runCli(projectDir, ['check', '--json']);
+      const outerAfterGitJson = JSON.parse(outerAfterGit.stdout);
+
+      writeFileSync(join(projectDir, 'AGENTS.md'), manualRetries);
+      const outerDry = runCli(projectDir, ['check', '--dry-run', '--json']);
+      const outerDryJson = JSON.parse(outerDry.stdout);
+      const outerWrite = runCli(projectDir, ['check', '--write', '--json']);
+      const outerWriteJson = JSON.parse(outerWrite.stdout);
+
+      expect({
+        innerStatus: innerAfterGit.status,
+        outerStatus: outerAfterGit.status,
+        outerExtras: outerAfterGitJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file),
+        dryStatus: outerDry.status,
+        dryDiffFiles: outerDryJson.proof.diffs.map((d: { file: string }) => d.file),
+        writeStatus: outerWrite.status,
+        written: outerWriteJson.proof.summary.written,
+      }).toEqual({
+        innerStatus: 0,
+        outerStatus: 0,
+        outerExtras: [],
+        dryStatus: 1,
+        dryDiffFiles: ['AGENTS.md'],
+        writeStatus: 0,
+        written: 1,
+      });
+      expect(readFileSync(join(projectDir, 'AGENTS.md'), 'utf8')).toBe(currentRetries);
+      expect(readFileSync(externalRef, 'utf8')).toBe(generatedExternal);
+
+      // Recheck both projects and confirm idempotent second write.
+      expect(runCli(toolsDir, ['check', '--json']).status).toBe(0);
+      expect(runCli(projectDir, ['check', '--json']).status).toBe(0);
+      const secondWrite = runCli(projectDir, ['check', '--write', '--json']);
+      expect(secondWrite.status).toBe(0);
+      expect(JSON.parse(secondWrite.stdout).proof.summary.written).toBe(0);
+      expect(snapshotAllMarkdown(ws)).toEqual(beforeGitSnap);
+    });
+
+    it('RC3 Phase 2 controls: enforces strict-descendant nested skill exclusions across visible and agent dirs, near-prefix siblings, and invalid YAML', () => {
+      const bannerDoc = (title: string) => `${BUILT_LINE}\n\n# ${title}\n\nSeeded generated content.\n`;
+
+      const invalidCases: Array<{ name: string; nestedDir: string; yamlBody: (ws: string) => string }> = [
+        { name: 'visible ancestor (../..)', nestedDir: 'packages/nested', yamlBody: () => 'skill: ../../..\n' },
+        { name: 'visible equal root (../..)', nestedDir: 'packages/nested', yamlBody: () => 'skill: ../..\n' },
+        { name: 'visible absolute ancestor', nestedDir: 'packages/nested', yamlBody: (ws) => `skill: ${JSON.stringify(ws)}\n` },
+        { name: 'visible normalized ancestor', nestedDir: 'packages/nested', yamlBody: () => 'skill: ./../../project/..\n' },
+        { name: 'visible outside sibling', nestedDir: 'packages/nested', yamlBody: () => 'skill: ../../../outside-sibling\n' },
+        { name: '.agents equal root', nestedDir: '.agents', yamlBody: () => 'skill: ..\n' },
+        { name: '.claude outside sibling', nestedDir: '.claude', yamlBody: () => 'skill: ../../outside-sibling\n' },
+        { name: 'missing skill key', nestedDir: 'packages/nested', yamlBody: () => 'units: ./tmp/u\n' },
+        { name: 'empty skill string', nestedDir: 'packages/nested', yamlBody: () => 'skill: "   "\n' },
+        { name: 'non-string skill value', nestedDir: '.agents', yamlBody: () => 'skill: 42\n' },
+        { name: 'malformed nested YAML', nestedDir: '.claude', yamlBody: () => 'skill: [unclosed\n' },
+      ];
+
+      for (const c of invalidCases) {
+        const { ws, projectDir } = createPrivateWorkspace({
+          'package.json': JSON.stringify({ name: 'rc3-p2', type: 'module', private: true, devDependencies: { vitest: '^5.1.1' } }),
+          'outside-sibling/api.md': bannerDoc('Outside Sibling'),
+          'project/package.json': JSON.stringify({ name: 'rc3-p2-proj', type: 'module', private: true }),
+          'project/vitest.config.mjs': `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['**/*.test.ts'] } });\n`,
+          'project/AGENTS.md': currentRetries,
+          'project/case.skill.test.ts': ["import { unit } from 'skillunit/vitest';", '', targetRetriesBlock, ''].join('\n'),
+          'project/skillunit.yaml': ['skill: .', `run: ${vitestRunFor('case.skill.test.ts')}`, 'units: ./tmp/outer-units', ''].join('\n'),
+          'project/references/api.md': bannerDoc('Outer Orphan'),
+          'project/references/notes.md': '# Manual neighbor\n\nKeep intact.\n',
+          [`project/${c.nestedDir}/inner-doc.md`]: bannerDoc('Inner Owned Doc'),
+        });
+        writeFileSync(join(projectDir, c.nestedDir, 'skillunit.yaml'), c.yamlBody(ws));
+
+        const checked = runCli(projectDir, ['check', '--json']);
+        expect(checked.status, `${c.name}: ${checked.stdout + checked.stderr}`).toBe(1);
+        const json = JSON.parse(checked.stdout);
+        expect(json.proof.summary.extra, c.name).toBe(1);
+        expect(
+          json.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file),
+          c.name,
+        ).toEqual(['references/api.md']);
+      }
+
+      // Valid strict descendant (.agents/skills/external) discovered BEFORE its config in z-nested/ excludes
+      // only .agents/skills/external and still flags the near-prefix sibling .agents/skills/external-old/api.md.
+      const { projectDir } = createPrivateWorkspace({
+        'package.json': JSON.stringify({ name: 'rc3-p2-desc', type: 'module', private: true, devDependencies: { vitest: '^5.1.1' } }),
+        'project/package.json': JSON.stringify({ name: 'rc3-p2-desc-proj', type: 'module', private: true }),
+        'project/vitest.config.mjs': `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['**/*.test.ts'] } });\n`,
+        'project/AGENTS.md': currentRetries,
+        'project/case.skill.test.ts': ["import { unit } from 'skillunit/vitest';", '', targetRetriesBlock, ''].join('\n'),
+        'project/skillunit.yaml': ['skill: .', `run: ${vitestRunFor('case.skill.test.ts')}`, 'units: ./tmp/outer-units', ''].join('\n'),
+        'project/.agents/skills/external/references/api.md': bannerDoc('External Live'),
+        'project/.agents/skills/external-old/api.md': bannerDoc('Near-Prefix Orphan'),
+        'project/.agents/skills/external-old/notes.md': '# Manual neighbor\n',
+        'project/z-nested/inner-doc.md': bannerDoc('Inner Doc'),
+        'project/z-nested/skillunit.yaml': 'skill: ../.agents/skills/../skills/external\n',
+      });
+      const checked = runCli(projectDir, ['check', '--json']);
+      expect(checked.status, checked.stdout + checked.stderr).toBe(1);
+      const json = JSON.parse(checked.stdout);
+      expect(json.proof.summary.extra).toBe(1);
+      expect(json.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([
+        '.agents/skills/external-old/api.md',
+      ]);
+    });
+
+    describe.each([
+      { marker: 'git-dir', destDir: '.agents/skills/external', siblingOrphan: '.agents/skills/external-old/api.md' },
+      { marker: 'worktree-file', destDir: '.agents/skills/external', siblingOrphan: '.agents/skills/external-old/api.md' },
+      { marker: 'git-dir', destDir: '.claude/skills/external', siblingOrphan: '.claude/skills/external-old/api.md' },
+      { marker: 'worktree-file', destDir: '.claude/skills/external', siblingOrphan: '.claude/skills/external-old/api.md' },
+      { marker: 'git-dir', destDir: 'docs/external', siblingOrphan: 'docs/external-old/api.md' },
+    ] as const)('RC3 Phase 3 Git-boundary matrix [$marker -> $destDir]', ({ marker, destDir, siblingOrphan }) => {
+      it('excludes the nested Git project output, catches adjacent external-old orphan, blocks writes, and recovers cleanly', () => {
+        const bannerDoc = (title: string) => `${BUILT_LINE}\n\n# ${title}\n\nSeeded generated content.\n`;
+        const { ws, projectDir } = createPrivateWorkspace({
+          'package.json': JSON.stringify({ name: 'rc3-p3-ws', type: 'module', private: true, devDependencies: { vitest: '^5.1.1' } }),
+          'project/package.json': JSON.stringify({ name: 'rc3-p3-proj', type: 'module', private: true }),
+          'project/vitest.config.mjs': `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['**/*.test.ts'] } });\n`,
+          'project/AGENTS.md': currentRetries,
+          'project/case.skill.test.ts': ["import { unit } from 'skillunit/vitest';", '', targetRetriesBlock, ''].join('\n'),
+          'project/skillunit.yaml': ['skill: .', `run: ${vitestRunFor('case.skill.test.ts')}`, 'units: ./tmp/outer-units', ''].join('\n'),
+          'project/tools/vitest.config.mjs': `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['**/*.test.ts'] } });\n`,
+          'project/tools/inner.test.ts': ["import { setup, unit } from 'skillunit/vitest';", '', setupRefBlock, ''].join('\n'),
+          'project/tools/skillunit.yaml': [`skill: ../${destDir}`, `run: ${vitestRunFor('inner.test.ts')}`, 'units: ./tmp/tools-units', ''].join('\n'),
+          'project/tools/internal-generated.md': bannerDoc('Inside Git Boundary'),
+        });
+        const toolsDir = join(projectDir, 'tools');
+        const liveRef = join(projectDir, destDir, 'references/api.md');
+
+        expect(runCli(toolsDir, ['check', '--write', '--json']).status).toBe(0);
+        const liveRefText = readFileSync(liveRef, 'utf8');
+        expect(liveRefText).toContain(BUILT_LINE);
+
+        if (marker === 'git-dir') {
+          const gitInit = spawnSync('git', ['init', '-q'], {
+            cwd: toolsDir,
+            encoding: 'utf8',
+            env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+          });
+          expect(gitInit.status, gitInit.stderr).toBe(0);
+        } else {
+          writeFileSync(join(toolsDir, '.git'), 'gitdir: /tmp/fake-worktree\n');
+        }
+
+        // 1. Clean live state: both checks pass, drifted outer preview/write updates ONLY AGENTS.md.
+        expect(runCli(toolsDir, ['check', '--json']).status).toBe(0);
+        const cleanOuter = runCli(projectDir, ['check', '--json']);
+        expect(cleanOuter.status, cleanOuter.stdout + cleanOuter.stderr).toBe(0);
+        expect(JSON.parse(cleanOuter.stdout).proof.summary.extra).toBe(0);
+
+        writeFileSync(join(projectDir, 'AGENTS.md'), manualRetries);
+        const cleanPreview = runCli(projectDir, ['check', '--dry-run', '--json']);
+        expect(cleanPreview.status).toBe(1);
+        expect(JSON.parse(cleanPreview.stdout).proof.diffs.map((d: { file: string }) => d.file)).toEqual(['AGENTS.md']);
+
+        const cleanWrite = runCli(projectDir, ['check', '--write', '--json']);
+        expect(cleanWrite.status, cleanWrite.stdout + cleanWrite.stderr).toBe(0);
+        expect(JSON.parse(cleanWrite.stdout).proof.summary.written).toBe(1);
+        expect(readFileSync(join(projectDir, 'AGENTS.md'), 'utf8')).toBe(currentRetries);
+        expect(readFileSync(liveRef, 'utf8')).toBe(liveRefText);
+        expect(runCli(toolsDir, ['check', '--json']).status).toBe(0);
+        expect(runCli(projectDir, ['check', '--json']).status).toBe(0);
+        expect(JSON.parse(runCli(projectDir, ['check', '--write', '--json']).stdout).proof.summary.written).toBe(0);
+
+        // 2. Adjacent orphan under external-old/ blocks all write variants and recovers once removed.
+        mkdirSync(dirname(join(projectDir, siblingOrphan)), { recursive: true });
+        writeFileSync(join(projectDir, siblingOrphan), bannerDoc('Adjacent Orphan'));
+        const freshOrphan = runCli(projectDir, ['check', '--json']);
+        expect(freshOrphan.status).toBe(1);
+        const freshOrphanJson = JSON.parse(freshOrphan.stdout);
+        expect(freshOrphanJson.proof.ok).toBe(false);
+        expect(freshOrphanJson.proof.summary.extra).toBe(1);
+        expect(freshOrphanJson.proof.summary.written).toBe(0);
+        expect(freshOrphanJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([
+          siblingOrphan,
+        ]);
+
+        writeFileSync(join(projectDir, 'AGENTS.md'), manualRetries);
+        const snapBefore = snapshotAllMarkdown(ws);
+
+        const dry = runCli(projectDir, ['check', '--no-run', '--dry-run', '--json']);
+        expect(dry.status).toBe(1);
+        const dryJson = JSON.parse(dry.stdout);
+        expect(dryJson.proof.summary.extra).toBe(1);
+        expect(dryJson.proof.summary.written).toBe(0);
+        expect(dryJson.proof.diffs.some((d: { file: string; diff: string }) => d.file === 'AGENTS.md' && d.diff.includes('+Retry up to 5 times.'))).toBe(true);
+        expect(snapshotAllMarkdown(ws)).toEqual(snapBefore);
+
+        for (const args of [
+          ['check', '--no-run', '--write', '--json'],
+          ['check', '--write', '--json'],
+        ]) {
+          const blocked = runCli(projectDir, args);
+          expect(blocked.status).toBe(1);
+          const bJson = JSON.parse(blocked.stdout);
+          expect(bJson.proof.summary.extra).toBe(1);
+          expect(bJson.proof.summary.written).toBe(0);
+          expect(bJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([siblingOrphan]);
+          expect(snapshotAllMarkdown(ws)).toEqual(snapBefore);
+        }
+
+        // Remove only the confirmed orphan -> write updates ONLY AGENTS.md, liveRef and tools/internal-generated.md untouched.
+        rmSync(join(projectDir, siblingOrphan));
+        const recovered = runCli(projectDir, ['check', '--write', '--json']);
+        expect(recovered.status).toBe(0);
+        expect(JSON.parse(recovered.stdout).proof.summary.written).toBe(1);
+        expect(runCli(projectDir, ['check', '--json']).status).toBe(0);
+        expect(JSON.parse(runCli(projectDir, ['check', '--write', '--json']).stdout).proof.summary.written).toBe(0);
+
+        const expectedAfter = { ...snapBefore };
+        delete expectedAfter[`project/${siblingOrphan}`];
+        expectedAfter['project/AGENTS.md'] = currentRetries;
+        expect(snapshotAllMarkdown(ws)).toEqual(expectedAfter);
+      });
+    });
+
+    it('RC3 Phase 3 invalid-config variants at a Git boundary keep internal Git files excluded while still detecting outer orphans', () => {
+      const bannerDoc = (title: string) => `${BUILT_LINE}\n\n# ${title}\n\nSeeded generated content.\n`;
+
+      const variants: Array<{ name: string; setupConfig: (ws: string, toolsDir: string) => void; expectedExtras: string[] }> = [
+        {
+          name: 'ancestor destination at Git boundary',
+          setupConfig: (_ws, toolsDir) => writeFileSync(join(toolsDir, 'skillunit.yaml'), 'skill: ../..\n'),
+          expectedExtras: ['references/api.md'],
+        },
+        {
+          name: 'missing config at Git boundary',
+          setupConfig: () => {},
+          expectedExtras: ['references/api.md'],
+        },
+        {
+          name: 'malformed config at Git boundary',
+          setupConfig: (_ws, toolsDir) => writeFileSync(join(toolsDir, 'skillunit.yaml'), 'skill: [broken\n'),
+          expectedExtras: ['references/api.md'],
+        },
+        {
+          name: 'symlinked config at Git boundary is ignored',
+          setupConfig: (ws, toolsDir) => {
+            writeFileSync(join(ws, 'external-config.yaml'), 'skill: ./project/.agents/skills/symlink-target\n');
+            symlinkSync(join(ws, 'external-config.yaml'), join(toolsDir, 'skillunit.yaml'), 'file');
+          },
+          expectedExtras: ['.agents/skills/symlink-target/orphan.md', 'references/api.md'],
+        },
+      ];
+
+      for (const v of variants) {
+        const { ws, projectDir } = createPrivateWorkspace({
+          'package.json': JSON.stringify({ name: 'rc3-p3-inv', type: 'module', private: true, devDependencies: { vitest: '^5.1.1' } }),
+          'project/package.json': JSON.stringify({ name: 'rc3-p3-inv-proj', type: 'module', private: true }),
+          'project/vitest.config.mjs': `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['**/*.test.ts'] } });\n`,
+          'project/AGENTS.md': currentRetries,
+          'project/case.skill.test.ts': ["import { unit } from 'skillunit/vitest';", '', targetRetriesBlock, ''].join('\n'),
+          'project/skillunit.yaml': ['skill: .', `run: ${vitestRunFor('case.skill.test.ts')}`, 'units: ./tmp/outer-units', ''].join('\n'),
+          'project/references/api.md': bannerDoc('Outer Orphan'),
+          'project/tools/.git': 'gitdir: /tmp/fake-worktree\n',
+          'project/tools/internal-generated.md': bannerDoc('Inside Git Boundary'),
+          ...(v.expectedExtras.includes('.agents/skills/symlink-target/orphan.md')
+            ? { 'project/.agents/skills/symlink-target/orphan.md': bannerDoc('Symlink Target Orphan') }
+            : {}),
+        });
+        v.setupConfig(ws, join(projectDir, 'tools'));
+
+        const checked = runCli(projectDir, ['check', '--json']);
+        expect(checked.status, `${v.name}: ${checked.stdout + checked.stderr}`).toBe(1);
+        const json = JSON.parse(checked.stdout);
+        expect(
+          json.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file),
+          v.name,
+        ).toEqual(v.expectedExtras);
+      }
     });
   });
 
