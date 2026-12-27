@@ -53,12 +53,21 @@ jobs:
 
 ## Reusing an existing test run (`--no-run`)
 
-If your CI pipeline already runs the tests that emit SkillUnit records, pass `--no-run` so the tests do not run twice:
+In a clean CI checkout (with no leftover `tmp/skill-units` directory), any test run in a configured project (`skillunit.yaml` present) emits records for both `target` and `setup()` units. Pass `--no-run` to validate all of them without running the test suite twice:
 
 ```yaml
       - run: npm test
       - run: npx skillunit check --no-run --reporter github
 ```
+
+If your settings file is not named `skillunit.yaml`, point the test run at it with `SKILLUNIT_CONFIG`:
+
+```yaml
+      - run: SKILLUNIT_CONFIG=configs/skillunit.yaml npm test
+      - run: npx skillunit check --config configs/skillunit.yaml --no-run --reporter github
+```
+
+When reusing records locally or on a cached runner, clear `tmp/skill-units` before running tests (or prefer a normal `npx skillunit check`, which clears old records automatically before executing `run` and validates the full batch atomically).
 
 ## Previewing diffs in CI logs (`--dry-run`)
 

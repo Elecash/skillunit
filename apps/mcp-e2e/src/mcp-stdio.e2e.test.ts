@@ -13,6 +13,7 @@ import {
   REPOSITORY_REFUSALS,
   ROOT_SOURCES,
   TOOL_NAMES,
+  buildHandoffMessage,
   nameTheRepositoryMessage,
   noCheckoutMessage,
   rootRefusedMessage,
@@ -152,6 +153,120 @@ describe('the built stdio server', () => {
       ['reconnect-delay', true],
     ]);
     expect(again.data.results[1]).toMatchObject({ field: 'docQuote', current: { text: 'Requests time out after 45 seconds.' } });
+  });
+
+  it('RC1 #3: preserves exact MCP scope across separate stdio server processes, handoff recheck, and clean review', async () => {
+    const repo = fixtureRepo({
+      'SKILL.md': [
+        '---',
+        'name: root-skill',
+        'description: Root skill.',
+        '---',
+        '',
+        'Default retries: 5.',
+        '',
+        'See [API](api.md).',
+        '',
+      ].join('\n'),
+      'api.md': [
+        '# API',
+        '',
+        'Default retries: 5.',
+        '',
+        'See [Details](details.md).',
+        '',
+      ].join('\n'),
+      'details.md': '# Details\n\nDefault retries: 5.\n',
+    });
+    rmSync(join(repo, 'skills'), { recursive: true, force: true });
+    const before = hashTree(repo);
+
+    // Server process A starts a scoped audit excluding api.md and details.md.
+    const a = await serverProcess(repo);
+    const start = await call<StartResult>(a, TOOL_NAMES.start, {
+      paths: ['SKILL.md'],
+      exclude: ['api.md', 'details.md'],
+      hints: false,
+    });
+    expect(start.isError).toBe(false);
+    expect(start.data.selection).toMatchObject({ files: ['SKILL.md'], exactScope: true });
+    expect(start.data.passages.map((p) => p.path)).toEqual(['SKILL.md']);
+
+    const scopeArgs = {
+      auditedFiles: start.data.selection!.files,
+      exactScope: start.data.selection!.exactScope,
+    };
+
+    // Server process B (completely fresh stdio process) checks and reviews with the forwarded scope.
+    const b = await serverProcess(repo);
+    const rejectedExcluded = await call<Checked>(b, TOOL_NAMES.check, {
+      ...scopeArgs,
+      findings: [
+        {
+          id: 'api-retries',
+          kind: 'contradiction',
+          title: 'API retries',
+          explanation: 'api.md says 5; code says 3.',
+          doc: 'api.md:3',
+          docQuote: 'Default retries: 5.',
+          source: 'src/index.ts:4',
+          sourceQuote: 'DEFAULT_RETRIES = 3',
+        },
+      ],
+    });
+    expect(rejectedExcluded.data.ok).toBe(false);
+    expect(rejectedExcluded.data.results[0]).toMatchObject({ ok: false, field: 'doc' });
+
+    const clean = await call<{ review: AuditReview }>(b, TOOL_NAMES.review, {
+      ...scopeArgs,
+      findings: [],
+    });
+    expect(clean.isError).toBe(false);
+    expect(clean.data.review.stats).toMatchObject({ auditedFiles: 1, staleFiles: 0, staleSharePct: 0 });
+    expect(clean.data.review.passages!.map((p) => p.path)).toEqual(['SKILL.md']);
+    expect(clean.text).not.toMatch(/(?<!references\/)api\.md/);
+    expect(clean.text).not.toContain('details.md');
+
+    const skillFinding = {
+      id: 'skill-retries',
+      kind: 'contradiction',
+      severity: 'blocking',
+      title: 'Skill retries',
+      explanation: 'SKILL.md says 5; code says 3.',
+      doc: 'SKILL.md:6',
+      docQuote: 'Default retries: 5.',
+      source: 'src/index.ts:4',
+      sourceQuote: 'DEFAULT_RETRIES = 3',
+      fix: { replacement: 'Default retries: 3.' },
+    };
+    const revA = await call<{ review: AuditReview }>(a, TOOL_NAMES.review, {
+      ...scopeArgs,
+      findings: [skillFinding],
+    });
+    const revB = await call<{ review: AuditReview }>(b, TOOL_NAMES.review, {
+      ...scopeArgs,
+      findings: [skillFinding],
+    });
+    expect(revA.isError).toBe(false);
+    expect(revB.data.review.reviewId).toBe(revA.data.review.reviewId);
+    expect(revB.data.review.stats).toMatchObject({ auditedFiles: 1, staleFiles: 1, staleSharePct: 100 });
+    expect(revB.data.review.passages!.map((p) => p.path)).toEqual(['SKILL.md']);
+
+    const handoff = buildHandoffMessage(revB.data.review, {
+      acceptedIds: ['skill-retries'],
+      skippedIds: [],
+      protect: 'all',
+      files: ['SKILL.md'],
+    });
+    const handoffArgs = JSON.parse(/```json\n([\s\S]*)\n```/.exec(handoff)![1]!);
+    expect(handoffArgs.auditedFiles).toEqual(['SKILL.md']);
+    expect(handoffArgs.exactScope).toBe(true);
+
+    // Server process C (recheck after restart) accepts the handoff payload and still rejects api.md.
+    const c = await serverProcess(repo);
+    const recheck = await call<Checked>(c, TOOL_NAMES.check, handoffArgs);
+    expect(recheck.data.ok).toBe(true);
+    expect(hashTree(repo)).toBe(before);
   });
 
   it('lists exactly three tools and the prompt, and only the review has UI metadata', async () => {

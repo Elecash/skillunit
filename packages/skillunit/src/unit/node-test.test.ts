@@ -58,18 +58,20 @@ describe('skillunit/node-test', () => {
         env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', SKILLUNIT_PROOF: undefined, SKILLUNIT_WRITE: undefined, ...extraEnv },
       });
 
-    // 1. Plain `node --test` with zero skillunit.yaml catches drift and writes no cache files.
+    // 1. Plain `node --test` with zero skillunit.yaml catches drift and writes no record directory.
     const drifted = runNodeTest();
     expect(drifted.status, drifted.stdout + drifted.stderr).toBe(1);
     expect(drifted.stdout + drifted.stderr).toContain('SKILLUNIT_WRITE=1');
     expect(readFileSync(join(root, 'SKILL.md'), 'utf8')).toBe(skill);
+    expect(existsSync(join(root, 'tmp'))).toBe(false);
     expect(existsSync(join(root, 'node_modules/.cache/skillunit'))).toBe(false);
 
-    // 2. Even WITH `skillunit.yaml` present, plain `node --test` still catches drift (no silent false green) and writes no cache files.
+    // 2. With `skillunit.yaml` present, plain `node --test` still catches drift inline (no silent false green)
+    //    and records the target unit into `tmp/skill-units` for `skillunit check --no-run`.
     writeFileSync(join(root, 'skillunit.yaml'), 'skill: .\nunits: ./tmp/skill-units\n');
     const driftedWithConfig = runNodeTest();
     expect(driftedWithConfig.status, driftedWithConfig.stdout + driftedWithConfig.stderr).toBe(1);
-    expect(existsSync(join(root, 'tmp'))).toBe(false);
+    expect(existsSync(join(root, 'tmp/skill-units'))).toBe(true);
 
     // 3. `SKILLUNIT_WRITE=1 node --test` auto-updates drifted Markdown in place.
     const written = runNodeTest([], { SKILLUNIT_WRITE: '1' });
@@ -77,7 +79,6 @@ describe('skillunit/node-test', () => {
     const updated = readFileSync(join(root, 'SKILL.md'), 'utf8');
     expect(updated).toContain('Default limit is 25 items.');
     expect(updated).toContain('| `--quality` | `standard` | Render tier  |');
-    expect(existsSync(join(root, 'tmp'))).toBe(false);
 
     // 4. Subsequent plain `node --test` passes cleanly.
     const clean = runNodeTest();

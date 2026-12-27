@@ -31,7 +31,7 @@ unit('exported-symbols', { when: 'importing from acme-sdk.' }, (u) => {
 
 Standalone generated files in hybrid projects do not need a generated `SKILL.md` index or a `when` property. Every `unit()` declared after `setup()` in the same test file belongs to that generated file in declaration order.
 
-When you later delete a `setup()` declaration in a hybrid project, `skillunit check` flags the leftover generated file (identified by its `Built by SkillUnit` banner) as an orphaned extra file while leaving hand-written Markdown files alone.
+When you later delete a `setup()` declaration in a hybrid project (even if it was the last `setup()` in the repository), `skillunit check` still flags the leftover generated file (identified by its `Built by SkillUnit` banner) as an orphaned `extra` file while leaving hand-written Markdown, build output, nested repositories, and independently configured skills alone. Conversely, removing the last `target` unit keeps standalone `setup()` ownership scoped to generated banners rather than claiming the whole repository. Orphan detection is read-only and never deletes files.
 
 ## Full generated skills (`SKILL.md` + `## Where to look`)
 

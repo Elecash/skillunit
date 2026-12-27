@@ -18,16 +18,17 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, posix, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import { alignLines, differences } from '../build/align.js';
 import { listFiles, type Build, type BuiltFile, type LineOrigin } from '../build/build.js';
 import { renderUnifiedDiff } from '../build/diff.js';
 import { buildFromRecords } from '../build/from-records.js';
 import { checkRecord, readRecords, type ReadFile, type ReadUnit, type Records } from '../build/records.js';
-import { FORMAT_FILE, type ProofConfig } from '../config.js';
+import { CONFIG_FILE, FORMAT_FILE, type ProofConfig } from '../config.js';
 import { ConfigError, type Origin, type Problem } from '../problems.js';
 import { isBuilt } from '../markdown.js';
-import { BUILT_LINE, normalizeSkillPath, type PassedFile, type UnitKind } from '../unit/contract.js';
+import { BUILT_LINE, normalizeSkillPath, SKILL_INDEX, type PassedFile, type UnitKind } from '../unit/contract.js';
 import { parseTargets, readTargets } from '../units/targets.js';
 import { proveTarget } from './targets.js';
 import { collectRegions, type Regions } from './regions.js';
@@ -138,12 +139,14 @@ export interface TestRun {
  * Runs `proof.run` through the shell, from the folder of `skillunit.yaml`, after emptying the
  * `proof.units` folder of its records. Nothing runs with `noRun` or when `proof.run` is not set.
  */
-export function runTests(cfg: ProofConfig, noRun: boolean): TestRun {
+export function runTests(cfg: ProofConfig, noRun: boolean, extraEnv: Record<string, string> = {}): TestRun {
   if (!cfg.run) return { run: { skipped: 'not-set' }, ended: null, output: [] };
   if (noRun) return { run: { skipped: 'no-run' }, ended: null, output: [] };
   emptyRecords(cfg.units);
   const started = Date.now();
-  const done = spawnSync(cfg.run, { shell: true, cwd: cfg.cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, SKILLUNIT_PROOF: '1' } });
+  const childEnv: NodeJS.ProcessEnv = { ...process.env, SKILLUNIT_PROOF: '1', ...extraEnv };
+  if (!extraEnv.SKILLUNIT_CONFIG) delete childEnv.SKILLUNIT_CONFIG;
+  const done = spawnSync(cfg.run, { shell: true, cwd: cfg.cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: childEnv });
   const run = { command: cfg.run, status: done.status, ms: Date.now() - started };
   let ended: string | null = null;
   if (done.error) ended = `did not run: ${done.error.message}`;
@@ -190,7 +193,12 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
   const settings = settingsPlace(options.configFile, skillDir);
 
   // ---------------------------------------------------------------- 1, 2: the tests
-  const tests = runTests(cfg, options.noRun === true);
+  const tests = runTests(cfg, options.noRun === true, {
+    SKILLUNIT_ROOT: resolve(cfg.cwd),
+    SKILLUNIT_SKILL: skillDir,
+    SKILLUNIT_UNITS: resolve(cfg.units),
+    ...(options.configFile ? { SKILLUNIT_CONFIG: resolve(options.configFile) } : {}),
+  });
   const { run } = tests;
 
   // ---------------------------------------------------------------- 3: the build
@@ -419,7 +427,48 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
 
   for (const runCheck of pendingBuiltChecks) runCheck();
 
-  // Commit staged writes only when the full batch is error-free.
+  // ---------------------------------------------------------------- 4b: ownership & orphan checks (before commit!)
+  // Strict full-skill ownership applies only when `skillDir` is a dedicated skill folder (not containing
+  // the project root) with a generated root `SKILL.md` and no `target` units. In all other layouts
+  // (hybrid `skill: .`, target-only, or standalone `setup()` references), ownership is determined by
+  // the `Built by SkillUnit` banner while leaving hand-written files, build output, and nested projects alone.
+  const isDedicatedSkillDir = skillDir !== resolve(cfg.cwd) && !isInsideDir(skillDir, resolve(cfg.cwd));
+  const rootSkillPath = join(skillDir, SKILL_INDEX);
+  const hasGeneratedRootSkill =
+    builtNames.has(SKILL_INDEX) ||
+    (existsSync(rootSkillPath) && isBuilt(readText(rootSkillPath)?.split(/\r?\n/) ?? []));
+  const strictFullSkill = isDedicatedSkillDir && hasGeneratedRootSkill && targets.length === 0;
+
+  if (leftRecords && existsSync(skillDir)) {
+    if (strictFullSkill) {
+      for (const name of listFiles(skillDir)) {
+        if (builtNames.has(name)) continue;
+        files.push({ file: name, state: 'extra' });
+        const left = options.write ? '. `--write` leaves it there' : '';
+        if (runFailed) add(name, 1, `the skill has \`${name}\`, and this run left no record of its \`setup()\` while \`run\` failed: ${SEE_RUN}. Fix the run before you remove the file${left}`);
+        else add(name, 1, `${undeclared(name)}${left}`);
+      }
+    } else {
+      for (const name of listHybridMarkdownFiles(skillDir, options.configFile ? resolve(options.configFile) : undefined, builtNames)) {
+        if (builtNames.has(name) || targetFiles.has(name)) continue;
+        const text = readText(join(skillDir, name));
+        if (text === undefined || !isBuilt(text.split(/\r?\n/))) continue;
+        files.push({ file: name, state: 'extra' });
+        const left = options.write ? '. `--write` leaves it there' : '';
+        if (runFailed) add(name, 1, `the skill has \`${name}\`, and this run left no record of its \`setup()\` while \`run\` failed: ${SEE_RUN}. Fix the run before you remove the file${left}`);
+        else add(name, 1, `${undeclared(name)}${left}`);
+      }
+    }
+  }
+  if (!targets.length && !records.files.length && !problems.length) {
+    const unitsRel = fromProject(cfg.units);
+    const msg = options.noRun
+      ? `no records found in \`${unitsRel}\` with \`--no-run\`: run your tests first, or run \`skillunit check\` without \`--no-run\`.`
+      : 'no units or `setup()` files were recorded. Check that `run` in skillunit.yaml runs your SkillUnit tests.';
+    add(settings.file, settings.line(options.noRun ? 'units' : 'run'), msg);
+  }
+
+  // Commit staged writes only when the complete batch validation is error-free.
   const hasBlockingError = runFailed || problems.some((p) => p.severity === 'error');
   if (options.write && plannedWrites.length > 0) {
     if (hasBlockingError) {
@@ -474,36 +523,6 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
         }
       }
     }
-  }
-
-  // A run that left no record built nothing: report the run failure or missing-records error instead of calling every file extra.
-  const compared = !targets.length && leftRecords;
-  for (const name of compared && existsSync(skillDir) ? listFiles(skillDir) : []) {
-    if (builtNames.has(name)) continue;
-    files.push({ file: name, state: 'extra' });
-    const left = options.write ? '. `--write` leaves it there' : '';
-    if (runFailed) add(name, 1, `the skill has \`${name}\`, and this run left no record of its \`setup()\` while \`run\` failed: ${SEE_RUN}. Fix the run before you remove the file${left}`);
-    else add(name, 1, `${undeclared(name)}${left}`);
-  }
-  // In hybrid projects (target units + setup() files), detect orphaned SkillUnit-generated files (`BUILT_LINE`)
-  // while leaving hand-written manual documents untouched.
-  if (targets.length > 0 && builtNames.size > 0 && (!runFailed || leftRecords) && existsSync(skillDir)) {
-    for (const name of listHybridMarkdownFiles(skillDir)) {
-      if (builtNames.has(name) || targetFiles.has(name)) continue;
-      const text = readText(join(skillDir, name));
-      if (text === undefined || !isBuilt(text.split(/\r?\n/))) continue;
-      files.push({ file: name, state: 'extra' });
-      const left = options.write ? '. `--write` leaves it there' : '';
-      if (runFailed) add(name, 1, `the skill has \`${name}\`, and this run left no record of its \`setup()\` while \`run\` failed: ${SEE_RUN}. Fix the run before you remove the file${left}`);
-      else add(name, 1, `${undeclared(name)}${left}`);
-    }
-  }
-  if (!targets.length && !records.files.length && !problems.length) {
-    const unitsRel = fromProject(cfg.units);
-    const msg = options.noRun
-      ? `no records found in \`${unitsRel}\` with \`--no-run\`: run your tests first, or run \`skillunit check\` without \`--no-run\`.`
-      : 'no units or `setup()` files were recorded. Check that `run` in skillunit.yaml runs your SkillUnit tests.';
-    add(settings.file, settings.line(options.noRun ? 'units' : 'run'), msg);
   }
 
   files.sort((a, b) => a.file.localeCompare(b.file));
@@ -574,10 +593,22 @@ function readRegions(records: Records, shown?: (abs: string) => string): { regio
 
 type AnyRecord = ReadUnit | ReadFile;
 
-/** Lists `.md` files under `dir` for hybrid orphan checks, skipping build/vendor/git directories. */
-function listHybridMarkdownFiles(dir: string): string[] {
-  const skipDirs = new Set(['.git', 'node_modules', 'dist', 'build', 'tmp', '.nx', 'coverage']);
-  const out: string[] = [];
+function isInsideDir(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/**
+ * Lists `.md` files under `dir` for banner-based orphan checks, excluding build/vendor folders,
+ * nested Git repositories, independently configured SkillUnit projects (including their `skill:`
+ * target directories), and nested full generated skill folders (`sub/SKILL.md` with `BUILT_LINE`).
+ */
+function listHybridMarkdownFiles(dir: string, activeConfigFile: string | undefined, builtNames: ReadonlySet<string>): string[] {
+  const skipDirs = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 'tmp', '.nx', 'coverage', '.astro', '.next', '.turbo', 'target', '.venv', '__pycache__']);
+  const rootDir = resolve(dir);
+  const excludedDirs = new Set<string>();
+  const candidates: Array<{ abs: string; rel: string }> = [];
+
   const walk = (at: string) => {
     let entries;
     try {
@@ -585,16 +616,63 @@ function listHybridMarkdownFiles(dir: string): string[] {
     } catch {
       return;
     }
+    const isSubdir = at !== rootDir;
+    if (isSubdir) {
+      // Nested Git repository / worktree boundary.
+      if (entries.some((e) => e.name === '.git')) {
+        excludedDirs.add(at);
+        return;
+      }
+      // Nested SkillUnit project boundary.
+      const nestedCfg = entries.find((e) => e.isFile() && e.name === CONFIG_FILE);
+      if (nestedCfg) {
+        const nestedCfgAbs = join(at, CONFIG_FILE);
+        if (nestedCfgAbs !== activeConfigFile) {
+          excludedDirs.add(at);
+          const raw = readText(nestedCfgAbs);
+          if (raw) {
+            try {
+              const parsed = parseYaml(raw) as { skill?: unknown } | null;
+              if (typeof parsed?.skill === 'string' && parsed.skill.trim()) {
+                const nestedSkill = resolve(at, parsed.skill.trim());
+                if (nestedSkill !== rootDir) excludedDirs.add(nestedSkill);
+              }
+            } catch {
+              // Ignore malformed nested YAML; keep `at` excluded.
+            }
+          }
+          return;
+        }
+      }
+      // Nested independent full generated skill folder (contains a generated `SKILL.md` not owned by this run).
+      if (entries.some((e) => e.isFile() && e.name === SKILL_INDEX)) {
+        const relSkill = relative(rootDir, join(at, SKILL_INDEX)).split('\\').join('/');
+        if (!builtNames.has(relSkill)) {
+          const skillText = readText(join(at, SKILL_INDEX));
+          if (skillText !== undefined && isBuilt(skillText.split(/\r?\n/))) {
+            excludedDirs.add(at);
+            return;
+          }
+        }
+      }
+    }
+
     for (const e of entries) {
+      const full = join(at, e.name);
       if (e.isDirectory()) {
-        if (!skipDirs.has(e.name)) walk(join(at, e.name));
+        if (e.name.startsWith('.') || skipDirs.has(e.name)) continue;
+        walk(full);
       } else if (e.isFile() && /\.md$/i.test(e.name)) {
-        out.push(relative(dir, join(at, e.name)).split('\\').join('/'));
+        candidates.push({ abs: full, rel: relative(rootDir, full).split('\\').join('/') });
       }
     }
   };
-  walk(dir);
-  return out.sort();
+  walk(rootDir);
+
+  return candidates
+    .filter(({ abs }) => ![...excludedDirs].some((ex) => isInsideDir(ex, abs)))
+    .map(({ rel }) => rel)
+    .sort();
 }
 
 /** The text of a file, or nothing when there is none at `abs` or it cannot be read. */

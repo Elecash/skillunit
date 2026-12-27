@@ -315,13 +315,15 @@ describe('a hook', () => {
     const clean = runVitest(['run']);
     expect(clean.status, clean.stdout + clean.stderr).toBe(0);
 
-    // 4. Even when `skillunit.yaml` is present, normal `vitest run` writes no cache files.
+    // 4. When `skillunit.yaml` is present, normal `vitest run` verifies inline AND writes target records for `check --no-run`.
     writeFileSync(join(root, 'skillunit.yaml'), 'skill: .\nunits: ./tmp/skill-units\n');
     const withConfig = runVitest(['run']);
     expect(withConfig.status, withConfig.stdout + withConfig.stderr).toBe(0);
-    expect(existsSync(join(root, 'tmp'))).toBe(false);
+    const directWritten = readdirSync(join(root, 'tmp/skill-units'));
+    expect(directWritten.some((n) => n.startsWith('components.'))).toBe(true);
 
-    // 5. Under `SKILLUNIT_PROOF=1` (used by `skillunit check`), records ARE written.
+    // 5. Under `SKILLUNIT_PROOF=1` (used by `skillunit check`), records ARE written without inline target verification.
+    rmSync(join(root, 'tmp/skill-units'), { recursive: true, force: true });
     const underProof = runVitest(['run'], { SKILLUNIT_PROOF: '1' });
     expect(underProof.status, underProof.stdout + underProof.stderr).toBe(0);
     const written = readdirSync(join(root, 'tmp/skill-units'));

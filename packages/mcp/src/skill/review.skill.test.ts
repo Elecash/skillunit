@@ -56,7 +56,7 @@ describe('review.md', () => {
     'review-once',
     {
       when: `every finding passed \`${check}\`, or the audit found none.`,
-      do: `call \`${review}\` once, at the end, with every finding, the audited entry paths in \`${part('auditedFiles')}\`, and what you could not check in \`${part('notChecked')}\`; with no finding, call it with an empty list and the audited entry paths.`,
+      do: `call \`${review}\` once, at the end, with every finding, the audited entry paths in \`${part('auditedFiles')}\` (plus \`${part('exactScope')}: true\` when \`audit_start\` returned a \`selection\`), and what you could not check in \`${part('notChecked')}\`; with no finding, call it with an empty list and the audited paths.`,
     },
     async () => {
       const { data, isError } = await built();

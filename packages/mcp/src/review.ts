@@ -197,6 +197,8 @@ export interface AuditReview {
   notChecked: string[];
   /** Entry or scoped Markdown paths explicitly passed via `auditedFiles`. */
   auditedFiles?: string[];
+  /** True when `auditedFiles` was treated as an exact file set without expanding linked references. */
+  exactScope?: true;
   /** Summary counts for triage and sampling drift tracking. */
   stats?: AuditStats;
   /** Each audited file and its passages tied to a test, declared via heading targets, or with unknown protection. A review of a server before 0.7 has none. */
@@ -618,7 +620,12 @@ export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice):
   lines.push(...rest);
   const next = 3 + (choice.protect === 'none' ? 0 : 1) + rest.filter((l) => /^\d+\. /.test(l)).length;
   lines.push(`${next}. ${OWN_CHECKS} Report what you changed${rest.length ? `. ${PROTECT_ALL_REPORT}` : '.'}`);
-  const args = { root: review.root, findings: accepted.map((f) => f.input) };
+  const args = {
+    root: review.root,
+    findings: accepted.map((f) => f.input),
+    ...(review.auditedFiles !== undefined ? { auditedFiles: review.auditedFiles } : {}),
+    ...(review.exactScope ? { exactScope: true } : {}),
+  };
   lines.push('', fence(JSON.stringify(args, null, 2), 'json'));
   return lines.join('\n');
 }

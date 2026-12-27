@@ -24,6 +24,8 @@ export interface AuditSelection {
   pool: number;
   /** Selected Markdown files for this audit (sorted). */
   files: string[];
+  /** Always `true`: forward `exactScope: true` with `auditedFiles` so later calls do not re-expand excluded links. */
+  exactScope: true;
   /** True when `sample` reduced `pool` to a strict subset. */
   sampled: boolean;
   paths?: string[];
@@ -236,6 +238,7 @@ export function selectAuditScope(
   return {
     pool,
     files,
+    exactScope: true,
     sampled,
     ...(paths && paths.length ? { paths } : {}),
     ...(exclude && exclude.length ? { exclude } : {}),

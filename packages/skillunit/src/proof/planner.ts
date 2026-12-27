@@ -31,6 +31,8 @@ export interface RangeClaim {
   start: number;
   /** Exclusive zero-based end line owned. */
   end: number;
+  /** Optional heading line for `#heading` section writes so empty child headings inside a parent section also conflict. */
+  headingLine?: number;
 }
 
 export interface SpanClaim {
@@ -57,18 +59,20 @@ export function detectWriteConflicts(
 ): Problem[] {
   const problems: Problem[] = [];
 
-  // 1. Line-range vs line-range overlaps (including parent/child headings and duplicate writers).
+  // 1. Line-range vs line-range overlaps (including parent/child headings and duplicate empty writers).
   const sortedRanges = [...rangeClaims].sort((a, b) => a.start - b.start || a.end - b.end);
   for (let i = 0; i < sortedRanges.length; i++) {
     const prev = sortedRanges[i]!;
     for (let j = i + 1; j < sortedRanges.length; j++) {
       const curr = sortedRanges[j]!;
-      if (curr.start >= prev.end) break;
-      // Allow zero-width empty block ranges only when they do not share the exact same boundary.
-      if (prev.end > curr.start || (prev.start === curr.start && prev.end === curr.end)) {
+      if (curr.start > prev.end) break;
+      const sameEmptyPoint = prev.start === prev.end && curr.start === curr.end && prev.start === curr.start;
+      const childHeadingInsideParent =
+        curr.headingLine !== undefined && curr.headingLine >= prev.start && curr.headingLine < prev.end;
+      if (prev.end > curr.start || sameEmptyPoint || childHeadingInsideParent) {
         problems.push({
           file,
-          line: curr.start + 1,
+          line: Math.max(1, (curr.headingLine ?? curr.start) + 1),
           unit: curr.id,
           severity: 'error',
           ...(curr.origin ? { origin: curr.origin } : {}),

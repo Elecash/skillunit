@@ -4,7 +4,7 @@
  * with `file` made relative to that file's folder.
  */
 import { isUtf8 } from 'node:buffer';
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { CONFIG_FILE, DEFAULT_PROOF_UNITS, loadConfig } from '../config.js';
 import { proveSingleTargetUnit } from '../proof/targets.js';
@@ -20,7 +20,7 @@ interface Target {
   units: string;
 }
 
-const targets = new Map<string, Target>();
+const targets = new Map<string, { mtimeMs: number; target: Target }>();
 
 /** Writes a record. `from` is the folder the search for `skillunit.yaml` starts at. */
 export function writeUnit(record: UnitRecord, key: string, from = process.cwd()): string {
@@ -30,7 +30,9 @@ export function writeUnit(record: UnitRecord, key: string, from = process.cwd())
     throw new Error(`unit: no ${CONFIG_FILE} in ${resolve(from)} or a folder above it; run the tests from the project that has one`);
   }
   const { root, units } = found;
-  const file = isAbsolute(record.file) ? relative(root, record.file).split('\\').join('/') : record.file;
+  const realRoot = existsSync(root) ? realpathSync(root) : root;
+  const realFile = isAbsolute(record.file) && existsSync(record.file) ? realpathSync(record.file) : record.file;
+  const file = isAbsolute(realFile) ? relative(realRoot, realFile).split('\\').join('/') : realFile;
   mkdirSync(units, { recursive: true });
   const path = join(units, `${record.id}.${hash(key)}.json`);
   writeFileSync(path, `${JSON.stringify({ ...record, file }, null, 2)}\n`);
@@ -47,16 +49,36 @@ export function removeUnit(record: UnitRecord, key: string, from = process.cwd()
   rmSync(join(found.units, `${record.id}.${hash(key)}.json`), { force: true });
 }
 
-/** Finds the nearest `skillunit.yaml` at or above `from` (stopping at the git repository root), returning `undefined` when absent. */
+/**
+ * Finds the active SkillUnit target directories (`root`, `skill`, `units`).
+ * Prefers explicit scoped CLI/env overrides (`SKILLUNIT_CONFIG`, `SKILLUNIT_ROOT`, `SKILLUNIT_SKILL`,
+ * `SKILLUNIT_UNITS`), then searches upward from `from` for `skillunit.yaml` (stopping at `.git`).
+ * Returns `undefined` in zero-config projects without a settings file or env override.
+ */
 export function findUnitsTarget(from: string): Target | undefined {
+  const envConfig = process.env.SKILLUNIT_CONFIG?.trim();
+  const envRoot = process.env.SKILLUNIT_ROOT?.trim();
+  const envSkill = process.env.SKILLUNIT_SKILL?.trim();
+  const envUnits = process.env.SKILLUNIT_UNITS?.trim();
+
+  if (envConfig || envUnits || envRoot || envSkill) {
+    const loaded = envConfig ? loadConfig(envConfig) : undefined;
+    const root = envRoot ? resolve(envRoot) : loaded ? loaded.proof.cwd : resolve(from);
+    const skill = envSkill ? resolve(envSkill) : loaded ? loaded.skill : root;
+    const units = envUnits ? resolve(envUnits) : loaded ? loaded.proof.units : resolve(root, DEFAULT_PROOF_UNITS);
+    return { root, skill, units };
+  }
+
   const start = resolve(from);
-  if (targets.has(start)) return targets.get(start);
   for (let dir = start; ; dir = dirname(dir)) {
     const file = join(dir, CONFIG_FILE);
     if (existsSync(file)) {
+      const mtimeMs = lstatSync(file).mtimeMs;
+      const cached = targets.get(file);
+      if (cached && cached.mtimeMs === mtimeMs) return cached.target;
       const cfg = loadConfig(file);
       const target = { root: dir, skill: cfg.skill, units: cfg.proof.units };
-      targets.set(start, target);
+      targets.set(file, { mtimeMs, target });
       return target;
     }
     if (existsSync(join(dir, '.git')) || dirname(dir) === dir) break;
@@ -113,12 +135,12 @@ export function readTargetSection(target: string, from = process.cwd(), skillDir
 }
 
 /**
- * Target units are verified inline by `verifyTargetInline` during normal test runs, so skip
- * writing record files unless `skillunit proof`, `skillunit test`, or `skillunit check`
- * (`SKILLUNIT_PROOF=1`) is orchestrating the run.
+ * Target units omit record files only in zero-config runs (when no `skillunit.yaml` or explicit
+ * CLI/env configuration is active). In configured projects, direct test runs verify targets inline
+ * and still emit target records so `skillunit check --no-run` sees every hybrid unit.
  */
-export const skipTargetRecord = (record: UnitRecord): boolean =>
-  'target' in record && Boolean(record.target) && process.env.SKILLUNIT_PROOF !== '1';
+export const skipTargetRecord = (record: UnitRecord, from = process.cwd()): boolean =>
+  'target' in record && Boolean(record.target) && !findUnitsTarget(from);
 
 /** Shared `write`, `remove`, and inline `verifyTarget` options for Node-based test runners. */
 export function nodeUnitOptions(options: { updateHint?: string } = {}) {

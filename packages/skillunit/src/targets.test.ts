@@ -1100,3 +1100,57 @@ it('updates single heading or inline targets inline when the file contains other
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('RC1 #9: generates below a final heading in one update, preserving final-newline state and inferred CRLF', async () => {
+  const cases: Array<{ name: string; input: string; expected: string }> = [
+    { name: 'empty final heading without final newline', input: '## API', expected: '## API\n\nDetails' },
+    { name: 'empty final heading with final newline', input: '## API\n', expected: '## API\n\nDetails\n' },
+    { name: 'existing body without final newline', input: '## API\n\nOld', expected: '## API\n\nDetails' },
+    { name: 'existing body with final newline', input: '## API\n\nOld\n', expected: '## API\n\nDetails\n' },
+    { name: 'CRLF inferred from earlier lines without final newline', input: '# Guide\r\n\r\n## API', expected: '# Guide\r\n\r\n## API\r\n\r\nDetails' },
+    { name: 'CRLF inferred with final newline', input: '# Guide\r\n\r\n## API\r\n', expected: '# Guide\r\n\r\n## API\r\n\r\nDetails\r\n' },
+    { name: 'empty heading before sibling heading', input: '## API\n## Other\n\nKeep me.\n', expected: '## API\n\nDetails\n\n## Other\n\nKeep me.\n' },
+  ];
+
+  for (const c of cases) {
+    // 1. Configured batch mode
+    const p = await project(({ unit }) => unit('api', { target: `${target}#api` }, (u) => u.markdown('Details')), {
+      files: { [file]: c.input },
+    });
+    const firstWrite = p.proof({ write: true });
+    expect(firstWrite.ok, `${c.name} (configured first write)`).toBe(true);
+    expect(p.read(file), `${c.name} (configured bytes)`).toBe(c.expected);
+    const recheck = p.proof();
+    expect(recheck.ok, `${c.name} (configured recheck)`).toBe(true);
+    const secondWrite = p.proof({ write: true });
+    expect(secondWrite.ok, `${c.name} (configured second write)`).toBe(true);
+    expect(secondWrite.summary.written, `${c.name} (configured second write count)`).toBe(0);
+    expect(p.read(file), `${c.name} (configured bytes unchanged)`).toBe(c.expected);
+
+    // 2. Direct single-target mode (Vitest -u path)
+    const dir = mkdtempSync(join(tmpdir(), 'skillunit-rc1-9-'));
+    try {
+      const docPath = join(dir, 'AGENTS.md');
+      writeFileSync(docPath, c.input, 'utf8');
+      const u: PassedUnit = {
+        skillunit: UNIT_CONTRACT,
+        id: 'api',
+        status: 'passed',
+        kind: 'fact',
+        file: join(dir, 'api.test.ts'),
+        line: 1,
+        test: 'fact api',
+        target: 'AGENTS.md#api',
+        value: 'Details',
+        examples: [],
+      };
+      const directWrite = proveSingleTargetUnit(dir, u, true);
+      expect(directWrite.ok, `${c.name} (direct write): ${directWrite.error}`).toBe(true);
+      expect(readFileSync(docPath, 'utf8'), `${c.name} (direct bytes)`).toBe(c.expected);
+      const directCheck = proveSingleTargetUnit(dir, u, false);
+      expect(directCheck.ok, `${c.name} (direct recheck): ${directCheck.error}`).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

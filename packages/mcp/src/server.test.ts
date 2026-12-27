@@ -588,6 +588,172 @@ describe(TOOL_NAMES.review, () => {
     const { isError } = await call(await connect(fixture()), TOOL_NAMES.review, { root: outsideFolder(), findings: [] });
     expect(isError).toBe(true);
   });
+
+  it('RC1 #3: preserves exact MCP selection (excluding linked docs) through check, review, stats, passages, and handoff while keeping legacy entry expansion', async () => {
+    const root = fixture({
+      'SKILL.md': [
+        '# Main Skill',
+        '',
+        'Default retries: 5.',
+        '',
+        'See [API](api.md).',
+        '',
+      ].join('\n'),
+      'api.md': [
+        '# API',
+        '',
+        'Default retries: 5.',
+        '',
+        'See [Details](details.md).',
+        '',
+      ].join('\n'),
+      'details.md': '# Details\n\nDefault retries: 5.\n',
+      'src/config.ts': 'export const DEFAULT_RETRIES = 3;\n',
+    });
+    // Remove default fixture skills so SKILL.md -> api.md -> details.md is the exact hierarchy.
+    rmSync(join(root, 'skills'), { recursive: true, force: true });
+    const before = treeHash(root);
+    const client = await connect(root);
+
+    // 1. Scoped audit excluding api.md and details.md
+    const started = await call<StartResult & { selection?: { files: string[]; exactScope?: boolean } }>(client, TOOL_NAMES.start, {
+      paths: ['SKILL.md'],
+      exclude: ['api.md', 'details.md'],
+      hints: false,
+    });
+    expect(started.isError).toBe(false);
+    expect(started.data.selection?.files).toEqual(['SKILL.md']);
+    expect(started.data.selection?.exactScope).toBe(true);
+    expect(started.data.passages.map((p) => p.path)).toEqual(['SKILL.md']);
+    expect(started.text).toContain('exactScope: true');
+
+    const scopeArgs = {
+      auditedFiles: started.data.selection!.files,
+      exactScope: started.data.selection!.exactScope,
+    };
+
+    // 2. Reject a finding on excluded api.md (and transitive details.md)
+    const excludedCheck = await call<Checked>(client, TOOL_NAMES.check, {
+      ...scopeArgs,
+      findings: [
+        {
+          id: 'api-retries',
+          kind: 'contradiction',
+          title: 'API retries wrong',
+          explanation: 'api.md says 5, code says 3.',
+          doc: 'api.md:3',
+          docQuote: 'Default retries: 5.',
+          source: 'src/config.ts:1',
+          sourceQuote: 'DEFAULT_RETRIES = 3',
+        },
+      ],
+    });
+    expect(excludedCheck.data.ok).toBe(false);
+    expect(excludedCheck.data.results[0]).toMatchObject({ ok: false, field: 'doc' });
+
+    // 3. Clean review: stats 0 of 1, passages only SKILL.md, no excluded files in Markdown or Protect message
+    const cleanReview = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      ...scopeArgs,
+      findings: [],
+    });
+    expect(cleanReview.isError).toBe(false);
+    expect(cleanReview.data.review.stats).toMatchObject({ auditedFiles: 1, staleFiles: 0, staleSharePct: 0 });
+    expect(cleanReview.data.review.passages!.map((p) => p.path)).toEqual(['SKILL.md']);
+    expect(cleanReview.text).toContain('0 of 1 audited file had contradictions');
+    expect(cleanReview.text).not.toMatch(/(?<!references\/)api\.md/);
+    expect(cleanReview.text).not.toContain('`api.md`');
+    expect(cleanReview.text).not.toContain('details.md');
+
+    // 4. Contradiction in SKILL.md citing code outside the Markdown selection: stats 1 of 1, handoff preserves exactScope
+    const skillFinding = {
+      id: 'skill-retries',
+      kind: 'contradiction',
+      severity: 'blocking',
+      title: 'Retries wrong',
+      explanation: 'SKILL.md says 5, src/config.ts says 3.',
+      doc: 'SKILL.md:3',
+      docQuote: 'Default retries: 5.',
+      source: 'src/config.ts:1',
+      sourceQuote: 'DEFAULT_RETRIES = 3',
+      fix: { replacement: 'Default retries: 3.' },
+    };
+    const oneFindingReview = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      ...scopeArgs,
+      findings: [skillFinding],
+    });
+    expect(oneFindingReview.isError).toBe(false);
+    expect(oneFindingReview.data.review.stats).toMatchObject({ auditedFiles: 1, staleFiles: 1, staleSharePct: 100 });
+    expect(oneFindingReview.data.review.passages!.map((p) => p.path)).toEqual(['SKILL.md']);
+    expect(oneFindingReview.text).not.toContain('`api.md`');
+    expect(oneFindingReview.text).not.toContain('details.md');
+    expect(oneFindingReview.text.slice(oneFindingReview.text.indexOf('## Protection unknown'))).not.toMatch(/(?<!references\/)api\.md/);
+
+    const handoff = buildHandoffMessage(oneFindingReview.data.review, {
+      acceptedIds: ['skill-retries'],
+      skippedIds: [],
+      protect: 'all',
+      files: oneFindingReview.data.review.passages!.map((p) => p.path),
+    });
+    expect(handoff).not.toMatch(/(?<!references\/)api\.md/);
+    expect(handoff).not.toContain('`api.md`');
+    expect(handoff).not.toContain('details.md');
+    const handoffArgs = JSON.parse(/```json\n([\s\S]*)\n```/.exec(handoff)![1]!);
+    expect(handoffArgs.auditedFiles).toEqual(['SKILL.md']);
+    expect(handoffArgs.exactScope).toBe(true);
+
+    // Recheck in a fresh stateless server process preserves exactScope and produces same reviewId
+    const freshClient = await connect(root);
+    const recheck = await call<Checked>(freshClient, TOOL_NAMES.check, handoffArgs);
+    expect(recheck.data.ok).toBe(true);
+    const freshReview = await call<{ review: AuditReview }>(freshClient, TOOL_NAMES.review, {
+      ...scopeArgs,
+      findings: [skillFinding],
+    });
+    expect(freshReview.data.review.reviewId).toBe(oneFindingReview.data.review.reviewId);
+
+    // 5. Seeded entry-only sample picking SKILL.md keeps exactScope without expanding api.md
+    const sampled = await call<StartResult & { selection?: { files: string[]; exactScope?: boolean } }>(client, TOOL_NAMES.start, {
+      paths: ['SKILL.md'],
+      sample: 1,
+      seed: 'entry-only',
+      hints: false,
+    });
+    expect(sampled.data.selection?.files).toEqual(['SKILL.md']);
+    expect(sampled.data.selection?.exactScope).toBe(true);
+    const sampledReview = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      auditedFiles: sampled.data.selection!.files,
+      exactScope: sampled.data.selection!.exactScope,
+      findings: [],
+    });
+    expect(sampledReview.data.review.passages!.map((p) => p.path)).toEqual(['SKILL.md']);
+
+    // 6. Empty selection stays empty and rejects findings
+    const emptyStart = await call<StartResult & { selection?: { files: string[]; exactScope?: boolean } }>(client, TOOL_NAMES.start, {
+      paths: ['SKILL.md'],
+      exclude: ['SKILL.md', 'api.md', 'details.md'],
+      hints: false,
+    });
+    expect(emptyStart.data.selection?.files).toEqual([]);
+    const emptyReview = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      auditedFiles: emptyStart.data.selection!.files,
+      exactScope: emptyStart.data.selection!.exactScope,
+      findings: [],
+    });
+    expect(emptyReview.isError).toBe(false);
+    expect(emptyReview.data.review.passages).toEqual([]);
+    expect(emptyReview.data.review.stats).toMatchObject({ auditedFiles: 0, staleFiles: 0 });
+
+    // 7. Legacy caller passing auditedFiles: ['SKILL.md'] WITHOUT exactScope retains entry reference expansion
+    const legacyReview = await call<{ review: AuditReview }>(client, TOOL_NAMES.review, {
+      auditedFiles: ['SKILL.md'],
+      findings: [],
+    });
+    expect(legacyReview.isError).toBe(false);
+    expect(legacyReview.data.review.passages!.map((p) => p.path).sort()).toEqual(['SKILL.md', 'api.md', 'details.md']);
+
+    // Read-only guarantee: no repository files changed
+    expect(treeHash(root)).toBe(before);
+  });
 });
 
 describe('the handoff message', () => {

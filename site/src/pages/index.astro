@@ -719,6 +719,10 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
   file: <span class="hl-str">'references/api.md'</span>,
   title: <span class="hl-str">'Acme SDK API Reference'</span>,
   description: <span class="hl-str">'Generated from public exports.'</span>,
+&#125;);
+
+<span class="hl-bright">unit</span>(<span class="hl-str">'exported-api'</span>, &#123; when: <span class="hl-str">'importing symbols from the SDK.'</span> &#125;, (u) =&gt; &#123;
+  u.table(&#123; headers: [<span class="hl-str">'Export'</span>, <span class="hl-str">'Kind'</span>], rows: PUBLIC_EXPORTS &#125;);
 &#125;);</pre>
                 </div>
               </div>

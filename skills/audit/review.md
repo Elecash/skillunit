@@ -10,7 +10,7 @@ What `audit_review` returns, and what the agent does after the user decides.
 
 When: every finding passed `audit_check`, or the audit found none.
 
-Do: call `audit_review` once, at the end, with every finding, the audited entry paths in `auditedFiles`, and what you could not check in `notChecked`; with no finding, call it with an empty list and the audited entry paths.
+Do: call `audit_review` once, at the end, with every finding, the audited entry paths in `auditedFiles` (plus `exactScope: true` when `audit_start` returned a `selection`), and what you could not check in `notChecked`; with no finding, call it with an empty list and the audited paths.
 
 ### fact: review-contents
 

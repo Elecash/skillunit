@@ -37,9 +37,17 @@ export function overlappingFixes(findings: ReviewFinding[]): Overlap[] {
 }
 
 /** A digest of the findings as sent, of the lines they cite, of `notChecked` and of the passages: a changed block changes it. */
-function reviewId(findings: ReviewFinding[], notChecked: string[], passages: FilePassages[], auditedFiles?: string[]): string {
+function reviewId(findings: ReviewFinding[], notChecked: string[], passages: FilePassages[], auditedFiles?: string[], exactScope?: boolean): string {
   const hash = createHash('sha256');
-  hash.update(JSON.stringify({ findings: findings.map((f) => f.input), notChecked, passages, ...(auditedFiles !== undefined ? { auditedFiles } : {}) }));
+  hash.update(
+    JSON.stringify({
+      findings: findings.map((f) => f.input),
+      notChecked,
+      passages,
+      ...(auditedFiles !== undefined ? { auditedFiles } : {}),
+      ...(exactScope ? { exactScope: true } : {}),
+    }),
+  );
   for (const f of findings) {
     for (const cited of [f.doc, f.source]) {
       if (!cited) continue;
@@ -76,16 +84,17 @@ export function buildReview(
   findings: ReviewFinding[],
   notChecked: string[],
   skillFiles: Pick<SkillFiles, 'skills' | 'instructions'>,
-  explicitSelection?: { auditedFiles: string[]; entries: { path: string; references: string[] }[] },
+  explicitSelection?: { auditedFiles: string[]; exactScope?: boolean; entries: { path: string; references: string[] }[] },
 ): AuditReview {
   const snapshot = inspectSnapshot(root);
   const ordered = sortFindingsBySeverity(findings);
   const entries = explicitSelection ? explicitSelection.entries : reviewedEntries(ordered, skillFiles);
   const passages = skillPassages(root, entries);
   const auditedFiles = explicitSelection?.auditedFiles;
+  const exactScope = explicitSelection?.exactScope === true;
   const stats = buildStats(ordered, passages);
   return {
-    reviewId: reviewId(ordered, notChecked, passages, auditedFiles),
+    reviewId: reviewId(ordered, notChecked, passages, auditedFiles, exactScope),
     root,
     project: basename(root),
     commit: snapshot.commit,
@@ -94,6 +103,7 @@ export function buildReview(
     files: fileChanges(ordered),
     notChecked,
     ...(auditedFiles !== undefined ? { auditedFiles } : {}),
+    ...(exactScope ? { exactScope: true as const } : {}),
     stats,
     passages,
   };

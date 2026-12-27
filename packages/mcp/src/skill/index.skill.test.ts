@@ -218,14 +218,15 @@ describe('SKILL.md', () => {
     });
     const client = await connect(repo);
     const res = await call<StartResult>(client, start, { paths: ['docs/notes/**/*.md'], exclude: ['docs/notes/c.md'], sample: 1, seed: 'demo', hints: false });
-    expect(res.data.selection).toMatchObject({ pool: 2, sampled: true, sample: 1, seed: 'demo' });
+    expect(res.data.selection).toMatchObject({ pool: 2, sampled: true, sample: 1, seed: 'demo', exactScope: true });
     expect(res.data.selection!.files).toHaveLength(1);
     const picked = res.data.selection!.files;
-    const rev = await call<{ review: AuditReview }>(client, review, { findings: [], auditedFiles: picked });
+    const rev = await call<{ review: AuditReview }>(client, review, { findings: [], auditedFiles: picked, exactScope: true });
     expect(rev.data.review.auditedFiles).toEqual(picked);
+    expect(rev.data.review.exactScope).toBe(true);
     expect(rev.data.review.stats).toMatchObject({ auditedFiles: 1, staleFiles: 0, staleSharePct: 0 });
     u.value(
-      `\`${start}\` accepts optional \`paths\` (files, folders, or globs), \`exclude\`, \`sample\`, and \`seed\` to scope or randomly sample Markdown documents and returns the chosen paths in \`${started('selection')}\`. Pass \`selection.files\` in \`auditedFiles\` to \`${check}\` and \`${review}\` so citations, passages, and stale-file percentages stay scoped to that subset.`,
+      `\`${start}\` accepts optional \`paths\` (files, folders, or globs), \`exclude\`, \`sample\`, and \`seed\` to scope or randomly sample Markdown documents and returns the chosen paths in \`${started('selection')}\` with \`exactScope: true\`. Pass \`selection.files\` in \`auditedFiles\` together with \`exactScope: true\` to \`${check}\` and \`${review}\` so citations, passages, handoffs, and stale-file percentages stay strictly scoped to that subset without re-expanding excluded links.`,
     );
   });
 
