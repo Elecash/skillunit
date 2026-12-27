@@ -92,6 +92,13 @@ export interface FirstUnitState {
   msg: string;
 }
 
+export const siteMeta = {
+  title: 'SkillUnit: Keep AI Instructions in Sync With Your Code',
+  description:
+    'Audit AGENTS.md, SKILL.md and CLAUDE.md with a local MCP server. Use tests to sync facts and generate API references from your code.',
+  imageAlt: 'SkillUnit: keep AI instructions in sync with your code.',
+} as const;
+
 export const auditPrompt =
   'Audit this repository’s skills and agent instructions against the code with SkillUnit.';
 

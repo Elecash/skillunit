@@ -48,7 +48,7 @@ export default defineConfig({
         }),
       ],
       description:
-        'Use SkillUnit to audit SKILL.md, AGENTS.md and CLAUDE.md against your code, keep Markdown in sync with tests or generate a skill from scratch.',
+        'Audit AGENTS.md, SKILL.md and CLAUDE.md with a local MCP server. Use tests to sync facts and generate API references from your code.',
       favicon: '/favicon.svg',
       logo: {
         src: './public/favicon.svg',
@@ -123,7 +123,10 @@ export default defineConfig({
         },
         {
           tag: 'meta',
-          attrs: { property: 'og:image:alt', content: 'SkillUnit: generate your agent skill from your tests.' },
+          attrs: {
+            property: 'og:image:alt',
+            content: 'SkillUnit: keep AI instructions in sync with your code.',
+          },
         },
         {
           tag: 'meta',
@@ -143,7 +146,10 @@ export default defineConfig({
         },
         {
           tag: 'meta',
-          attrs: { name: 'twitter:image:alt', content: 'SkillUnit: generate your agent skill from your tests.' },
+          attrs: {
+            name: 'twitter:image:alt',
+            content: 'SkillUnit: keep AI instructions in sync with your code.',
+          },
         },
         ...analyticsHead,
       ],

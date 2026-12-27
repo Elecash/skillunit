@@ -19,14 +19,12 @@ import Path from '../components/home/Path.astro';
 import Runners from '../components/home/Runners.astro';
 import SiteFooter from '../components/home/SiteFooter.astro';
 import SiteHeader from '../components/home/SiteHeader.astro';
-import { faqs } from '../data/home';
+import { faqs, siteMeta } from '../data/home';
 
 const umamiId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID || 'f9544494-20ba-4929-93c3-6555b8e5b047';
 const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL || 'https://cloud.umami.is/script.js';
 
-const title = 'SkillUnit: Stop Outdated SKILL.md Files From Breaking AI Agents';
-const description =
-  'Audit agent instructions with @skillunit/mcp and keep them in sync with tests. On tasks affected by stale instructions, accuracy rose from 15.7% to 76.2% in our study.';
+const { title, description, imageAlt } = siteMeta;
 
 const structuredData = {
   '@context': 'https://schema.org',
@@ -102,10 +100,7 @@ const structuredData = {
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta
-      property="og:image:alt"
-      content="SkillUnit: stop outdated SKILL.md files from breaking AI agents."
-    />
+    <meta property="og:image:alt" content={imageAlt} />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@elecash" />
@@ -113,10 +108,7 @@ const structuredData = {
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content="https://skillunit.dev/og-card.png" />
-    <meta
-      name="twitter:image:alt"
-      content="SkillUnit: stop outdated SKILL.md files from breaking AI agents."
-    />
+    <meta name="twitter:image:alt" content={imageAlt} />
 
     <script is:inline>document.documentElement.classList.add('js');</script>
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />

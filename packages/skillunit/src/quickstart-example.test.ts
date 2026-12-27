@@ -243,4 +243,226 @@ describe('published zero-config examples', () => {
     const nestedFound = findRegions(nestedSrc, 'nested.test.ts');
     expect(nestedFound.problems.map((p) => p.message).join('\n')).toMatch(/regions do not nest/i);
   });
+
+  it('runs the docs/index.md Quick Start first unit and hybrid snippets end to end', () => {
+    const quickStartPath = join(REPO_ROOT, 'docs/index.md');
+    const syncedQuickStartPath = join(REPO_ROOT, 'site/src/content/docs/docs/index.md');
+
+    const first = extractQuickStart(quickStartPath, 'write-your-first-unit');
+    if (existsSync(syncedQuickStartPath)) {
+      expect(extractQuickStart(syncedQuickStartPath, 'write-your-first-unit')).toEqual(first);
+    }
+
+    const dir = createFixture({ vitest: '^5.1.1' });
+    const write = (file: string, value: string) => writeFileSync(join(dir, file), `${value}\n`);
+    const read = (file: string) => readFileSync(join(dir, file), 'utf8');
+
+    write('src/config.js', first.js);
+    write('AGENTS.md', first.md);
+    write('retries.skill.test.ts', first.ts);
+
+    // 1. Zero-config Vitest pass, drift detection, and -u update preserving payment rule.
+    const pass = runVitest(dir, ['run']);
+    expect(pass.status, pass.stdout + pass.stderr).toBe(0);
+
+    write('src/config.js', first.js.replace('MAX_RETRIES = 3', 'MAX_RETRIES = 5'));
+    const fail = runVitest(dir, ['run']);
+    expect(fail.status).not.toBe(0);
+    expect(fail.stdout + fail.stderr).toContain('AGENTS.md');
+    expect(read('AGENTS.md')).toBe(`${first.md}\n`);
+
+    const update = runVitest(dir, ['run', '-u']);
+    expect(update.status, update.stdout + update.stderr).toBe(0);
+    expect(read('AGENTS.md')).toBe(`${first.md.replace('Retry up to 3 times.', 'Retry up to 5 times.')}\n`);
+    expect(read('AGENTS.md')).toContain('Never retry a payment automatically.');
+
+    // 2. skillunit init discovers retries.skill.test.ts via the skill.test filter.
+    const initRes = runCli(dir, ['init']);
+    expect(initRes.status, initRes.stdout + initRes.stderr).toBe(0);
+    const checkRes = runCli(dir, ['check']);
+    expect(checkRes.status, checkRes.stdout + checkRes.stderr).toBe(0);
+
+    // 3. Verify and Generate snippets under #verify-sync-generate work against src/sdk.js.
+    const modesView = sectionOf(quickStartPath, 'verify-sync-generate');
+    const sdkJs = modesView.codeBlocks('js')[0]?.code;
+    const modeTests = modesView.codeBlocks('ts').map((b) => b.code);
+    expect(sdkJs).toBeTruthy();
+    expect(modeTests).toHaveLength(2);
+
+    const hybridDir = createFixture({ vitest: '^5.1.1' });
+    const writeH = (file: string, value: string) => writeFileSync(join(hybridDir, file), `${value}\n`);
+    const readH = (file: string) => readFileSync(join(hybridDir, file), 'utf8');
+    const agentsDoc = [
+      '# Acme SDK',
+      '',
+      '## When to use the SDK',
+      '',
+      'Use `createClient()` for authenticated calls.',
+      '',
+      '## Public API',
+      '',
+      '| Export | Kind |',
+      '| --- | --- |',
+      '| `createClient` | function |',
+      '| `DEFAULT_RETRIES` | constant |',
+    ].join('\n');
+
+    writeH('src/sdk.js', sdkJs!);
+    writeH('AGENTS.md', agentsDoc);
+    writeH('verify.skill.test.ts', modeTests[0]!);
+    writeH('generate.skill.test.ts', modeTests[1]!);
+
+    const modesPass = runVitest(hybridDir, ['run']);
+    expect(modesPass.status, modesPass.stdout + modesPass.stderr).toBe(0);
+
+    // Add a new export tuple and confirm Generate updates the table cleanly.
+    writeH(
+      'src/sdk.js',
+      sdkJs!.replace(
+        "  ['createClient', 'function'],",
+        "  ['resetPool', 'function'],\n  ['createClient', 'function'],",
+      ),
+    );
+    expect(runVitest(hybridDir, ['run']).status).not.toBe(0);
+    const modesUpdate = runVitest(hybridDir, ['run', '-u']);
+    expect(modesUpdate.status, modesUpdate.stdout + modesUpdate.stderr).toBe(0);
+    expect(readH('AGENTS.md')).toContain('| `resetPool` | function |');
+    expect(runVitest(hybridDir, ['run']).status).toBe(0);
+  });
+
+  it('runs the site/src/data/home.ts first unit and both hybrid demo scenarios with exact diff parity', async () => {
+    const homeDataPath = join(REPO_ROOT, 'site/src/data/home.ts');
+    const home = (await import(/* @vite-ignore */ homeDataPath)) as {
+      siteMeta: { title: string; description: string; imageAlt: string };
+      faqs: ReadonlyArray<{ q: string; a: string; aHtml: string }>;
+      runners: ReadonlyArray<{ name: string; href: string; logo: string }>;
+      firstUnit: { configJs: string; agentsMd: string; testFile: string; testCode: string };
+      hybridSdkJs: string;
+      hybridDiffs: Record<'retries' | 'exports', { a: string; b: string }>;
+      hybridUnits: Record<'when' | 'retries' | 'api' | 'examples' | 'file', { note: string; code?: string }>;
+      fileA: (sc: 'retries' | 'exports', view: 'before' | 'preview' | 'after') => string;
+      fileB: (sc: 'retries' | 'exports', view: 'before' | 'preview' | 'after') => string;
+    };
+
+    // 1. First unit snippet from site/src/data/home.ts
+    const unitDir = createFixture();
+    writeFileSync(join(unitDir, 'src/config.js'), `${home.firstUnit.configJs}\n`);
+    writeFileSync(join(unitDir, 'AGENTS.md'), `${home.firstUnit.agentsMd}\n`);
+    writeFileSync(join(unitDir, home.firstUnit.testFile), `${home.firstUnit.testCode}\n`);
+
+    expect(runVitest(unitDir, ['run']).status).toBe(0);
+    writeFileSync(
+      join(unitDir, 'src/config.js'),
+      `${home.firstUnit.configJs.replace('MAX_RETRIES = 3', 'MAX_RETRIES = 5')}\n`,
+    );
+    expect(runVitest(unitDir, ['run']).status).not.toBe(0);
+    expect(runVitest(unitDir, ['run', '-u']).status).toBe(0);
+    expect(readFileSync(join(unitDir, 'AGENTS.md'), 'utf8')).toBe(
+      `${home.firstUnit.agentsMd.replace('Retry up to 3 times.', 'Retry up to 5 times.')}\n`,
+    );
+
+    // 2. Assemble the full Hybrid demo test suite from home.ts zone units
+    const hybridSuite = [
+      "import { setup, unit } from 'skillunit/vitest';",
+      "import { expect } from 'vitest';",
+      "import { createClient, DEFAULT_RETRIES, PUBLIC_EXPORTS } from './src/sdk.js';",
+      '',
+      home.hybridUnits.when.code!,
+      '',
+      home.hybridUnits.retries.code!,
+      '',
+      home.hybridUnits.api.code!,
+      '',
+      home.hybridUnits.examples.code!,
+      '',
+      home.hybridUnits.file.code!,
+      '',
+    ].join('\n');
+
+    const runScenario = (scenario: 'retries' | 'exports', mutateSdk: (sdk: string) => string) => {
+      const dir = createFixture({ vitest: '^5.1.1' });
+      mkdirSync(join(dir, 'references'), { recursive: true });
+      writeFileSync(join(dir, 'src/sdk.js'), `${home.hybridSdkJs}\n`);
+      writeFileSync(join(dir, 'AGENTS.md'), home.fileA(scenario, 'before'));
+      writeFileSync(join(dir, 'references/api.md'), home.fileB(scenario, 'before'));
+      writeFileSync(join(dir, 'sdk.skill.test.ts'), hybridSuite);
+
+      const initRes = runCli(dir, ['init']);
+      expect(initRes.status, initRes.stdout + initRes.stderr).toBe(0);
+
+      // Before state passes cleanly with 0 changes.
+      const beforeCheck = runCli(dir, ['check', '--json']);
+      expect(beforeCheck.status, beforeCheck.stdout + beforeCheck.stderr).toBe(0);
+
+      // Mutate src/sdk.js for the scenario.
+      writeFileSync(join(dir, 'src/sdk.js'), `${mutateSdk(home.hybridSdkJs)}\n`);
+
+      // Preview (--dry-run) exits 1, writes 0 files, and emits the exact diffs shown in the UI.
+      const dryRun = runCli(dir, ['check', '--dry-run', '--json']);
+      expect(dryRun.status, dryRun.stdout + dryRun.stderr).toBe(1);
+      const dryJson = JSON.parse(dryRun.stdout) as {
+        proof?: { diffs?: Array<{ file: string; diff: string }>; summary?: { written?: number } };
+      };
+      expect(dryJson.proof?.summary?.written ?? 0).toBe(0);
+      const diffByFile = new Map((dryJson.proof?.diffs ?? []).map((d) => [d.file, d.diff]));
+      expect(`${diffByFile.get('AGENTS.md')}\n`).toBe(home.hybridDiffs[scenario].a);
+      expect(`${diffByFile.get('references/api.md')}\n`).toBe(home.hybridDiffs[scenario].b);
+      expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe(home.fileA(scenario, 'before'));
+      expect(readFileSync(join(dir, 'references/api.md'), 'utf8')).toBe(home.fileB(scenario, 'before'));
+
+      // After (--write) updates both files byte-for-byte to the expected After output, then passes check.
+      const writeRun = runCli(dir, ['check', '--write', '--json']);
+      expect(writeRun.status, writeRun.stdout + writeRun.stderr).toBe(0);
+      expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe(home.fileA(scenario, 'after'));
+      expect(readFileSync(join(dir, 'references/api.md'), 'utf8')).toBe(home.fileB(scenario, 'after'));
+
+      const afterCheck = runCli(dir, ['check', '--json']);
+      expect(afterCheck.status, afterCheck.stdout + afterCheck.stderr).toBe(0);
+    };
+
+    runScenario('retries', (sdk) => sdk.replace('DEFAULT_RETRIES = 3', 'DEFAULT_RETRIES = 5'));
+    runScenario('exports', (sdk) =>
+      `export function resetPool() {}\n${sdk.replace(
+        "  ['createClient', 'function'],",
+        "  ['resetPool', 'function'],\n  ['createClient', 'function'],",
+      )}`,
+    );
+
+    // 3. Runners, SEO, FAQ structured data, anchors, and Umami events
+    expect(home.runners).toHaveLength(RUNNERS.length);
+    expect(home.faqs).toHaveLength(6);
+    expect(home.siteMeta.title).toBe('SkillUnit: Keep AI Instructions in Sync With Your Code');
+
+    const builtHomePath = join(REPO_ROOT, 'site/dist/index.html');
+    if (existsSync(builtHomePath)) {
+      const html = readFileSync(builtHomePath, 'utf8');
+      expect(html).toContain(`<title>${home.siteMeta.title}</title>`);
+      expect(html).toContain(`content="${home.siteMeta.description}"`);
+      expect(html).toContain(`content="${home.siteMeta.imageAlt}"`);
+      expect(html).toContain('rel="canonical" href="https://skillunit.dev/"');
+      expect(html).toContain('href="/llms.txt"');
+      for (const anchor of ['id="audit"', 'id="audit-demo"', 'id="target"', 'id="hybrid"', 'id="faq"']) {
+        expect(html).toContain(anchor);
+      }
+      for (const evt of ['audit-mcp-install', 'audit-prompt-copy', 'footer-mcp-copy']) {
+        expect(html).toContain(`data-umami-event="${evt}"`);
+      }
+      expect(html).not.toContain('/_blob/');
+      expect(html).not.toContain('support.js');
+
+      const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+      expect(ldMatch).toBeTruthy();
+      const graph = (JSON.parse(ldMatch![1]!) as { '@graph': Array<Record<string, unknown>> })['@graph'];
+      const faqNode = graph.find((node) => node['@type'] === 'FAQPage') as
+        | { mainEntity: Array<{ name: string; acceptedAnswer: { text: string } }> }
+        | undefined;
+      expect(faqNode?.mainEntity).toEqual(
+        home.faqs.map((item) => ({
+          '@type': 'Question',
+          name: item.q,
+          acceptedAnswer: { '@type': 'Answer', text: item.a },
+        })),
+      );
+    }
+  });
 });
