@@ -1,3 +1,13 @@
+## 1.0.0-rc.4 (2026-12-27)
+
+### 🩹 Fixes
+
+- **skillunit:** validate nested skillunit.yaml with loadConfig during hybrid orphan scans ([3cc4e62](https://github.com/Elecash/skillunit/commit/3cc4e62))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 1.0.0-rc.3 (2026-12-27)
 
 ### 🩹 Fixes
