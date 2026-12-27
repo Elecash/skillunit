@@ -1,0 +1,44 @@
+---
+import { mergedUpstream } from '../../data/home';
+---
+
+<section class="band" aria-label="Evidence">
+  <div class="w ev-wrap">
+    <div class="ev">
+      <p class="m ev-stat">
+        16% <span aria-hidden="true" class="ev-arrow">→</span><span class="sr">to</span>{' '}
+        <span class="ev-hi">76%</span>
+      </p>
+      <p class="ev-copy">
+        On tasks affected by stale instructions, agents passed 16% of runs with outdated prose and
+        76% with sections updated by SkillUnit.
+      </p>
+      <a href="/benchmarks/" class="ev-link">Explore the study</a>
+    </div>
+
+    <h2 class="ev-proj-h">Projects that merged fixes found with SkillUnit</h2>
+    <ul class="proj" id="su-projects">
+      {
+        mergedUpstream.map((project) => (
+          <li class:list={[{ x: project.extra }]}>
+            <a href={project.href} aria-label={project.label}>
+              <span class="m proj-repo">{project.repo}</span>
+              <span>{project.findings}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+    <div class="only-m proj-more" data-js-only>
+      <button
+        type="button"
+        class="btn"
+        data-proj-toggle
+        aria-expanded="false"
+        aria-controls="su-projects"
+      >
+        Show all 6
+      </button>
+    </div>
+  </div>
+</section>

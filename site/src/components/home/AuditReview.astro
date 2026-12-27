@@ -1,0 +1,105 @@
+---
+import { auditFindings, auditPr } from '../../data/home';
+---
+
+<div id="audit-demo" class="rev-section">
+  <div class="rev-head">
+    <h3 class="h3-demo">Try the review on three real findings.</h3>
+    <a href={auditPr}>17 fixes merged in webmcp-tools #721</a>
+  </div>
+
+  <div class="card rev-card" data-audit-review>
+    <div class="rev">
+      {
+        auditFindings.map((finding, index) => (
+          <>
+            <div class="fi" data-fi-index={String(index + 1)}>
+              <button
+                type="button"
+                aria-expanded={index === 0 ? 'true' : 'false'}
+                data-finding={finding.id}
+                aria-controls={`su-fd-${finding.id}`}
+              >
+                <span class="fi-title">{finding.title}</span>
+                <span class="fi-status" data-finding-status={finding.id}>
+                  Not reviewed
+                </span>
+              </button>
+            </div>
+            <div
+              class="fd"
+              id={`su-fd-${finding.id}`}
+              data-finding-panel={finding.id}
+              role="region"
+              aria-label={finding.title}
+              hidden={index !== 0}
+            >
+              <p class="m cite-loc">
+                <span class="cite-err">Instructions say</span>
+                <br />
+                {finding.skillLoc}
+              </p>
+              <div class="cite-box cite-box-err">
+                <div class="l cite-line-err">
+                  <span class="k" aria-hidden="true">−</span>
+                  <span class="t">{finding.skillLine}</span>
+                </div>
+              </div>
+
+              <p class="m cite-loc cite-loc-code">
+                <span class="cite-ok">Code says</span>
+                <br />
+                {finding.codeLoc}
+              </p>
+              <div class="cite-box cite-box-ok">
+                <div class="l cite-line-ok">
+                  <span class="k" aria-hidden="true">+</span>
+                  <span class="t">{finding.codeLine}</span>
+                </div>
+              </div>
+
+              <div class="rev-decisions" role="group" aria-label="Decision" data-js-only>
+                <button
+                  type="button"
+                  class="chip"
+                  aria-pressed="false"
+                  data-decide="a"
+                  data-decide-id={finding.id}
+                >
+                  Accept
+                </button>
+                <button
+                  type="button"
+                  class="chip"
+                  aria-pressed="false"
+                  data-decide="s"
+                  data-decide-id={finding.id}
+                >
+                  Skip
+                </button>
+              </div>
+            </div>
+          </>
+        ))
+      }
+    </div>
+
+    <div class="rev-footer">
+      <p role="status" class="rev-msg" data-audit-msg>
+        Accept or skip each finding. Your agent receives only your decisions. This demo changes no
+        files.
+      </p>
+      <div class="rev-actions" data-js-only>
+        <a class="btn" href="#target" data-nav-units data-audit-next hidden>
+          See what a test looks like
+        </a>
+        <button type="button" class="btn" data-audit-reset hidden>
+          Start over
+        </button>
+        <button type="button" class="btn pri" data-audit-fix disabled>
+          Fix &amp; protect
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

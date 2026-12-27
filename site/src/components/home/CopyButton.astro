@@ -1,0 +1,51 @@
+---
+interface Props {
+  copyId: string;
+  copyText: string;
+  copyName: string;
+  umamiEvent?: string;
+  umamiAgent?: string;
+  extraClass?: string;
+  hidden?: boolean;
+  dataAttr?: string;
+}
+
+const {
+  copyId,
+  copyText,
+  copyName,
+  umamiEvent,
+  umamiAgent,
+  extraClass,
+  hidden = false,
+  dataAttr,
+} = Astro.props;
+
+const lowName = /[./]/.test(copyName) ? copyName : copyName.charAt(0).toLowerCase() + copyName.slice(1);
+const label = `Copy ${lowName}`;
+const extraAttrs = dataAttr ? { [dataAttr]: '' } : {};
+---
+
+<button
+  type="button"
+  class:list={['cp', extraClass]}
+  data-copy-btn
+  data-copy-id={copyId}
+  data-copy-value={copyText}
+  data-copy-name={copyName}
+  data-js-only
+  aria-label={label}
+  title={label}
+  hidden={hidden}
+  data-umami-event={umamiEvent}
+  data-umami-event-agent={umamiAgent}
+  {...extraAttrs}
+>
+  <svg class="i-copy" width="20" height="20" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+    <path d="M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z"></path>
+  </svg>
+  <svg class="i-ok" width="20" height="20" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+    <path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"></path>
+  </svg>
+  <span class="i-err">Press Ctrl/⌘ C</span>
+</button>

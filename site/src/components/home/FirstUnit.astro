@@ -1,0 +1,172 @@
+---
+import { firstUnit, firstUnitState } from '../../data/home';
+import CopyButton from './CopyButton.astro';
+import CopyCommand from './CopyCommand.astro';
+import DiffLines from './DiffLines.astro';
+
+const initial = firstUnitState(2);
+
+const highlightedTest = [
+  "<b>import</b> { unit } <b>from</b> <i>'skillunit/vitest'</i>;",
+  "<b>import</b> { MAX_RETRIES } <b>from</b> <i>'./src/config.js'</i>;",
+  '',
+  "<b>unit</b>(<i>'retries'</i>, { target: <i>'./AGENTS.md#retries'</i> }, (u) =&gt; {",
+  '  u.syncMatch(/up to \\d+ times/, <i>`up to ${MAX_RETRIES} times`</i>);',
+  '});',
+].join('\n');
+---
+
+<section class="w sec" id="target" aria-labelledby="su-target-h">
+  <h2 id="su-target-h" class="focus-heading" tabindex="-1">Keep your existing Markdown in sync.</h2>
+  <p class="lead">
+    Point a test at one heading. It fails when the code and the sentence disagree, and updates only
+    the part you matched. Your first test needs no config file, HTML comments or API key.
+  </p>
+
+  <ol class="steps-list">
+    <li class="step">
+      <div>
+        <h3>1. Install SkillUnit</h3>
+        <p class="step-copy">
+          Works in the test runner you already have. This example uses Vitest.
+        </p>
+      </div>
+      <div class="step-right">
+        <CopyCommand
+          copyId="npm"
+          command={firstUnit.installCmd}
+          copyName="Install command"
+          ariaLabel="Install command"
+        />
+        <details class="opt-details">
+          <summary>Optional: add the skill for your coding agent</summary>
+          <CopyCommand
+            copyId="skill"
+            command={firstUnit.agentSkillCmd}
+            copyName="Agent skill command"
+            ariaLabel="Agent skill command"
+            extraClass="opt-cmd"
+          />
+        </details>
+      </div>
+    </li>
+
+    <li class="step">
+      <div>
+        <h3>2. Write one test</h3>
+        <p class="step-copy">
+          Import the constant your code uses. <code>syncMatch</code> finds the number in your
+          sentence.
+        </p>
+      </div>
+      <div class="card step-right" data-copybox>
+        <div class="bar bar-copy">
+          <span class="m">{firstUnit.testFile}</span>
+          <CopyButton copyId="test" copyText={firstUnit.testCode} copyName="Test file" />
+        </div>
+        <pre
+          class="code"
+          data-copytext
+          tabindex="0"
+          aria-label={firstUnit.testFile}
+          set:html={highlightedTest}
+        />
+      </div>
+    </li>
+
+    <li class="step">
+      <div>
+        <h3>3. Run your tests</h3>
+        <p class="step-copy">
+          Check on every run. Add <code>-u</code> when you want the text updated.
+        </p>
+      </div>
+      <div class="pair step-cmds">
+        <CopyCommand
+          copyId="run"
+          command={firstUnit.checkCmd}
+          copyName="Check command"
+          ariaLabel="Check command"
+        />
+        <CopyCommand
+          copyId="runu"
+          command={firstUnit.updateCmd}
+          copyName="Update command"
+          ariaLabel="Update command"
+        />
+      </div>
+    </li>
+  </ol>
+
+  <div class="card unit-demo" data-unit-demo role="group" aria-label="First unit demo">
+    <div class="tb unit-tb">
+      <h3>What happens when the constant changes</h3>
+      <div class="seg three" role="group" aria-label="Sync state" data-js-only>
+        <button type="button" aria-pressed="false" data-unit-step="1">In sync</button>
+        <button type="button" aria-pressed="true" data-unit-step="2">Docs go stale</button>
+        <button type="button" aria-pressed="false" data-unit-step="3">Updated</button>
+      </div>
+    </div>
+
+    <div class="pair">
+      <div>
+        <div class="bar">
+          <span class="m">src/config.js</span>
+        </div>
+        <div class="unit-src-body" data-unit-src>
+          <DiffLines lines={initial.src} />
+        </div>
+      </div>
+
+      <div>
+        <div class="bar">
+          <span class="m">AGENTS.md</span>
+        </div>
+        <div class="unit-doc-body">
+          <div class="l h">
+            <span class="k"></span>
+            <span class="t">## Retries</span>
+          </div>
+          <div class="l b"></div>
+          <div data-unit-doc>
+            <DiffLines lines={initial.doc} />
+          </div>
+          <div class="l unit-keep">
+            <span class="k"></span>
+            <span class="t">Never retry a payment automatically.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="unit-status" role="status">
+      <code data-unit-cmd>{initial.cmd}</code>
+      <span class:list={['unit-msg', { 'is-err': initial.isError }]} data-unit-msg>
+        {initial.msg}
+      </span>
+    </p>
+  </div>
+
+  <details class="ci-details">
+    <summary><span>Run the same check in GitHub Actions</span></summary>
+    <div class="ci-body">
+      <p class="ci-note">
+        If your workflow already runs your tests, there is nothing to add. This is the whole job,
+        without model credentials.
+      </p>
+      <div class="card ci-card" data-copybox>
+        <div class="bar bar-copy">
+          <span class="m">.github/workflows/ci.yml</span>
+          <CopyButton copyId="ci" copyText={firstUnit.ciWorkflow} copyName="Workflow" />
+        </div>
+        <pre class="code" data-copytext tabindex="0" aria-label="GitHub Actions workflow">{firstUnit.ciWorkflow}</pre>
+      </div>
+    </div>
+  </details>
+
+  <p class="target-links">
+    <a href="/docs/">Read the Quick Start</a>
+    <a href="/docs/targets/">Verify and Sync guide</a>
+    <a href="/docs/ci/">CI guide</a>
+  </p>
+</section>

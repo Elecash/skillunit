@@ -1,0 +1,45 @@
+---
+import CopyButton from './CopyButton.astro';
+
+interface Props {
+  copyId: string;
+  command: string;
+  shown?: string;
+  copyName: string;
+  ariaLabel: string;
+  dark?: boolean;
+  extraClass?: string;
+  umamiEvent?: string;
+  umamiAgent?: string;
+  preAttr?: string;
+  btnAttr?: string;
+}
+
+const {
+  copyId,
+  command,
+  shown = command,
+  copyName,
+  ariaLabel,
+  dark = false,
+  extraClass,
+  umamiEvent,
+  umamiAgent,
+  preAttr,
+  btnAttr,
+} = Astro.props;
+
+const preExtra = preAttr ? { [preAttr]: '' } : {};
+---
+
+<div class:list={['cmd', { 'cmd-dark': dark }, extraClass]} data-copybox>
+  <pre data-copytext tabindex="0" aria-label={ariaLabel} {...preExtra}>{shown}</pre>
+  <CopyButton
+    copyId={copyId}
+    copyText={command}
+    copyName={copyName}
+    umamiEvent={umamiEvent}
+    umamiAgent={umamiAgent}
+    dataAttr={btnAttr}
+  />
+</div>

@@ -1,0 +1,100 @@
+---
+import { auditAgents, auditPrompt } from '../../data/home';
+import CopyButton from './CopyButton.astro';
+import CopyCommand from './CopyCommand.astro';
+
+const defaultAgent = auditAgents.find((agent) => agent.name === 'Other') ?? auditAgents[auditAgents.length - 1]!;
+---
+
+<div class="card inst" id="su-installer" data-audit-installer>
+  <div>
+    <h3>1. Install the MCP server</h3>
+    <p id="su-agent-l" class="inst-sub">Pick your agent, then copy its command.</p>
+
+    <div class="only-d" data-js-only>
+      <div class="chips" role="group" aria-labelledby="su-agent-l">
+        {
+          auditAgents.map((agent) => (
+            <button
+              type="button"
+              class:list={['chip', { ic: Boolean(agent.logo) }]}
+              aria-pressed={agent.name === defaultAgent.name ? 'true' : 'false'}
+              aria-label={agent.name}
+              title={agent.name}
+              data-agent-chip={agent.name}
+              data-umami-event="audit-mcp-install"
+              data-umami-event-agent={agent.name}
+            >
+              {agent.logo ? (
+                <img src={agent.logo} alt="" width="22" height="22" aria-hidden="true" />
+              ) : (
+                <span>{agent.name}</span>
+              )}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+
+    <div class="only-m agent-select-wrap" data-js-only>
+      <label for="su-agent">Coding agent</label>
+      <div class="select-box">
+        <select id="su-agent" data-agent-select>
+          {
+            auditAgents.map((agent) => (
+              <option value={agent.name} selected={agent.name === defaultAgent.name}>
+                {agent.name}
+              </option>
+            ))
+          }
+        </select>
+        <svg
+          class="caret"
+          width="16"
+          height="16"
+          viewBox="0 0 256 256"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z"></path>
+        </svg>
+      </div>
+    </div>
+
+    <CopyCommand
+      copyId="agent"
+      command={defaultAgent.command}
+      shown={defaultAgent.shown}
+      copyName="Install command"
+      ariaLabel="Install command"
+      dark
+      extraClass="inst-cmd"
+      umamiEvent="audit-mcp-install"
+      umamiAgent={defaultAgent.name}
+      preAttr="data-agent-cmd"
+      btnAttr="data-agent-copy"
+    />
+  </div>
+
+  <div>
+    <h3>2. Ask your agent</h3>
+    <p class="inst-sub">Paste this in the repository you want to check.</p>
+
+    <div class="prompt-box" data-copybox>
+      <p data-copytext class="prompt-text">{auditPrompt}</p>
+      <CopyButton
+        copyId="ask"
+        copyText={auditPrompt}
+        copyName="Request"
+        umamiEvent="audit-prompt-copy"
+      />
+    </div>
+
+    <div class="inst-links">
+      <a href="https://github.com/Elecash/skillunit/tree/main/packages/mcp#readme">
+        How the server works
+      </a>
+      <a href="#top" data-back-top>Back to top</a>
+    </div>
+  </div>
+</div>

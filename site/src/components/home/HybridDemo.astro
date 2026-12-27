@@ -1,0 +1,202 @@
+---
+import {
+  apiLines,
+  batchCommands,
+  demoViews,
+  docZones,
+  hybridCopyPayload,
+  hybridSrcLines,
+  hybridUnits,
+} from '../../data/home';
+import CopyButton from './CopyButton.astro';
+import DiffLines from './DiffLines.astro';
+
+const initialScenario = 'retries';
+const initialView = 'preview';
+const initialZoneId = 'retries';
+
+const viewMeta = demoViews[initialView];
+const srcLines = hybridSrcLines(initialScenario, initialView);
+const zones = docZones(initialScenario, initialView);
+const refLines = apiLines(initialScenario, initialView);
+const selectedZone = zones.find((z) => z.id === initialZoneId)!;
+const selectedUnit = hybridUnits[initialZoneId];
+const copyA = hybridCopyPayload(initialScenario, initialView, 'a');
+const copyB = hybridCopyPayload(initialScenario, initialView, 'b');
+---
+
+<section id="hybrid" class="band hybrid-sec" aria-labelledby="su-hy-h">
+  <div class="w" data-hybrid-demo>
+    <h2 id="su-hy-h" class="focus-heading" tabindex="-1">
+      <span class="nowrap-chunk">Write what humans know.</span>{' '}
+      <span class="nowrap-chunk">Generate what code knows.</span>
+    </h2>
+    <p class="lead">
+      One document can mix your own words with text your tests maintain. Change the code, then
+      select any part to see what updates it or why it stays as it is.
+    </p>
+
+    <div class="card hy-ctrl" role="group" aria-label="Hybrid document demo">
+      <div class="tb hy-tb" data-js-only>
+        <div class="seg" role="group" aria-label="Code change">
+          <button type="button" aria-pressed="true" data-hy-scenario="retries">
+            Change retries
+          </button>
+          <button type="button" aria-pressed="false" data-hy-scenario="exports">
+            Add an export
+          </button>
+        </div>
+        <div class="seg" role="group" aria-label="Document state">
+          <button type="button" aria-pressed="false" data-hy-view="before">Before</button>
+          <button type="button" aria-pressed="true" data-hy-view="preview">Preview</button>
+          <button type="button" aria-pressed="false" data-hy-view="after">After</button>
+        </div>
+        <button type="button" class="cp rs hy-reset" data-hy-reset>Reset</button>
+      </div>
+
+      <div class="bar hy-src-bar">
+        <span class="m">src/sdk.js</span>
+      </div>
+      <div class="hy-src-body" data-hy-src>
+        <DiffLines lines={srcLines} />
+      </div>
+
+      <p class="hy-status" role="status">
+        <code data-hy-cmd>{viewMeta.cmd}</code>
+        <span class="hy-sum" data-hy-sum>{viewMeta.sum}</span>
+        <span data-hy-exit>{viewMeta.exit}</span>
+      </p>
+    </div>
+
+    <div class="hy">
+      <div class="card" data-copybox>
+        <div class="bar bar-copy">
+          <span class="m">AGENTS.md</span>
+          <CopyButton
+            copyId="docA"
+            copyText={copyA.value}
+            copyName={copyA.name}
+            dataAttr="data-hy-copy-a"
+          />
+        </div>
+        <div>
+          {
+            zones.map((zone) => {
+              const isSelected = zone.id === initialZoneId;
+              const unitInfo = hybridUnits[zone.id];
+              return (
+                <div class:list={['z', { on: isSelected }]} data-hy-zone-row={zone.id}>
+                  <button
+                    type="button"
+                    aria-pressed={isSelected ? 'true' : 'false'}
+                    aria-label={`${zone.name}, ${zone.tag}`}
+                    data-hy-zone={zone.id}
+                  >
+                    <span class:list={['tag', { hand: zone.tag === 'Handwritten' }]}>
+                      {zone.tag}
+                    </span>
+                  </button>
+                  <div class="z-lines" data-hy-zone-lines={zone.id}>
+                    <DiffLines lines={zone.lines} />
+                  </div>
+                  <div
+                    class="zi insp-m"
+                    data-copybox
+                    data-hy-zi={zone.id}
+                    hidden={!isSelected}
+                  >
+                    <p>{unitInfo.note}</p>
+                    {unitInfo.code && (
+                      <pre
+                        class="code"
+                        data-copytext
+                        tabindex="0"
+                        aria-label={`Test for ${zone.name}`}
+                      >{unitInfo.code}</pre>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          }
+        </div>
+      </div>
+
+      <div class="hy-side">
+        <div class="card insp-d" data-copybox aria-live="polite" data-hy-insp>
+          <div class="bar bar-copy">
+            <span class="insp-title">
+              <span class="tag" data-hy-insp-tag>{selectedZone.tag}</span>
+              <span class="insp-name" data-hy-insp-name>{selectedZone.name}</span>
+            </span>
+            <CopyButton
+              copyId="unit"
+              copyText={selectedUnit.code ?? ''}
+              copyName="Test"
+              dataAttr="data-hy-copy-unit"
+            />
+          </div>
+          <p class="insp-note" data-hy-insp-note>{selectedUnit.note}</p>
+          <pre
+            class="code insp-code"
+            data-copytext
+            tabindex="0"
+            aria-label={`Test for ${selectedZone.name}`}
+            data-hy-insp-code
+          >{selectedUnit.code}</pre>
+        </div>
+
+        <div class="card" data-copybox>
+          <div class="bar bar-copy">
+            <span class="m">references/api.md</span>
+            <CopyButton
+              copyId="docB"
+              copyText={copyB.value}
+              copyName={copyB.name}
+              dataAttr="data-hy-copy-b"
+            />
+          </div>
+          <div class="z one" data-hy-zone-row="file">
+            <button
+              type="button"
+              aria-pressed="false"
+              aria-label="references/api.md, Generated file"
+              data-hy-zone="file"
+            >
+              <span class="tag">Generated file</span>
+            </button>
+            <div class="z-lines z-lines-api" data-hy-api-lines>
+              <DiffLines lines={refLines} />
+            </div>
+            <div class="zi insp-m zi-api" data-copybox data-hy-zi="file" hidden>
+              <p>{hybridUnits.file.note}</p>
+              <pre
+                class="code"
+                data-copytext
+                tabindex="0"
+                aria-label="Test for references/api.md"
+              >{hybridUnits.file.code}</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="h3-demo hy-cmds-h">Preview first, then write both files together.</h3>
+    <ul class="cmds">
+      {
+        batchCommands.map((item) => (
+          <li data-copybox>
+            <code data-copytext>{item.cmd}</code>
+            <p set:html={item.descHtml} />
+            <CopyButton copyId={item.id} copyText={item.cmd} copyName={item.copyName} />
+          </li>
+        ))
+      }
+    </ul>
+    <p class="hy-orphan">
+      If a generated file no longer has a test, SkillUnit reports it and keeps the file.{' '}
+      <a href="/docs/generate/">Generate and Hybrid guide</a>
+    </p>
+  </div>
+</section>

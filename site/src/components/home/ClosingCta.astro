@@ -1,0 +1,35 @@
+---
+import { auditGenericCommand, auditGenericShown, firstUnit } from '../../data/home';
+import CopyCommand from './CopyCommand.astro';
+---
+
+<section class="w sec end-sec" aria-labelledby="su-end-h">
+  <h2 id="su-end-h">Start with an audit or a test.</h2>
+  <div class="end">
+    <div>
+      <p>You have instructions and want to know what is wrong in them.</p>
+      <CopyCommand
+        copyId="endA"
+        command={auditGenericCommand}
+        shown={auditGenericShown}
+        copyName="Audit install command"
+        ariaLabel="Audit install command"
+        extraClass="end-cmd"
+        umamiEvent="footer-mcp-copy"
+      />
+      <a class="btn pri end-cta" href="#audit" data-nav-audit>Audit with MCP</a>
+    </div>
+
+    <div>
+      <p>You know which value keeps going stale and want a test for it.</p>
+      <CopyCommand
+        copyId="endU"
+        command={firstUnit.installCmd}
+        copyName="SkillUnit install command"
+        ariaLabel="SkillUnit install command"
+        extraClass="end-cmd"
+      />
+      <a class="btn end-cta" href="#target" data-nav-units>Write your first unit</a>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,12 @@
+---
+import { footerLinks } from '../../data/home';
+---
+
+<footer class="site-footer">
+  <div class="w nav footer-inner">
+    <p class="footer-copy">© 2026 Raúl Jiménez</p>
+    <div class="footer-links">
+      {footerLinks.map((link) => <a href={link.href}>{link.label}</a>)}
+    </div>
+  </div>
+</footer>

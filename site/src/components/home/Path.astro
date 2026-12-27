@@ -1,0 +1,26 @@
+---
+import { pathSteps } from '../../data/home';
+---
+
+<section class="w path-sec" aria-labelledby="su-path">
+  <h2 id="su-path" class="sub-h2">From audit to CI, or straight to a test.</h2>
+  <ol class="path">
+    {
+      pathSteps.map((step) => (
+        <li class:list={[{ 'path-entry': step.entry }]}>
+          <h3>{step.title}</h3>
+          <p>{step.copy}</p>
+          {step.ctaLabel && step.ctaHref && (
+            <a
+              href={step.ctaHref}
+              data-nav-audit={step.ctaTarget === 'audit' ? '' : undefined}
+              data-nav-units={step.ctaTarget === 'units' ? '' : undefined}
+            >
+              {step.ctaLabel}
+            </a>
+          )}
+        </li>
+      ))
+    }
+  </ol>
+</section>

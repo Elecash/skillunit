@@ -1,0 +1,25 @@
+---
+import type { DiffLine } from '../../data/home';
+
+interface Props {
+  lines: readonly DiffLine[];
+}
+
+const { lines } = Astro.props;
+---
+
+{
+  lines.map((item) => (
+    <div class:list={['l', item.c]}>
+      <span class="k" aria-hidden="true">
+        {item.k}
+      </span>
+      <span class="t">
+        {item.sr && <span class="sr">{item.sr}</span>}
+        {item.a}
+        <mark>{item.h}</mark>
+        {item.z}
+      </span>
+    </div>
+  ))
+}

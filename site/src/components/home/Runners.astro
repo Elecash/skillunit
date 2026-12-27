@@ -1,0 +1,23 @@
+---
+import { runners } from '../../data/home';
+---
+
+<section class="w run-sec" aria-labelledby="su-run-h">
+  <h2 id="su-run-h" class="sub-h2">Runs in the test runner you already use.</h2>
+  <ul class="run">
+    {
+      runners.map((runner) => (
+        <li>
+          <a href={runner.href}>
+            <img src={runner.logo} alt="" width="24" height="24" aria-hidden="true" />
+            <span>{runner.name}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+  <p class="run-other">
+    Testing in another language? Emit records with the{' '}
+    <a href="/docs/generate/#the-json-contract">JSON contract</a>.
+  </p>
+</section>

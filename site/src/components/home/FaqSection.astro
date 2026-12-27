@@ -1,0 +1,19 @@
+---
+import { faqs } from '../../data/home';
+---
+
+<section class="w sec" id="faq" aria-labelledby="su-faq-h">
+  <h2 id="su-faq-h">Frequently asked questions</h2>
+  <div class="faq-list">
+    {
+      faqs.map((item) => (
+        <details>
+          <summary>
+            <span>{item.q}</span>
+          </summary>
+          <p set:html={item.aHtml} />
+        </details>
+      ))
+    }
+  </div>
+</section>

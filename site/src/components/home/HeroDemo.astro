@@ -1,0 +1,81 @@
+---
+import { heroState } from '../../data/home';
+import DiffLines from './DiffLines.astro';
+
+const initial = heroState('preview');
+---
+
+<section class="w hero" aria-labelledby="su-h1">
+  <div>
+    <p class="m hero-eyebrow">SkillUnit 1.0</p>
+    <h1 id="su-h1">
+      <span>Keep AI instructions</span>
+      <span><em class="hero-em">in sync</em> with your code.</span>
+    </h1>
+    <p class="lead hero-lead">
+      Find outdated instructions with your coding agent. Use tests to sync facts and generate API
+      references while keeping your own words.
+    </p>
+    <div class="hero-actions">
+      <a class="btn pri" id="su-cta-audit" href="#audit" data-nav-audit>Audit with MCP</a>
+      <a class="btn" id="su-cta-unit" href="#target" data-nav-units>Write your first unit</a>
+    </div>
+    <p class="hero-meta">Open source · Runs locally · 8 test runners</p>
+  </div>
+
+  <div class="card" data-hero-demo role="group" aria-label="Preview of one code change in two documents">
+    <div class="bar hbar">
+      <code class="m hero-cmd" data-hero-cmd>{initial.cmd}</code>
+      <div class="seg" role="group" aria-label="Demo state" data-js-only>
+        <button type="button" aria-pressed="false" data-hero-view="before">Before</button>
+        <button type="button" aria-pressed="true" data-hero-view="preview">Preview</button>
+        <button type="button" aria-pressed="false" data-hero-view="after">After</button>
+      </div>
+    </div>
+
+    <div class="m hero-src">
+      <span class="hero-src-file">src/sdk.js</span>
+      <span data-hero-val>
+        DEFAULT_RETRIES = <del>3</del> <ins>5</ins>
+      </span>
+    </div>
+
+    <div class="bar">
+      <span class="m">AGENTS.md</span>
+      <span class="tag">Sync</span>
+    </div>
+    <div class="hb">
+      <div class="l h">
+        <span class="k"></span>
+        <span class="t">## Retries</span>
+      </div>
+      <div data-hero-a>
+        <DiffLines lines={initial.a} />
+      </div>
+      <div class="l hero-keep">
+        <span class="k"></span>
+        <span class="t">Never retry a payment automatically.</span>
+      </div>
+      <div class="l">
+        <span class="k"></span>
+        <span class="tag hand">Handwritten, not touched</span>
+      </div>
+    </div>
+
+    <div class="bar bar-top">
+      <span class="m">references/api.md</span>
+      <span class="tag">Generated file</span>
+    </div>
+    <div class="hb2">
+      <div class="l h">
+        <span class="k"></span>
+        <span class="t">| Option | Default |</span>
+      </div>
+      <div data-hero-b>
+        <DiffLines lines={initial.b} />
+      </div>
+    </div>
+
+    <p class="hero-status" role="status" data-hero-sum>{initial.sum}</p>
+  </div>
+</section>
