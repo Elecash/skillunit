@@ -118,6 +118,7 @@ const structuredData = {
       content="SkillUnit: stop outdated SKILL.md files from breaking AI agents."
     />
 
+    <script is:inline>document.documentElement.classList.add('js');</script>
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
     {umamiId && <script is:inline defer src={umamiSrc} data-website-id={umamiId} />}
   </head>
@@ -153,5 +154,8 @@ const structuredData = {
 
       <SiteFooter />
     </div>
+    <script>
+      import '../scripts/home';
+    </script>
   </body>
 </html>

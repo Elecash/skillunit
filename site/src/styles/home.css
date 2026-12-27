@@ -541,6 +541,54 @@ body {
   display: block;
 }
 
+.su .site-header:has(#su-menu:popover-open) .menu-btn .icon-open {
+  display: none;
+}
+
+.su .site-header:has(#su-menu:popover-open) .menu-btn .icon-close {
+  display: block;
+}
+
+/* Progressive enhancement without JavaScript */
+:root:not(.js) [data-js-only] {
+  display: none !important;
+}
+
+:root:not(.js) .su .proj li.x {
+  display: flex;
+}
+
+:root:not(.js) .su .rev {
+  display: block;
+}
+
+:root:not(.js) .su .rev > .fd[hidden] {
+  display: block;
+  border-left: 0;
+  border-top: 1px solid var(--ln);
+  padding: 16px;
+  background: var(--bg);
+}
+
+:root:not(.js) .su .z > button,
+:root:not(.js) .su .fi button {
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .su details::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+    transition: block-size 0.22s ease, content-visibility 0.22s ease;
+    transition-behavior: allow-discrete;
+  }
+
+  .su details:not([open])::details-content {
+    block-size: 0;
+  }
+}
+
 .su .mobile-menu[popover] {
   position: fixed;
   inset: 61px 0 auto 0;
