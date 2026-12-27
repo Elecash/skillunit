@@ -1,96 +1,71 @@
-# CI
+# CI & GitHub Actions
 
-`skillunit check` runs proof and test, and exits 1 when one fails. In GitHub Actions:
+SkillUnit 1.0 runs offline with no API keys or model credentials, so every pull request (including fork PRs) runs the same deterministic check.
+
+## Zero-config repos (direct test runner)
+
+If your repository uses `target` units inside your normal test suite (Vitest, Jest, `node:test`, etc.), you do not need a separate CI job. Your existing test workflow fails whenever `AGENTS.md`, `SKILL.md`, or `CLAUDE.md` drifts from the code:
 
 ```yaml
-# .github/workflows/skill.yml
-name: skill
-on: [pull_request]
+# .github/workflows/ci.yml
 jobs:
-  skillunit:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
+          cache: npm
       - run: npm ci
-      # Runs the tests through `proof.run`, builds the skill and compares it; sends nothing.
-      - run: npx skillunit check --dry-run --reporter github
-      # The same, and the questions asked; `--no-run` uses the units the step above left.
-      - if: github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
-        run: npx skillunit check --no-run --reporter github
+      - run: npx vitest run
 ```
 
-- The default shallow clone is enough. Only `check --changed` reads git history: with it, add
-  `with: { fetch-depth: 0 }` to the checkout step.
-- With `proof.run` in `skillunit.yaml`, `check` runs the tests that declare the skill
-  itself and goes on when they fail, so a failing test is reported on the unit it declares, then
-  fails: a run that did not exit with 0 is an error, with the end of its output. Point
-  `proof.run` at those tests only, after their type-check, such as
-  `npx tsc --noEmit && npx vitest run skill.test`, and let the project's own
-  test job run the whole suite. A project that runs those tests in a step of its own runs
-  `check --no-run` after it, with `if: always()` on the `check` step so a red test step does not
-  skip it.
-- CI never writes the skill folder. A change that moves a value the skill states fails the check
-  until someone runs `skillunit proof --write` and commits the result.
-- `--reporter github` turns each finding into an annotation on its line in the pull request.
-- Set the credentials of the provider in `skillunit.yaml` as repository secrets: `TYPESAFE_API_KEY` for
-  `typesafe`, `OPENAI_API_KEY` for `openai`, `GEMINI_API_KEY` for `gemini`, or `CLOUDFLARE_ACCOUNT_ID`
-  and `CLOUDFLARE_API_TOKEN` for `cloudflare`. Only the provider in use is needed.
-- The dry run needs no key. It runs the proof in full, and checks that every question can
-  be asked and fits, so a renamed heading, a question whose `expect` names no option, or a unit
-  missing from the skill fails it before the model is asked.
+When a PR fails due to drift, run `npx vitest run -u` locally and commit the updated Markdown.
 
-## Questions that do not block a merge
+## Configured or hybrid repos (`skillunit check`)
 
-By default a failed question fails the check. To report failed questions as warnings, replace only the final step’s `run` command above. Keep its condition and provider credentials.
+When your repository uses `skillunit.yaml` (for hybrid `target` + `setup()` files, standalone generated references, or formatted builds), run `npx skillunit check --reporter github` in CI:
+
+```yaml
+# .github/workflows/skillunit.yml
+name: SkillUnit
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx skillunit check --reporter github
+```
+
+`--reporter github` emits inline PR annotations (`::error file=...,line=...::`) on the drifted Markdown lines and points to the originating test file and line.
+
+## Reusing an existing test run (`--no-run`)
+
+If your CI pipeline already runs the tests that emit SkillUnit records, pass `--no-run` so the tests do not run twice:
+
+```yaml
+      - run: npm test
+      - run: npx skillunit check --no-run --reporter github
+```
+
+## Previewing diffs in CI logs (`--dry-run`)
+
+To show contributors the unified Markdown patch in CI output without touching files:
 
 ```sh
-npx skillunit check --no-run --advisory --reporter github
+npx skillunit check --dry-run
 ```
 
-With `--advisory` the run still fails on the proof, and on what is not a verdict: a question
-that cannot be asked, a missing key, a provider that answers with an error. The status line ends
-with `, advisory`, so a green check is not read as questions that passed.
-
-## Pull requests from forks
-
-GitHub gives no secrets to a workflow run from a fork, so the second step has no key there. Run
-only the dry run for forks, for example with
-`if: github.event.pull_request.head.repo.full_name == github.repository` on the second step, and
-run the full check once the change is merged or pushed to a branch of the repository.
-
-`typesafe` can answer a question differently from one run to the next. A question that flips is a
-finding to look at, usually a borderline one, not a run to retry until it passes. `openai`
-answers the same request with the same numbers, so on it a verdict changes only when the skill
-or the question does.
-
-## What a run costs
-
-The questions about one file of the skill go in one request to the decision model, whatever
-their number, and the request carries the text under test once. Measured on 2026-12-06 (`cloudflare` on 2026-12-11):
-
-| Skill | Requests | Questions | `typesafe`: input / output tokens | `openai`: input / output tokens | `gemini`: input / output tokens | `cloudflare`: input / output tokens |
-| --- | --- | --- | --- | --- | --- | --- |
-| [tinyfetch](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch) | 5 | 10 | about 7,200 / 510 | about 6,400 / 0 | about 6,200 / 0 | about 6,400 / 0 |
-| [SkillUnit's own skill](https://github.com/Elecash/skillunit/tree/main/skills/skillunit) | 6 | 16 | about 19,600 / 830 | about 18,900 / 0 | about 18,700 / 0 | about 18,800 / 0 |
-
-Output tokens are free on all four providers. At the prices on each provider's page:
-
-| Provider | Price per million input tokens | A run of tinyfetch | A run of SkillUnit's own skill |
-| --- | --- | --- | --- |
-| `typesafe`, Jev 1.14 ([models page](https://docs.typesafe.ai/models), 2026-11-21) | $0.042 | about $0.0003 | about $0.0008 |
-| `openai`, `gpt-6-luna` ([guide](https://developers.openai.com/api/docs/guides/decisions), 2026-11-23) | $0.10 | about $0.0006 | about $0.0019 |
-| `gemini`, `gemini-decision-2` / `gemini-decision-1` ([pricing page](https://aistudio.google.com/docs/pricing#gemini-decision), 2026-12-21) | $0.10 | about $0.0006 | about $0.0019 |
-| `cloudflare`, `@cf/cloudflare/clef-2` / `@cf/cloudflare/clef` ([Workers AI models](https://developers.cloudflare.com/workers-ai/models/clef-2/), 2026-12-21) | $0.24 | about $0.0015 | about $0.0045 |
-| `cloudflare`, `@cf/cloudflare/clef-flash` ([Workers AI models](https://developers.cloudflare.com/workers-ai/models/clef-flash/), 2026-12-11) | $0.038 | about $0.0002 | about $0.0007 |
-
-Gemini also has a free tier; the figures above are for its paid tier. OpenAI caches the start of a request that holds 1,024 tokens or more of skill text. A request
-sent again within 30 minutes then pays 10% for that part, and the first request pays 25% more
-for writing it. The figures above leave caching out.
-
-Proof makes no model request. [`--changed`](cli.md#options) selects questions by changed
-skill files and test declarations. A change outside the skill folder also selects all data
-questions. Use `--dry-run` to see which requests the change would send.
+`--dry-run` exits `1` whenever drift exists and prints the unified diff that `npx skillunit check --write` will apply locally.

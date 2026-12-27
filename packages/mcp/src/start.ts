@@ -50,12 +50,22 @@ export const NON_JS_STATIC_HINTS_NOTE =
 
 const range = (l: SourceLocation) => formatRange({ path: l.path, start: l.startLine, end: l.endLine });
 
-function scanHints(root: string, ignored: string[], skillPaths?: string[]): NonNullable<StartResult['hints']> {
+function scanHints(
+  root: string,
+  ignored: string[],
+  skillPaths?: string[],
+  followReferences = true,
+): NonNullable<StartResult['hints']> {
   if (skillPaths && skillPaths.length === 0) {
     return { note: HINTS_NOTE, items: [], problems: [] };
   }
   try {
-    const report = auditRepository({ root, excludeSkillFiles: ignored, ...(skillPaths ? { skillPaths } : {}) });
+    const report = auditRepository({
+      root,
+      excludeSkillFiles: ignored,
+      ...(skillPaths ? { skillPaths } : {}),
+      followReferences,
+    });
     const rules = new Set<string>(HINT_RULES);
     const items = report.findings
       .filter((f) => rules.has(f.ruleId))
@@ -100,6 +110,6 @@ export function startAudit(root: string, hints: boolean, rootSource: RootSource,
     ignored,
     skillLimits: limits,
     method: METHOD,
-    hints: hints ? scanHints(root, ignored, hintPaths) : null,
+    hints: hints ? scanHints(root, ignored, hintPaths, selection === undefined) : null,
   };
 }

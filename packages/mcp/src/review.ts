@@ -210,7 +210,7 @@ export const QUICK_START_COMMANDS = [
 ] as const;
 
 /** The command whose pass a protected passage needs. */
-export const PROOF_COMMAND = 'skillunit proof' as const;
+export const PROOF_COMMAND = 'skillunit check' as const;
 
 /** The last step of the message, for both editing choices, before the report. */
 export const OWN_CHECKS =
@@ -350,19 +350,19 @@ export const formatRange = (c: { path: string; start: number; end: number }): st
  * tie to a test, in this order: the first that fits.
  */
 export const PROTECT_ALL_METHOD: readonly string[] = [
-  'A code example (TS/JS or any language the test executes): wrap the real executed code in `#region skill:<id>` (or `skill:<id>.<suffix>`) inside the test, assert its behavior, and call `u.syncRegion()` on its `#heading` target (`target: "./SKILL.md#section-slug"`, zero HTML comments) so the example type-checks, runs, and stays synced on `--write`.',
-  'A code-derived table, keyed column, list, non-executable code block, or inline count/default under a Markdown heading: target the most specific subheading (`target: "./SKILL.md#section-slug"`, zero HTML comments) and use `u.syncTable()` (whole table or `{ keyColumn, column, values }` to keep human columns untouched), `u.syncList()`, `u.syncCodeBlock()`, or `u.syncMatch(pattern, replacement)` — only for wholly code-derived values, never to mirror hand-written prose.',
-  'Hand-written prose or behaviour that references code values, flags, URLs, or invariants with nothing to rewrite: target its Markdown heading (`target: "./SKILL.md#section-slug"`, zero HTML comments), read the section through `u.section` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`), and assert against the real code (or turn an existing test into a `unit()` without weakening it). Pair with `ask` when prose clarity matters.',
-  'A single value or short list with no dedicated heading: an inline slot (`<!-- su:id -->value<!-- /su -->`) with `u.value()`, or a table/list marker (`<!-- su:id -->`) with `u.items()`, keeping surrounding prose in Markdown.',
-  'Behaviour no test checks yet: a unit with no body, so the proof reports it as declared, not proved. Write the test when it is short.',
-  'Advice, links, and facts about other tools: leave them untied. Add a question for the decision model only where an agent would choose wrong without that passage.',
+  'Verify hand-written prose that references code values, flags, URLs, or invariants with nothing to rewrite: target its Markdown heading (`target: "./SKILL.md#section-slug"`, zero HTML comments), read the section through `u.section` (`text`, `codes()`, `urls()`, `codeBlocks()`, `table()`, `listItems()`), and assert against the real code (or turn an existing test into a `unit()` without weakening it).',
+  'Sync an executable code example (TS/JS or any language the test runs): wrap the real executed code in `#region skill:<id>` (or `skill:<id>.<suffix>`) inside the test, assert its behavior, and call `u.syncRegion()` on its `#heading` target (`target: "./SKILL.md#section-slug"`, zero HTML comments) so the example type-checks, runs, and stays synced on `--write`.',
+  'Sync a code-derived value, table, keyed column, list, or non-executable code block under a Markdown heading: target the most specific subheading (`target: "./SKILL.md#section-slug"`, zero HTML comments) and use `u.syncMatch(pattern, replacement)`, `u.syncTable()` (whole table or `{ keyColumn, column, values }` to keep human columns untouched), `u.syncList()`, or `u.syncCodeBlock()` — only for wholly code-derived values, never to mirror hand-written prose.',
+  'Generate a wholly code-derived section or companion reference file: target a `#heading` section (`target: "./SKILL.md#public-api"`) with `u.table()`, `u.list()`, `u.example()`, or `u.markdown()` to own that section body beside hand-written prose, or declare a standalone generated file (such as `references/api.md`) with `setup()`.',
+  'Sync a single value with no dedicated heading: use an inline slot (`<!-- su:id -->value<!-- /su -->`) with `u.value()`, keeping surrounding prose in Markdown.',
+  'Leave advice, design rationale, links, and facts about external tools untied.',
 ];
 
 /** Protect the rest: how the units go into the skill and the project, after `PROTECT_ALL_METHOD`. */
 export const PROTECT_ALL_THEN: readonly string[] = [
   'Prefer `#heading` targets (`target: "file.md#section-slug"`, zero HTML comments) over comment markers, and never mirror hand-written prose in `sync*` or `u.markdown()`.',
   TESTS_WHERE_CHECKED,
-  'For Node test runners (Vitest, `node:test`, Jest, Bun, Mocha, Jasmine, Playwright) using only `target` units, zero-config mode works directly with the runner (`vitest run -u`, `jest -u`, `node --test --test-update-snapshots`, or `SKILLUNIT_WRITE=1` updates synced structures in place) without `skillunit.yaml`; when using `skillunit.yaml` (`setup()`/`ask()`/`skillunit proof`), keep SkillUnit tests outside the default unit-test glob and run them from `proof.run`.',
+  'For Node test runners (Vitest, `node:test`, Jest, Bun, Mocha, Jasmine, Playwright) using only `target` units, zero-config mode works directly with the runner (`vitest run -u`, `jest -u`, `node --test --test-update-snapshots`, or `SKILLUNIT_WRITE=1` updates synced structures in place) without `skillunit.yaml`; when combining `target` units with generated `setup()` files, configure `skillunit.yaml` and run `skillunit check` / `skillunit check --write`.',
 ];
 
 /** The report Protect the rest asks for. */
@@ -591,7 +591,7 @@ export function buildHandoffMessage(review: AuditReview, choice: HandoffChoice):
     lines.push(
       `3. Protect each fixed passage with SkillUnit, following the SkillUnit skill. ${INSPECT_EXISTING_TESTS} ${INSTALL_SKILLUNIT}`,
       ...QUICK_START_COMMANDS.map((c) => `   \`${c}\``),
-      `   The value comes from the project's code, not from the Markdown. Prefer zero-comment \`#heading\` targets (\`target: "file.md#section-slug"\`): use \`u.syncRegion()\` for executable \`#region\` code examples, \`u.syncMatch()\` for inline counts/defaults, \`u.syncTable()\` / \`u.syncList()\` / \`u.syncCodeBlock()\` for wholly code-derived structures targeting the most specific subheading, and \`u.section\` assertions for pure hand-written prose. Never use assertion-only \`<!-- su:start/end -->\` blocks or mirror hand-written prose in tests. ${TESTS_WHERE_CHECKED}`,
+      `   The value comes from the project's code, not from the Markdown. Prefer zero-comment \`#heading\` targets (\`target: "file.md#section-slug"\`): Verify prose with \`u.section\` assertions, Sync values/tables/lists/examples with \`u.syncMatch()\` / \`u.syncTable()\` / \`u.syncList()\` / \`u.syncCodeBlock()\` / \`u.syncRegion()\`, or Generate a wholly code-derived section with \`u.table()\` / \`u.list()\` / \`u.markdown()\` (or a standalone reference file with \`setup()\`). Never use assertion-only \`<!-- su:start/end -->\` blocks or mirror hand-written prose in tests. ${TESTS_WHERE_CHECKED}`,
       ...(skippedFindings.length
         ? [
             '   Do not let a broader sync or rewrite touch any skipped content. If an accepted fix shares a passage with a skipped finding, apply only the approved edit and leave the skipped lines untouched.',

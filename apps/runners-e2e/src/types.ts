@@ -44,7 +44,6 @@ defineConfig({
 for (const entry of [node, jest, mocha, jasmine, bun, playwright, cypress]) {
   entry.unit.skip('b', spec);
   entry.setup('tinylib', { file: 'SKILL.md', title: 'T', description: 'D.', frontmatter: { name: 'tinylib', description: 'D.' } });
-  entry.ask('c', { scenario: 's.', question: 'q?', expect: 'yes' });
   const text: string = entry.and(entry.code(['a', 'b']));
   entry.or([text]);
 }

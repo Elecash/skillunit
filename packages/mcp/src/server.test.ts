@@ -602,7 +602,7 @@ describe('the handoff message', () => {
     expect(json.root).toBe(data.review.root);
     const protect = buildHandoffMessage(data.review, { acceptedIds: ['default-retries', 'request-timeout'], skippedIds: [], protect: 'fixed' });
     for (const command of QUICK_START_COMMANDS) expect(protect).toContain(command);
-    expect(protect).toContain('skillunit proof');
+    expect(protect).toContain('skillunit check');
     expect(protect).toContain('not from the Markdown');
   });
 

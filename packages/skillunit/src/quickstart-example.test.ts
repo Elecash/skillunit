@@ -1,4 +1,4 @@
-// Run the actual README and proof guide snippets in one Vitest project without a config or model key.
+// Run the actual README and targets guide snippets in one Vitest project without a config or model key.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PROVIDER_NAMES, PROVIDERS } from './models/providers.js';
+import { RUNNERS } from './runners.js';
 import { createSectionView, findSection, parseSections } from './units/sections.js';
 
 const require = createRequire(import.meta.url);
@@ -40,9 +40,6 @@ function extractQuickStart(filePath: string, headingSlug: string) {
 
 function runVitest(cwd: string, args: string[]) {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' };
-  for (const provider of PROVIDER_NAMES) {
-    for (const key of PROVIDERS[provider].env) delete env[key];
-  }
   delete env.SKILLUNIT_PROOF;
   delete env.SKILLUNIT_WRITE;
   return spawnSync(process.execPath, [VITEST_BIN, ...args], { cwd, env, encoding: 'utf8' });
@@ -61,11 +58,11 @@ function createFixture(): string {
 
 describe('published zero-config examples', () => {
   const readme = extractQuickStart(join(REPO_ROOT, 'README.md'), 'quick-start');
-  const guide = extractQuickStart(join(REPO_ROOT, 'docs/proof.md'), 'update-one-block');
+  const guide = extractQuickStart(join(REPO_ROOT, 'docs/targets.md'), 'update-one-block');
 
   it('keeps generated npm and website examples aligned with their sources', () => {
     const npm = join(PKG_ROOT, 'README.md');
-    const site = join(REPO_ROOT, 'site/src/content/docs/docs/proof.md');
+    const site = join(REPO_ROOT, 'site/src/content/docs/docs/targets.md');
     if (existsSync(npm)) expect(extractQuickStart(npm, 'quick-start')).toEqual(readme);
     if (existsSync(site)) expect(extractQuickStart(site, 'update-one-block')).toEqual(guide);
     expect(guide.md).toContain('### CLI example\n\n```sh\nmycli export --format json\n```');
@@ -113,5 +110,13 @@ describe('published zero-config examples', () => {
     const invalid = runVitest(dir, ['run']);
     expect(invalid.status).not.toBe(0);
     expect(invalid.stdout + invalid.stderr).toContain('column is not a function');
+  });
+
+  it('keeps README runner list aligned with RUNNERS and free of removed 0.7 commands', () => {
+    const raw = readFileSync(join(REPO_ROOT, 'README.md'), 'utf8');
+    const names = RUNNERS.map((r) => r.name);
+    expect(raw).toContain(`${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+    expect(raw).not.toMatch(/\bskillunit\s+(?:proof|test)\b/);
+    expect(raw).not.toContain('u.items(');
   });
 });

@@ -1,27 +1,28 @@
-import { execFileSync } from 'node:child_process';
-import { symlinkSync, unlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { checkRecord } from './build/records.js';
-import { cleanUp, cli, modelModule, project, report, runner } from './skill/helpers.js';
-import { checkSpec } from './unit/contract.js';
+import { proveSingleTargetUnit } from './proof/targets.js';
+import { cleanUp, cli, project, report, runner } from './skill/helpers.js';
+import { checkSpec, UNIT_CONTRACT, type PassedUnit } from './unit/contract.js';
+import { readTargetSection, verifyTargetInline } from './unit/write.js';
 
 afterEach(cleanUp);
 
 const target = './README.md';
 const file = 'skill/README.md';
 const block = (id: string, text = '') => `<!-- skillunit:start ${id} -->\n${text}<!-- skillunit:end ${id} -->`;
-const ask = { scenario: 'Creating a frame.', question: 'Does it require coordinates?', expect: 'yes' };
 const root = { file: 'SKILL.md', title: 'Demo', description: 'Demo.', frontmatter: { name: 'demo', description: 'Demo.' } };
 
 it('uses the unit id and records no setup or implicit when', async () => {
   const r = runner();
   r.setup('demo', root);
-  r.unit('frame', { target, ask }, (u) => u.value('Supply coordinates.'));
+  r.unit('frame', { target }, (u) => u.value('Supply coordinates.'));
   r.unit('other', { when: 'Always.', do: 'Wait.' });
   expect(await r.run()).toEqual(['ok', 'ok', 'ok']);
   const record = r.records[1]!;
-  expect(record).toMatchObject({ target: 'README.md', kind: 'fact', ask: [{ ...ask, id: 'frame' }] });
+  expect(record).toMatchObject({ target: 'README.md', kind: 'fact' });
   for (const key of ['setup', 'order', 'when']) expect(record).not.toHaveProperty(key);
   expect(r.records[2]).toMatchObject({ setup: 'demo', order: 0 });
   expect(checkRecord(record)).toBeUndefined();
@@ -42,7 +43,7 @@ it('preserves prose, BOM, mixed line endings, fenced markers and final newline s
       unit('sample', { target }, (u) => u.example('sh', 'example'));
       unit('title', { target }, (u) => u.markdown('Text\n\n- One\n- Two'));
     },
-    { files: { [file]: original, 'skill/unrelated.txt': 'keep' }, settings: 'skill: ./skill\nproof:\n  format: "exit 1 {file}"\n' },
+    { files: { [file]: original, 'skill/unrelated.txt': 'keep' }, settings: 'skill: ./skill\nformat: "exit 1 {file}"\n' },
   );
   const drift = p.proof();
   expect(drift.problems.map((p) => p.unit)).toEqual(['title', 'sample']);
@@ -59,26 +60,26 @@ it('preserves prose, BOM, mixed line endings, fenced markers and final newline s
   expect(p.proof().ok).toBe(true);
 });
 
-it('asks about the entire on-disk document without a SKILL.md, with marker lines in reports', async () => {
+it('checks and previews target documents without SKILL.md, with marker lines in reports', async () => {
   const text = '# Intro\n\nBefore.\n' + block('frame', 'Supply coordinates.\n') + '\nAfter.';
   const p = await project(
     ({ unit }) => {
-      unit('frame', { target, ask }, (u) => u.value('Supply coordinates.'));
+      unit('frame', { target }, (u) => u.value('Supply coordinates.'));
     },
     {
-      settings: 'skill: ./skill\nproof: {}\nmodel: ./stub.mjs\n',
-      files: { [file]: text, 'skill/other.md': '### fact: unrelated', 'stub.mjs': modelModule({ yes: 1, no: 0 }) },
+      files: { [file]: text, 'skill/other.md': '### fact: unrelated' },
     },
   );
-  for (const command of ['check', 'test']) {
-    const run = await cli(p.root, [command, '--json']);
-    expect(run.status, run.stdout + run.stderr).toBe(0);
-    expect(report(run).units).toMatchObject([{ id: 'frame', file: 'README.md', line: 4 }]);
-    expect(report(run).test?.summary.passed).toBe(1);
-    expect(JSON.parse(p.read('requests.json')).state).toEqual({ skill: text });
-  }
-  p.write(file, '# No markers');
-  expect((await cli(p.root, ['test', '--dry-run'])).status).toBe(1);
+  const run = await cli(p.root, ['check', '--json']);
+  expect(run.status, run.stdout + run.stderr).toBe(0);
+  expect(report(run).units).toMatchObject([{ id: 'frame', file: 'README.md', line: 4 }]);
+
+  p.write(file, '# Intro\n\nBefore.\n' + block('frame', 'Old text.\n') + '\nAfter.');
+  const dry = await cli(p.root, ['check', '--dry-run']);
+  expect(dry.status).toBe(1);
+  expect(dry.stdout).toContain('Diff preview (--dry-run)');
+  expect(dry.stdout).toContain('-Old text.');
+  expect(dry.stdout).toContain('+Supply coordinates.');
 });
 
 it.each([
@@ -150,72 +151,6 @@ it('protects marked prose even when a filtered run leaves only setup()', async (
   expect(p.read('skill/SKILL.md')).toBe(text);
 });
 
-function commitBaseline(root: string) {
-  const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root });
-  git('init', '-q');
-  git('add', '-A');
-  git('commit', '-q', '-m', 'baseline');
-}
-
-it('selects only questions that read an unmarked reference via `with: all` in target mode', async () => {
-  const ref = 'skill/references/coordinates.md';
-  const p = await project(
-    ({ unit }) => {
-      unit('frame', { target, ask: [ask, { ...ask, with: 'all' }], value: 'Coordinates.' });
-    },
-    { files: { [file]: block('frame', 'Coordinates.\n'), [ref]: 'Original' } },
-  );
-  commitBaseline(p.root);
-  const selected = async (command: string) => {
-    const run = await cli(p.root, [command, '--changed', '--base', 'HEAD', '--dry-run', '--json']);
-    expect(run.status, run.stdout + run.stderr).toBe(0);
-    return report(run).test?.requests.map((r) => r.with);
-  };
-  p.write('outside.md', 'Outside the skill');
-  p.write('skill/.notes/private.md', 'Hidden');
-  p.write('skill/node_modules/pkg/README.md', 'Dependency');
-  expect(await selected('check')).toEqual([]);
-  p.write(ref, 'Edited');
-  expect(await selected('check')).toEqual([['references/coordinates.md']]);
-  unlinkSync(join(p.root, ref));
-  expect(await selected('test')).toEqual([[]]);
-  p.write(ref, 'Original');
-  p.write('skill/new.md', 'Untracked');
-  expect(await selected('test')).toEqual([['new.md', 'references/coordinates.md']]);
-  unlinkSync(join(p.root, 'skill/new.md'));
-  execFileSync('git', ['mv', ref, 'moved.md'], { cwd: p.root });
-  expect(await selected('check')).toEqual([[]]);
-});
-
-it('selects target or state questions at the repo root, skipping ignored paths', async () => {
-  const text = block('frame', 'Coordinates.\n');
-  const p = await project(
-    ({ unit, ask: question }) => {
-      unit('frame', { target, ask, value: 'Coordinates.' });
-      question('mcp', { ...ask, state: { tools: [] }, label: 'MCP tools' });
-    },
-    {
-      settings: 'skill: .\nproof: {}\n',
-      files: { 'README.md': text, '.gitignore': 'tmp/\nignored.log\n', 'src/server.ts': 'export const tools = [];\n' },
-    },
-  );
-  commitBaseline(p.root);
-  const check = () => cli(p.root, ['check', '--changed', '--base', 'HEAD', '--dry-run', '--json']);
-  expect(report(await check()).test?.summary.skipped).toBe(2);
-  p.write('ignored.log', 'noise\n');
-  expect(report(await check()).test?.summary.skipped).toBe(2);
-  p.write('README.md', '# Manual edit\n' + text);
-  const docEdit = await check();
-  expect(docEdit.status, docEdit.stdout).toBe(0);
-  expect(report(docEdit).test?.requests.map((r) => r.file)).toEqual(['README.md']);
-  p.write('README.md', text);
-  p.write('src/new-tool.ts', 'export const search = true;\n');
-  const codeEdit = await check();
-  expect(codeEdit.status, codeEdit.stdout).toBe(0);
-  expect(report(codeEdit).test?.requests.map((r) => r.file)).toEqual(['MCP tools']);
-});
-
 it('syncs inline <!-- su:id -->...<!-- /su --> slots in place without duplicating surrounding prose', async () => {
   const original = [
     '# CLI',
@@ -250,52 +185,19 @@ it('syncs inline <!-- su:id -->...<!-- /su --> slots in place without duplicatin
   expect(p.proof().ok).toBe(true);
 });
 
-it('verifies table column slots and list slots with u.items() while keeping human prose in Markdown', async () => {
-  const original = [
-    '# Reference',
-    '',
-    '| Command <!-- su:cli-cmds --> | Purpose |',
-    '| --- | --- |',
-    '| `stats` | Auto KPIs |',
-    '| `layer` / `ref` | Layered tracking |',
-    '',
-    '| Category | Types <!-- su:create-types --> |',
-    '| --- | --- |',
-    '| Walls | `wall`, `curtain-wall` |',
-    '| Slabs | `slab` |',
-    '',
-    '<!-- su:discovery-order -->',
-    '1. `model_list` / `model_info` — inspect loaded models',
-    '2. `schema_describe` — inspect IFC schema',
-    '3. Then query or export as needed.',
-    '',
-  ].join('\n');
+it('rejects removed table-column and list HTML comment slots with migration guidance to #heading targets', async () => {
+  const withColumnComment = '| Command <!-- su:cli-cmds --> | Purpose |\n| --- | --- |\n| `stats` | Auto KPIs |\n';
   const p = await project(
     ({ unit }) => {
-      unit('cli-cmds', { target }, (u) => u.items(['layer', 'ref', 'stats']));
-      unit('create-types', { target }, (u) => u.items(['slab', 'wall', 'curtain-wall']));
-      unit('discovery-order', { target }, (u) => u.items(['model_list', 'model_info', 'schema_describe'], { ordered: true }));
+      unit('cli-cmds', { target }, (u) => u.value('stats'));
     },
-    { files: { [file]: original } },
+    { files: { [file]: withColumnComment } },
   );
-  expect(p.proof().ok, JSON.stringify(p.proof().problems)).toBe(true);
-
-  // Adding a new command in code catches drift immediately without overwriting human prose.
-  const drifted = await project(
-    ({ unit }) => {
-      unit('cli-cmds', { target }, (u) => u.items(['layer', 'ref', 'stats', 'lca']));
-      unit('create-types', { target }, (u) => u.items(['slab', 'wall', 'curtain-wall']));
-      unit('discovery-order', { target }, (u) => u.items(['schema_describe', 'model_list', 'model_info'], { ordered: true }));
-    },
-    { files: { [file]: original } },
-  );
-  const res = drifted.proof({ write: true });
+  const res = p.proof({ write: true });
   expect(res.ok).toBe(false);
-  expect(res.problems.map((x) => x.message)).toEqual([
-    expect.stringContaining('missing: lca'),
-    expect.stringContaining('order differs'),
-  ]);
-  expect(drifted.read(file)).toBe(original);
+  expect(res.problems[0]?.message).toContain('unclosed inline slot cli-cmds');
+  expect(res.problems[0]?.message).toContain('u.syncTable()');
+  expect(p.read(file)).toBe(withColumnComment);
 });
 
 it('verifies heading-anchored sections via u.section with zero HTML comments in Markdown', async () => {
@@ -326,7 +228,7 @@ it('verifies heading-anchored sections via u.section with zero HTML comments in 
 
   const p = await project(
     ({ unit }) => {
-      unit('delivery-formats', { target: `${target}#delivery-formats`, ask }, (u) => {
+      unit('delivery-formats', { target: `${target}#delivery-formats` }, (u) => {
         expect(u.section.heading).toBe('Delivery Formats');
         expect(u.section.codes()).toContain('import { Github } from "@thesvg/react"');
         expect(u.section.urls()).toEqual(['https://cdn.jsdelivr.net/gh/demo/github.svg']);
@@ -706,20 +608,30 @@ it('syncs inline matches under #heading targets with u.syncMatch (single, all, a
   expect(p.read(file)).not.toContain('<!--');
   expect(p.proof().ok).toBe(true);
 
-  // Ambiguous match fails without `{ all: true }`, succeeds with `{ all: true }`.
+  // Ambiguous match fails without `{ all: true }`, succeeds with `{ all: true }` when pattern matches its replacement.
   const ambiguous = await project(
-    ({ unit }) => unit('dup', { target: `${target}#create` }, (u) => u.syncMatch(/\b28\b/, '29')),
+    ({ unit }) => unit('dup', { target: `${target}#create` }, (u) => u.syncMatch(/\b2[89]\b/, '29')),
     { files: { [file]: original } },
   );
   expect(ambiguous.proof().ok).toBe(false);
   expect(ambiguous.proof().problems[0]?.message).toContain('matched 2 times under #create');
 
   const syncAll = await project(
-    ({ unit }) => unit('dup', { target: `${target}#create` }, (u) => u.syncMatch(/\b28\b/, '29', { all: true })),
+    ({ unit }) => unit('dup', { target: `${target}#create` }, (u) => u.syncMatch(/\b2[89]\b/, '29', { all: true })),
     { files: { [file]: original } },
   );
   expect(syncAll.proof({ write: true }).ok).toBe(true);
   expect(syncAll.read(file)).toContain('Supports 29 element types across 29 templates');
+  expect(syncAll.proof().ok).toBe(true);
+
+  // Non-idempotent pattern (cannot match its own replacement on rerun) fails before touching disk.
+  const nonIdempotent = await project(
+    ({ unit }) => unit('once-only', { target: `${target}#create` }, (u) => u.syncMatch(/\b28 element types\b/, '29 element types')),
+    { files: { [file]: original } },
+  );
+  expect(nonIdempotent.proof({ write: true }).ok).toBe(false);
+  expect(nonIdempotent.proof().problems[0]?.message).toContain('would not match its own replacement');
+  expect(nonIdempotent.read(file)).toBe(original);
 
   // Missing match and overlapping inline writes fail cleanly without mutating the file.
   const missing = await project(
@@ -733,14 +645,54 @@ it('syncs inline matches under #heading targets with u.syncMatch (single, all, a
   const overlap = await project(
     ({ unit }) =>
       unit('overlap', { target: `${target}#create` }, (u) => {
-        u.syncMatch(/28 element/, '29 element');
-        u.syncMatch(/element types/, 'element kinds');
+        u.syncMatch(/\b\d+ element/, '29 element');
+        u.syncMatch(/element (?:types|kinds)/, 'element kinds');
       }),
     { files: { [file]: original } },
   );
   expect(overlap.proof({ write: true }).ok).toBe(false);
   expect(overlap.proof().problems[0]?.message).toContain('overlapping inline writes');
   expect(overlap.read(file)).toBe(original);
+
+  // Parent/child heading write overlaps and duplicate identical writers are both rejected with unit IDs and locations.
+  const nestedDoc = '# Guide\n\n## API\n\nIntro.\n\n### Exports\n\nOld.\n';
+  const parentChild = await project(
+    ({ unit }) => {
+      unit('api-all', { target: `${target}#api` }, (u) => u.markdown('Generated API'));
+      unit('api-exports', { target: `${target}#api/exports` }, (u) => u.markdown('Generated exports'));
+    },
+    { files: { [file]: nestedDoc } },
+  );
+  const pcRes = parentChild.proof({ write: true });
+  expect(pcRes.ok).toBe(false);
+  expect(pcRes.problems[0]?.message).toMatch(/overlapping write targets `api-all` .* and `api-exports`/);
+  expect(parentChild.read(file)).toBe(nestedDoc);
+
+  const dupSameValue = await project(
+    ({ unit }) => {
+      unit('writer-a', { target: `${target}#api/exports` }, (u) => u.markdown('Old.'));
+      unit('writer-b', { target: `${target}#api/exports` }, (u) => u.markdown('Old.'));
+    },
+    { files: { [file]: nestedDoc } },
+  );
+  const dupRes = dupSameValue.proof({ write: true });
+  expect(dupRes.ok).toBe(false);
+  expect(dupRes.problems[0]?.message).toMatch(/overlapping write targets `writer-a` .* and `writer-b`/);
+
+  // Write-always #heading section can compose u.markdown(), u.table(), u.list(), and u.example().
+  const genSec = await project(
+    ({ unit }) => {
+      unit('api-exports', { target: `${target}#api/exports` }, (u) => {
+        u.markdown('Public exports:');
+        u.table({ headers: ['Name', 'Kind'], rows: [['`client`', 'function']] });
+        u.list(['Always pass `timeout`']);
+      });
+    },
+    { files: { [file]: nestedDoc } },
+  );
+  expect(genSec.proof({ write: true }).ok, JSON.stringify(genSec.proof().problems)).toBe(true);
+  expect(genSec.read(file)).toContain('- Always pass `timeout`\n\n| Name | Kind |\n| --- | --- |\n| `client` | function |\n');
+  expect(genSec.proof().ok).toBe(true);
 });
 
 it('syncs fenced code blocks from executable #region skill:<id> blocks with u.syncRegion', async () => {
@@ -1010,4 +962,141 @@ it.each([
   const p = await project(({ unit }) => unit('frame', { target }, (u) => u.value('x')), { files: { [file]: text } });
   expect(p.proof({ write: true }).ok).toBe(false);
   expect(p.read(file)).toBe(text);
+});
+
+it('never escapes the starting Git boundary (repo root, worktree .git file, or non-Git folder) in zero-config mode', () => {
+  const outer = mkdtempSync(join(tmpdir(), 'skillunit-boundary-'));
+  try {
+    const parentAgents = join(outer, 'AGENTS.md');
+    const parentOriginal = '## Retries\n\nRetries up to 3 times.\n';
+    writeFileSync(parentAgents, parentOriginal, 'utf8');
+
+    const unitRec = (filePath: string): PassedUnit => ({
+      skillunit: UNIT_CONTRACT,
+      id: 'retries',
+      status: 'passed',
+      kind: 'fact',
+      file: filePath,
+      line: 1,
+      test: 'fact retries',
+      target: 'AGENTS.md#retries',
+      sync: [{ kind: 'match', pattern: 'up to \\d+ times', replacement: 'up to 5 times' }],
+      examples: [],
+    });
+
+    // 1. Git repo root (.git directory) without local AGENTS.md must fail and never touch parent AGENTS.md.
+    const repoRoot = join(outer, 'repo-dir');
+    mkdirSync(join(repoRoot, '.git'), { recursive: true });
+    expect(() => readTargetSection('AGENTS.md#retries', repoRoot)).toThrow();
+    expect(() => verifyTargetInline(unitRec(join(repoRoot, 'a.test.ts')), false, repoRoot)).toThrow();
+    expect(() => verifyTargetInline(unitRec(join(repoRoot, 'a.test.ts')), true, repoRoot)).toThrow();
+    expect(readFileSync(parentAgents, 'utf8')).toBe(parentOriginal);
+
+    // 2. Git worktree (.git file) without local AGENTS.md must also stop at the worktree root.
+    const worktreeRoot = join(outer, 'repo-worktree');
+    mkdirSync(worktreeRoot, { recursive: true });
+    writeFileSync(join(worktreeRoot, '.git'), 'gitdir: ../repo-dir/.git/worktrees/wt\n', 'utf8');
+    expect(() => verifyTargetInline(unitRec(join(worktreeRoot, 'a.test.ts')), true, worktreeRoot)).toThrow();
+    expect(readFileSync(parentAgents, 'utf8')).toBe(parentOriginal);
+
+    // 3. Non-Git folder without local AGENTS.md must not walk up into an unrelated parent folder.
+    const nonGit = join(outer, 'plain-folder');
+    mkdirSync(nonGit, { recursive: true });
+    expect(() => verifyTargetInline(unitRec(join(nonGit, 'a.test.ts')), true, nonGit)).toThrow();
+    expect(readFileSync(parentAgents, 'utf8')).toBe(parentOriginal);
+
+    // 4. Subdirectory inside a real Git repo resolves to the in-repo AGENTS.md and updates only that file.
+    const inRepoAgents = join(repoRoot, 'AGENTS.md');
+    writeFileSync(inRepoAgents, '## Retries\n\nRetries up to 3 times.\n', 'utf8');
+    const subDir = join(repoRoot, 'packages', 'client');
+    mkdirSync(subDir, { recursive: true });
+    expect(readTargetSection('AGENTS.md#retries', subDir).text).toContain('up to 3 times');
+    expect(() => verifyTargetInline(unitRec(join(subDir, 'a.test.ts')), false, subDir)).toThrow(/up to 5 times/);
+    verifyTargetInline(unitRec(join(subDir, 'a.test.ts')), true, subDir);
+    expect(readFileSync(inRepoAgents, 'utf8')).toBe('## Retries\n\nRetries up to 5 times.\n');
+    expect(readFileSync(parentAgents, 'utf8')).toBe(parentOriginal);
+  } finally {
+    rmSync(outer, { recursive: true, force: true });
+  }
+});
+
+it('updates single heading or inline targets inline when the file contains other unrelated markers', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skillunit-mixed-inline-'));
+  try {
+    const docPath = join(dir, 'AGENTS.md');
+    writeFileSync(
+      docPath,
+      [
+        '# Guide',
+        '',
+        'Version: <!-- su:version -->1.0.0<!-- /su --> · Mode: <!-- su:mode -->fast<!-- /su -->.',
+        '',
+        '## Retries',
+        '',
+        'The client retries up to 3 times.',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const retriesUnit: PassedUnit = {
+      skillunit: UNIT_CONTRACT,
+      id: 'retries',
+      status: 'passed',
+      kind: 'fact',
+      file: join(dir, 'retries.test.ts'),
+      line: 1,
+      test: 'fact retries',
+      target: 'AGENTS.md#retries',
+      sync: [{ kind: 'match', pattern: 'up to \\d+ times', replacement: 'up to 5 times' }],
+      examples: [],
+    };
+    const drift = proveSingleTargetUnit(dir, retriesUnit, false);
+    expect(drift.ok).toBe(false);
+    expect(drift.error).toContain('up to 5 times');
+
+    const updated = proveSingleTargetUnit(dir, retriesUnit, true);
+    expect(updated.ok, updated.error).toBe(true);
+    expect(updated.written).toBe(true);
+    expect(readFileSync(docPath, 'utf8')).toContain('<!-- su:version -->1.0.0<!-- /su -->');
+    expect(readFileSync(docPath, 'utf8')).toContain('retries up to 5 times.');
+    expect(proveSingleTargetUnit(dir, retriesUnit, false).ok).toBe(true);
+
+    // Updating one of two independent inline markers preserves the other marker intact.
+    const versionUnit: PassedUnit = {
+      skillunit: UNIT_CONTRACT,
+      id: 'version',
+      status: 'passed',
+      kind: 'fact',
+      file: join(dir, 'version.test.ts'),
+      line: 1,
+      test: 'fact version',
+      target: 'AGENTS.md',
+      value: '2.0.0',
+      examples: [],
+    };
+    expect(proveSingleTargetUnit(dir, versionUnit, true)).toMatchObject({ ok: true, written: true });
+    expect(readFileSync(docPath, 'utf8')).toContain('<!-- su:version -->2.0.0<!-- /su --> · Mode: <!-- su:mode -->fast<!-- /su -->.');
+
+    // A write-always heading section containing an inline marker still fails safely without overwriting.
+    writeFileSync(docPath, '# Guide\n\n## Banner\n\nRelease <!-- su:ver -->1.0<!-- /su -->.\n', 'utf8');
+    const overwriteAttempt: PassedUnit = {
+      skillunit: UNIT_CONTRACT,
+      id: 'banner',
+      status: 'passed',
+      kind: 'fact',
+      file: join(dir, 'banner.test.ts'),
+      line: 1,
+      test: 'fact banner',
+      target: 'AGENTS.md#banner',
+      value: 'Plain replacement.',
+      examples: [],
+    };
+    const blocked = proveSingleTargetUnit(dir, overwriteAttempt, true);
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error).toContain('cannot contain inline or block markers');
+    expect(readFileSync(docPath, 'utf8')).toContain('<!-- su:ver -->1.0<!-- /su -->');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

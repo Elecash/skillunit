@@ -77,8 +77,8 @@ export class Project {
     const skill = readFileSync(join(fixture, 'skill.test.js'), 'utf8');
     const file = other?.file ?? runner.test;
     this.write(file, other?.text ?? (runner.asserts ? withAsserts(skill, runner.asserts) : skill));
-    this.write(join(dirname(file), 'skillunit.js'), `export { unit, ask, setup } from 'skillunit/${runner.entry}';\n`);
-    this.write('skillunit.yaml', `skill: ./skill\nproof:\n  run: ${JSON.stringify(other?.run ?? runner.run(file))}\n`);
+    this.write(join(dirname(file), 'skillunit.js'), `export { unit, setup } from 'skillunit/${runner.entry}';\n`);
+    this.write('skillunit.yaml', `skill: ./skill\nrun: ${JSON.stringify(other?.run ?? runner.run(file))}\n`);
   }
 
   /**
@@ -120,8 +120,8 @@ export class Project {
     return new Map(records.map((r) => [r.id, r]));
   }
 
-  /** Runs `skillunit <command> --reporter json`. */
-  run(command: 'check' | 'proof', ...args: string[]): Run {
+  /** Runs `skillunit check --reporter json`. */
+  run(command: 'check', ...args: string[]): Run {
     const result = spawnSync(process.execPath, [join(this.root, 'node_modules/skillunit/bin/skillunit.js'), command, '--reporter', 'json', ...args], { cwd: this.root, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
     if (result.status === 2 || !result.stdout.trim()) throw new Error(`skillunit ${command} could not run (exit ${result.status}): ${result.stderr.trim()}`);
     return { code: result.status ?? -1, report: JSON.parse(result.stdout) };

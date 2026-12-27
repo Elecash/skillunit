@@ -21,26 +21,38 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { basename, dirname, join, posix, relative, resolve } from 'node:path';
 import { alignLines, differences } from '../build/align.js';
 import { listFiles, type Build, type BuiltFile, type LineOrigin } from '../build/build.js';
+import { renderUnifiedDiff } from '../build/diff.js';
 import { buildFromRecords } from '../build/from-records.js';
-import { checkRecord, readRecords, type ReadFile, type ReadQuestion, type ReadUnit, type Records } from '../build/records.js';
+import { checkRecord, readRecords, type ReadFile, type ReadUnit, type Records } from '../build/records.js';
 import { FORMAT_FILE, type ProofConfig } from '../config.js';
 import { ConfigError, type Origin, type Problem } from '../problems.js';
-import { BUILT_LINE, type UnitKind } from '../unit/contract.js';
+import { isBuilt } from '../markdown.js';
+import { BUILT_LINE, normalizeSkillPath, type PassedFile, type UnitKind } from '../unit/contract.js';
 import { parseTargets, readTargets } from '../units/targets.js';
 import { proveTarget } from './targets.js';
 import { collectRegions, type Regions } from './regions.js';
 import { output, quote } from './shell.js';
 
 export interface ProofOptions {
-  /** Folder of the built skill. */
-  skill: string | false;
+  /** Folder of the built/target skill documents. */
+  skill: string;
   config: ProofConfig;
   /** The settings file, for findings about the settings. */
   configFile?: string;
   /** Write the build to the skill folder instead of comparing. */
   write?: boolean;
-  /** Do not run `proof.run`: use the units already in `proof.units`. */
+  /** Preview unified Markdown diffs without writing files. */
+  dryRun?: boolean;
+  /** Do not run `run`: use the units already in `units`. */
   noRun?: boolean;
+}
+
+export interface FileDiff {
+  /** Path from the skill folder, with `/`. */
+  file: string;
+  state: 'differs' | 'missing';
+  /** Unified diff preview of what `--write` would apply. */
+  diff: string;
 }
 
 /** What ran the tests: the command, with how long it took and what it exited with, or why nothing did. */
@@ -79,12 +91,13 @@ export interface ProofResult {
   /** No errors; warnings allowed. */
   ok: boolean;
   /** Absolute path of the skill folder. */
-  skill: string | false;
-  project?: string;
+  skill: string;
   write: boolean;
+  dryRun?: true;
   run: RunReport;
   units: UnitProof[];
   files: FileProof[];
+  diffs?: FileDiff[];
   problems: Problem[];
   summary: {
     units: number;
@@ -148,7 +161,7 @@ export function runTests(cfg: ProofConfig, noRun: boolean): TestRun {
  */
 export function runFailure(cfg: ProofConfig, { ended, output }: TestRun, leftRecords: boolean): string | null {
   if (ended === null) return null;
-  const command = `\`proof.run\` (\`${cfg.run}\`) ${ended}`;
+  const command = `\`run\` (\`${cfg.run}\`) ${ended}`;
   if (leftRecords) return `${command}: a test failed, or the run did${output.length ? `. The end of its output:\n${output.slice(-RUN_LINES).join('\n')}` : ''}`;
   const units = relative(cfg.cwd, cfg.units).split('\\').join('/') || '.';
   const shown = output.length > RUN_LINES ? `. The start of its output:\n${output.slice(0, RUN_LINES).join('\n')}\n… and ${output.length - RUN_LINES} more lines` : output.length ? `. Its output:\n${output.join('\n')}` : '';
@@ -160,25 +173,19 @@ export function undeclared(name: string): string {
   return `no \`setup()\` declares \`${name}\`: declare it in a test, or remove it from the skill folder`;
 }
 
-export const NO_FOLDER = 'skill is false, so no skill folder is built. Use ask() with state or set skill to a folder.';
-
-export function incompatibleRecords(records: Records): AnyRecord[] {
-  return [...records.files, ...records.units, ...records.questions.filter((q) => q.status === 'passed' && !('state' in q))];
-}
-
 export function proof(options: ProofOptions): ProofResult {
   return runProof(options).result;
 }
 
-/** The proof, and where each line of the skill folder comes from. */
+/** Runs the configured check, and maps each line of the skill folder back to its test origin. */
 export function runProof(options: ProofOptions): { result: ProofResult; origin: OriginLookup } {
-  const folder = options.skill;
-  if (folder === false && options.write) throw new ConfigError('--write cannot be used when skill is false: there is no skill folder to write');
-  const skillDir = resolve(folder || options.config.cwd);
+  const skillDir = resolve(options.skill);
   const cfg = options.config;
+  const dryRun = options.dryRun === true;
   const fromSkill = (abs: string) => relative(skillDir, abs).split('\\').join('/') || '.';
   const fromProject = (abs: string) => relative(cfg.cwd, abs).split('\\').join('/') || '.';
   const problems: Problem[] = [];
+  const diffs: FileDiff[] = [];
   const add = (file: string, line: number, message: string, more: Partial<Problem> = {}) => problems.push({ file, line, severity: 'error', message, ...more });
   const settings = settingsPlace(options.configFile, skillDir);
 
@@ -191,40 +198,50 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
   for (const p of records.problems) {
     add(fromSkill(p.path), 1, p.message, p.test ? { origin: { kind: 'test', file: fromSkill(p.test.file), line: p.test.line, ...(p.test.unit ? { unit: p.test.unit } : {}) }, ...(p.test.unit ? { unit: p.test.unit } : {}) } : {});
   }
-  // A run that did not exit with 0 fails the proof, whatever units it left: a failing test is a
-  // failure, whether or not it declares a unit. A unit whose test failed is reported on its test too.
-  const leftRecords = records.units.length + records.questions.length + records.files.length > 0;
+  // A run that did not exit with 0 fails the check, whatever units it left.
+  const leftRecords = records.units.length + records.files.length > 0;
   const failure = runFailure(cfg, tests, leftRecords);
   if (failure) add(settings.file, settings.line('run'), failure, { run: true });
   /** The run failed, so a record it did not leave says nothing about the test that writes it. */
   const runFailed = failure !== null;
 
-  if (folder === false) {
-    for (const r of incompatibleRecords(records)) add(fromSkill(r.abs), r.line, NO_FOLDER);
-  }
-  for (const q of records.questions) {
-    if (q.status === 'failed') add(fromSkill(q.abs), q.line, `ask('${q.id}') failed: ${q.error}`);
-  }
-  const sources = folder === false ? { files: [], units: [], questions: [], problems: [] } : records;
-  const { regions, unreadable } = readRegions(sources, fromProject);
+  const { regions, unreadable } = readRegions(records, fromProject);
   for (const p of regions.problems) add(fromSkill(p.file), p.line, p.message);
-  // The finding is in the record: the file it names is not there to point to.
-  for (const [r, message] of unreadable) add(fromSkill(r.path), 1, message, r.kind === 'question' || r.kind === 'file' ? {} : { unit: r.id });
+  for (const [r, message] of unreadable) add(fromSkill(r.path), 1, message, r.kind === 'file' ? {} : { unit: r.id });
 
-  const build = buildFromRecords({ units: sources.units, files: sources.files, regions: regions.regions, unreadable, shown: fromProject });
+  const build = buildFromRecords({ units: records.units, files: records.files, regions: regions.regions, unreadable, shown: fromProject });
   for (const p of build.problems) add(fromSkill(p.file), p.line, p.message, p.unit ? { unit: p.unit } : {});
 
-  const targets = readTargets(skillDir, sources);
-  const targetFiles = new Set(targets.map(t => t.file));
-  for (const f of build.files) if (targetFiles.has(f.file)) f.broken = true;
+  const targets = readTargets(skillDir, records);
+  const targetsByFile = new Map(targets.map((t) => [t.file, t]));
+  const targetFiles = new Set(targetsByFile.keys());
+  const setupByFile = new Map<string, ReadFile>();
+  for (const rf of records.files) {
+    if (rf.status === 'passed') setupByFile.set(normalizeSkillPath((rf as PassedFile).skillFile), rf);
+  }
+  for (const f of build.files) {
+    if (!targetFiles.has(f.file)) continue;
+    f.broken = true;
+    const targetDoc = targetsByFile.get(f.file)!;
+    const firstUnit = targetDoc.units[0];
+    const setupRec = setupByFile.get(f.file);
+    const setupWhere = setupRec ? `\`setup('${setupRec.id}')\` (${fromProject(setupRec.abs)}:${setupRec.line})` : '`setup()`';
+    const unitWhere = firstUnit ? `target unit \`${firstUnit.id}\` (${fromProject(firstUnit.abs)}:${firstUnit.line})` : 'a `target` unit';
+    add(
+      f.file,
+      1,
+      `write conflict on \`${f.file}\`: cannot combine \`setup()\` and \`target\` on the same file (${setupWhere} generates the whole file, while ${unitWhere} also targets \`${f.file}\`). Check setup() and target declarations.`,
+      firstUnit ? { unit: firstUnit.id, origin: { kind: 'test', file: fromSkill(firstUnit.abs), line: firstUnit.line, unit: firstUnit.id } } : {},
+    );
+  }
 
-  // ---------------------------------------------------------------- 3: format
+  // ---------------------------------------------------------------- 3: format (fully generated files only)
   const formatted = new Map<string, string>();
   const markdown = build.files.filter((f) => !f.broken);
-  const results = folder !== false && cfg.format ? formatCopies(markdown.map((f) => ({ text: f.text, abs: join(skillDir, f.file) })), cfg) : [];
+  const results = cfg.format ? formatCopies(markdown.map((f) => ({ text: f.text, abs: join(skillDir, f.file) })), cfg) : [];
   markdown.forEach((f, i) => {
     const result = results[i];
-    if (result !== undefined && typeof result !== 'string') add(settings.file, settings.line('format'), `\`proof.format\` failed on the build of ${f.file}${result.output ? `:\n${result.output}` : ''}`);
+    if (result !== undefined && typeof result !== 'string') add(settings.file, settings.line('format'), `\`format\` failed on the build of ${f.file}${result.output ? `:\n${result.output}` : ''}`);
     formatted.set(f.file, typeof result === 'string' ? result : f.text);
   });
 
@@ -232,21 +249,55 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
   const partialOrigins = new Map<string, Map<number, Origin>>();
   const origin: OriginLookup = (file, line) => partialOrigins.get(file)?.get(line) ?? fullOrigin(file, line);
 
-  // ---------------------------------------------------------------- 4: compare, or write
-  // An error so far is one that writing does not fix: a test left out by `.only`, a region with no
-  // unit, a run that failed. Until it is fixed, a unit or a row the build lacks may only be missing.
-  const held = runFailed ? 'run' : problems.some((p) => p.severity === 'error') ? 'error' : null;
+  // ---------------------------------------------------------------- 4: stage and validate full batch in memory
+  interface PlannedWrite {
+    file: string;
+    abs: string;
+    content: Buffer;
+    prev: Buffer | null;
+    entry: FileProof;
+    driftProblems: Problem[];
+    afterWrite?: { origins: Map<number, Origin>; unitLines: Map<string, number> };
+  }
+
   const files: FileProof[] = [];
   const partialUnits: UnitProof[] = [];
+  const plannedWrites: PlannedWrite[] = [];
+  const deferredDrift: Problem[] = [];
+
   for (const doc of targets) {
-    const checked = proveTarget(doc, skillDir, regions, fromSkill, options.write === true, held !== null);
+    const checked = proveTarget(doc, skillDir, regions, fromSkill, false, false, { stageOnly: true });
     files.push(checked.file);
     partialUnits.push(...checked.units);
     problems.push(...checked.problems);
     partialOrigins.set(doc.file, checked.origins);
+    if (checked.nextText !== undefined && checked.file.state === 'differs') {
+      const prevText = doc.lines.join('');
+      if (dryRun) {
+        const diff = renderUnifiedDiff(doc.file, prevText, checked.nextText);
+        if (diff) diffs.push({ file: doc.file, state: 'differs', diff });
+      }
+      if (options.write) {
+        plannedWrites.push({
+          file: doc.file,
+          abs: join(skillDir, doc.file),
+          content: Buffer.from(checked.nextText, 'utf8'),
+          prev: Buffer.from(prevText, 'utf8'),
+          entry: checked.file,
+          driftProblems: checked.differences,
+          afterWrite: checked.afterWrite,
+        });
+      } else {
+        problems.push(...checked.differences);
+      }
+    }
   }
+
   const builtNames = new Set(build.files.map((f) => f.file));
   const builtIds = new Set(build.units.map((u) => u.id));
+  const heldBeforeBuilt = runFailed ? 'run' : problems.some((p) => p.severity === 'error') ? 'error' : null;
+  const pendingBuiltChecks: Array<() => void> = [];
+
   for (const f of build.files) {
     if (targetFiles.has(f.file)) continue;
     if (f.broken) {
@@ -254,21 +305,21 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
       continue;
     }
     const abs = join(skillDir, f.file);
-    const want = Buffer.from(formatted.get(f.file)!, 'utf8');
+    const wantText = formatted.get(f.file)!;
+    const want = Buffer.from(wantText, 'utf8');
     const have = existsSync(abs) ? readFileSync(abs) : null;
     if (have && have.equals(want)) {
       files.push({ file: f.file, state: 'same' });
       continue;
     }
-    const builtLines = formatted.get(f.file)!.split(/\r?\n/);
+    const builtLines = wantText.split(/\r?\n/);
     const haveText = have?.toString('utf8') ?? '';
     const haveLines = haveText.split(/\r?\n/);
     const found = have ? differences(builtLines, haveLines) : [];
-    /** What the skill has that the build would take out, and no record of this run declares. */
     const gone = (d: (typeof found)[number]) => staleLine(f.file, haveLines, d.line, d.actualEnd ?? d.line, builtIds, builtNames);
-    const takenOut = held ? found.map(gone).find((x) => x !== undefined) : undefined;
+    const takenOut = heldBeforeBuilt ? found.map(gone).find((x) => x !== undefined) : undefined;
+
     if (options.write && !takenOut) {
-      // A filtered run may have skipped every target declaration in this document.
       if (haveText.includes('skillunit:') || haveText.includes('su:')) {
         try {
           if (parseTargets(haveText.split(/\r?\n/)).length) throw new Error('the document contains target markers');
@@ -278,97 +329,185 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
           continue;
         }
       }
-      mkdirSync(dirname(abs), { recursive: true });
-      writeFileSync(abs, want);
-      files.push({ file: f.file, state: 'written' });
-      continue;
-    }
-    if (options.write && takenOut) {
-      const what = takenOut.unit ? `the unit \`${takenOut.unit}\`` : `the row of \`${takenOut.row}\` in the index`;
-      const why = held === 'run' ? `since \`proof.run\` failed and the build takes out ${what}: ${SEE_RUN}. Fix the run, then write again` : `since the build takes out ${what} and the proof has an error elsewhere. Fix that error, then write again`;
-      add(f.file, takenOut.line, `\`--write\` left \`${f.file}\` as it is, ${why}`, { severity: 'warning' });
-    }
-    if (!have) {
-      files.push({ file: f.file, state: 'missing' });
-      const first = f.origins[0];
-      add(f.file, 1, `the skill folder has no \`${f.file}\`, which a \`setup()\` declares. Run \`skillunit proof --write\``, first ? { origin: toOrigin(first, fromSkill) } : {});
-      continue;
-    }
-    files.push({ file: f.file, state: 'differs' });
-    const missing = missingBuiltLine(builtLines, haveLines);
-    if (missing !== null) {
-      add(f.file, missing, `\`${f.file}\` lacks the line \`${BUILT_LINE}\` under its frontmatter: files that \`setup()\` declares now carry it. Run \`skillunit proof --write\` once`, {
-        lines: { build: BUILT_LINE, skill: null },
+      const entry: FileProof = { file: f.file, state: have ? 'differs' : 'missing' };
+      files.push(entry);
+      plannedWrites.push({
+        file: f.file,
+        abs,
+        content: want,
+        prev: have,
+        entry,
+        driftProblems: [],
       });
       continue;
     }
-    // One finding per block that differs, so a value in a table and the unit that states it are
-    // both named. Where each line comes from is in `origin`, which every reporter shows.
-    if (!found.length) found.push({ line: 1, expected: 'other line ends', actual: 'these' });
-    // The origins index the build before the formatter.
-    let unformatted: number[] | undefined;
-    const builtOrigin = (index: number) => {
-      unformatted ??= alignLines(f.text.split(/\r?\n/), builtLines);
-      const o = f.origins[Math.min(unformatted[index] ?? index, f.origins.length - 1)];
-      return o ? toOrigin(o, fromSkill) : undefined;
-    };
-    for (const d of found.slice(0, MAX_DIFFERENCES)) {
-      const line = Math.min(d.line, lineCount(haveText));
-      // Lines only the skill has that hold a unit the build has nowhere: its test is gone, or did
-      // not run. They belong to no unit of the build, so they are named by their own heading.
-      const stale = gone(d);
-      if (stale?.unit) {
-        const why =
-          held === 'run'
-            ? `and this run left no record of it while \`proof.run\` failed: ${SEE_RUN}. Its test may not have run: fix the run before you take the unit out; \`--write\` leaves it in the skill until a run exits with 0`
-            : held === 'error'
-              ? 'and no test declares it: its test was skipped or deleted, or did not run. The proof has an error elsewhere, and `--write` leaves the unit in the skill until it has none: fix that error first'
-              : 'and no test declares it: its test was skipped or deleted, or did not run. Run `skillunit proof --write` to take it out of the skill';
-        add(f.file, stale.line, `the skill has the unit \`${stale.unit}\`, ${why}`, {
-          unit: stale.unit,
-          lines: { build: null, skill: haveLines[stale.line - 1] ?? null },
-        });
-        continue;
+
+    pendingBuiltChecks.push(() => {
+      const held = runFailed ? 'run' : problems.some((p) => p.severity === 'error') ? 'error' : null;
+      if (options.write && takenOut) {
+        const what = takenOut.unit ? `the unit \`${takenOut.unit}\`` : `the row of \`${takenOut.row}\` in the index`;
+        const why = held === 'run' ? `since \`run\` failed and the build takes out ${what}: ${SEE_RUN}. Fix the run, then write again` : `since the build takes out ${what} and the check has an error elsewhere. Fix that error, then write again`;
+        add(f.file, takenOut.line, `\`--write\` left \`${f.file}\` as it is, ${why}`, { severity: 'warning' });
       }
-      if (stale?.row && held) {
-        const why =
-          held === 'run'
-            ? `this run left no record of its \`setup()\` while \`proof.run\` failed: ${SEE_RUN}. Fix the run before you take the row out; \`--write\` leaves it until a run exits with 0`
-            : 'no `setup()` declares that file. The proof has an error elsewhere, and `--write` leaves the row until it has none: fix that error first';
-        add(f.file, stale.line, `the skill has the row of \`${stale.row}\` in the index, and ${why}`, {
-          lines: { build: null, skill: haveLines[stale.line - 1] ?? null },
-        });
-        continue;
+      if (!have) {
+        files.push({ file: f.file, state: 'missing' });
+        if (dryRun) {
+          const diff = renderUnifiedDiff(f.file, null, wantText);
+          if (diff) diffs.push({ file: f.file, state: 'missing', diff });
+        }
+        const first = f.origins[0];
+        add(f.file, 1, `the skill folder has no \`${f.file}\`, which a \`setup()\` declares. Run \`skillunit check --write\``, first ? { origin: toOrigin(first, fromSkill) } : {});
+        return;
       }
-      // A line the build has belongs to the unit the build puts it in; a line only the skill has,
-      // to the line of the build it stands for.
-      const from = d.expectedLine !== undefined ? builtOrigin(d.expectedLine - 1) : origin(f.file, line);
-      const unit = from?.kind === 'test' ? from.unit : undefined;
-      const [build, skill] = shownPair(d.expected, d.actual);
-      // Whether the code moved or someone edited the skill folder, `--write` comes first: it is
-      // all a change to the code needs, and the second sentence covers an edit by hand.
-      add(f.file, line, `this line is not what the build gives: the build has ${build}, the skill has ${skill}. ${WRITE_ADVICE}`, {
-        ...(from ? { origin: from } : {}),
-        ...(unit ? { unit } : {}),
-        lines: { build: d.expected ?? null, skill: d.actual ?? null },
-      });
-    }
-    if (found.length > MAX_DIFFERENCES) add(f.file, found[MAX_DIFFERENCES]!.line, `and ${found.length - MAX_DIFFERENCES} more blocks that differ from the build. Run \`skillunit proof --write\``);
+      files.push({ file: f.file, state: 'differs' });
+      if (dryRun) {
+        const diff = renderUnifiedDiff(f.file, haveText, wantText);
+        if (diff) diffs.push({ file: f.file, state: 'differs', diff });
+      }
+      const missing = missingBuiltLine(builtLines, haveLines);
+      if (missing !== null) {
+        add(f.file, missing, `\`${f.file}\` lacks the line \`${BUILT_LINE}\` under its frontmatter: files that \`setup()\` declares carry it. Run \`skillunit check --write\` once`, {
+          lines: { build: BUILT_LINE, skill: null },
+        });
+        return;
+      }
+      if (!found.length) found.push({ line: 1, expected: 'other line ends', actual: 'these' });
+      let unformatted: number[] | undefined;
+      const builtOrigin = (index: number) => {
+        unformatted ??= alignLines(f.text.split(/\r?\n/), builtLines);
+        const o = f.origins[Math.min(unformatted[index] ?? index, f.origins.length - 1)];
+        return o ? toOrigin(o, fromSkill) : undefined;
+      };
+      for (const d of found.slice(0, MAX_DIFFERENCES)) {
+        const line = Math.min(d.line, lineCount(haveText));
+        const stale = gone(d);
+        if (stale?.unit) {
+          const why =
+            held === 'run'
+              ? `and this run left no record of it while \`run\` failed: ${SEE_RUN}. Its test may not have run: fix the run before you take the unit out; \`--write\` leaves it in the skill until a run exits with 0`
+              : held === 'error'
+                ? 'and no test declares it: its test was skipped or deleted, or did not run. The check has an error elsewhere, and `--write` leaves the unit in the skill until it has none: fix that error first'
+                : 'and no test declares it: its test was skipped or deleted, or did not run. Run `skillunit check --write` to take it out of the skill';
+          add(f.file, stale.line, `the skill has the unit \`${stale.unit}\`, ${why}`, {
+            unit: stale.unit,
+            lines: { build: null, skill: haveLines[stale.line - 1] ?? null },
+          });
+          continue;
+        }
+        if (stale?.row && held) {
+          const why =
+            held === 'run'
+              ? `this run left no record of its \`setup()\` while \`run\` failed: ${SEE_RUN}. Fix the run before you take the row out; \`--write\` leaves it until a run exits with 0`
+              : 'no `setup()` declares that file. The check has an error elsewhere, and `--write` leaves the row until it has none: fix that error first';
+          add(f.file, stale.line, `the skill has the row of \`${stale.row}\` in the index, and ${why}`, {
+            lines: { build: null, skill: haveLines[stale.line - 1] ?? null },
+          });
+          continue;
+        }
+        const from = d.expectedLine !== undefined ? builtOrigin(d.expectedLine - 1) : origin(f.file, line);
+        const unit = from?.kind === 'test' ? from.unit : undefined;
+        const [buildSample, skillSample] = shownPair(d.expected, d.actual);
+        add(f.file, line, `this line is not what the build gives: the build has ${buildSample}, the skill has ${skillSample}. ${WRITE_ADVICE}`, {
+          ...(from ? { origin: from } : {}),
+          ...(unit ? { unit } : {}),
+          lines: { build: d.expected ?? null, skill: d.actual ?? null },
+        });
+      }
+      if (found.length > MAX_DIFFERENCES) add(f.file, found[MAX_DIFFERENCES]!.line, `and ${found.length - MAX_DIFFERENCES} more blocks that differ from the build. Run \`skillunit check --write\``);
+    });
   }
-  // A run that failed and left no record built nothing: the finding on the run is the only one.
-  const compared = !targets.length && folder !== false && (!runFailed || leftRecords);
+
+  for (const runCheck of pendingBuiltChecks) runCheck();
+
+  // Commit staged writes only when the full batch is error-free.
+  const hasBlockingError = runFailed || problems.some((p) => p.severity === 'error');
+  if (options.write && plannedWrites.length > 0) {
+    if (hasBlockingError) {
+      // Abort batch commit: leave every file on disk untouched.
+      for (const w of plannedWrites) deferredDrift.push(...w.driftProblems);
+      problems.push(...deferredDrift);
+    } else {
+      const committed: PlannedWrite[] = [];
+      let commitFailed = false;
+      for (const w of plannedWrites) {
+        try {
+          const current = existsSync(w.abs) ? readFileSync(w.abs) : null;
+          const unchanged = (current === null && w.prev === null) || (current !== null && w.prev !== null && current.equals(w.prev));
+          if (!unchanged) {
+            throw new Error(`file changed on disk after planning; rerun \`skillunit check --write\``);
+          }
+          mkdirSync(dirname(w.abs), { recursive: true });
+          writeFileSync(w.abs, w.content);
+          w.entry.state = 'written';
+          committed.push(w);
+        } catch (err) {
+          commitFailed = true;
+          w.entry.state = 'broken';
+          const unrecovered: string[] = [];
+          for (const done of [...committed].reverse()) {
+            try {
+              if (done.prev !== null) writeFileSync(done.abs, done.prev);
+              else rmSync(done.abs, { force: true });
+              done.entry.state = done.prev !== null ? 'differs' : 'missing';
+            } catch {
+              unrecovered.push(done.file);
+            }
+          }
+          const rollbackNote = unrecovered.length
+            ? `; rollback failed for: ${unrecovered.join(', ')}`
+            : committed.length
+              ? `; restored ${committed.length} earlier file${committed.length === 1 ? '' : 's'}`
+              : '';
+          add(w.file, 1, `failed to write \`${w.file}\`: ${(err as Error).message}${rollbackNote}`);
+          break;
+        }
+      }
+      if (!commitFailed) {
+        // Refresh line origins/locations for updated target files.
+        for (const w of plannedWrites) {
+          if (!w.afterWrite) continue;
+          partialOrigins.set(w.file, w.afterWrite.origins);
+          for (const [id, line] of w.afterWrite.unitLines) {
+            const match = partialUnits.find((u) => u.id === id && u.file === w.file);
+            if (match) match.line = line;
+          }
+        }
+      }
+    }
+  }
+
+  // A run that left no record built nothing: report the run failure or missing-records error instead of calling every file extra.
+  const compared = !targets.length && leftRecords;
   for (const name of compared && existsSync(skillDir) ? listFiles(skillDir) : []) {
     if (builtNames.has(name)) continue;
     files.push({ file: name, state: 'extra' });
     const left = options.write ? '. `--write` leaves it there' : '';
-    if (runFailed) add(name, 1, `the skill has \`${name}\`, and this run left no record of its \`setup()\` while \`proof.run\` failed: ${SEE_RUN}. Fix the run before you remove the file${left}`);
+    if (runFailed) add(name, 1, `the skill has \`${name}\`, and this run left no record of its \`setup()\` while \`run\` failed: ${SEE_RUN}. Fix the run before you remove the file${left}`);
     else add(name, 1, `${undeclared(name)}${left}`);
   }
-  if (folder !== false && !targets.length && !records.files.length && !problems.length) {
-    add(settings.file, settings.line('run'), 'no `setup()` declares `SKILL.md`. Check that `proof.run` runs the tests that declare the skill.');
+  // In hybrid projects (target units + setup() files), detect orphaned SkillUnit-generated files (`BUILT_LINE`)
+  // while leaving hand-written manual documents untouched.
+  if (targets.length > 0 && builtNames.size > 0 && (!runFailed || leftRecords) && existsSync(skillDir)) {
+    for (const name of listHybridMarkdownFiles(skillDir)) {
+      if (builtNames.has(name) || targetFiles.has(name)) continue;
+      const text = readText(join(skillDir, name));
+      if (text === undefined || !isBuilt(text.split(/\r?\n/))) continue;
+      files.push({ file: name, state: 'extra' });
+      const left = options.write ? '. `--write` leaves it there' : '';
+      if (runFailed) add(name, 1, `the skill has \`${name}\`, and this run left no record of its \`setup()\` while \`run\` failed: ${SEE_RUN}. Fix the run before you remove the file${left}`);
+      else add(name, 1, `${undeclared(name)}${left}`);
+    }
+  }
+  if (!targets.length && !records.files.length && !problems.length) {
+    const unitsRel = fromProject(cfg.units);
+    const msg = options.noRun
+      ? `no records found in \`${unitsRel}\` with \`--no-run\`: run your tests first, or run \`skillunit check\` without \`--no-run\`.`
+      : 'no units or `setup()` files were recorded. Check that `run` in skillunit.yaml runs your SkillUnit tests.';
+    add(settings.file, settings.line(options.noRun ? 'units' : 'run'), msg);
   }
 
   files.sort((a, b) => a.file.localeCompare(b.file));
+  diffs.sort((a, b) => a.file.localeCompare(b.file));
 
   // ---------------------------------------------------------------- the units
   const finalText = (file: string) => {
@@ -393,25 +532,25 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
 
   unitResults.push(...partialUnits);
 
-  // The run first: when it failed, the other findings may follow from it.
   problems.sort((a, b) => Number(b.run === true) - Number(a.run === true) || a.file.localeCompare(b.file) || a.line - b.line);
   const count = (s: UnitProofState) => unitResults.filter((u) => u.state === s).length;
   const result: ProofResult = {
     configured: true,
     ok: !problems.some((p) => p.severity === 'error'),
-    skill: folder === false ? false : skillDir,
-    ...(folder === false ? { project: skillDir } : {}),
+    skill: skillDir,
     write: options.write === true,
+    ...(dryRun ? { dryRun: true as const } : {}),
     run,
     units: unitResults,
     files,
+    ...(dryRun ? { diffs } : {}),
     problems,
     summary: {
       units: unitResults.length,
       proved: unitResults.filter((u) => u.state === 'passed' && u.from === 'test').length,
       declared: unitResults.filter((u) => u.state === 'passed' && u.from === 'declared').length,
       failed: count('failed'),
-      files: files.filter(f => f.state !== 'extra').length,
+      files: files.filter((f) => f.state !== 'extra').length,
       differ: files.filter((f) => f.state === 'differs' || f.state === 'missing').length,
       written: files.filter((f) => f.state === 'written').length,
       extra: files.filter((f) => f.state === 'extra').length,
@@ -422,7 +561,7 @@ export function runProof(options: ProofOptions): { result: ProofResult; origin: 
 
 /** The regions of the test files the records name, and the records whose file cannot be read, each with what to say about it. */
 function readRegions(records: Records, shown?: (abs: string) => string): { regions: Regions; unreadable: Map<AnyRecord, string> } {
-  const all: AnyRecord[] = [...records.units, ...records.questions, ...records.files];
+  const all: AnyRecord[] = [...records.units, ...records.files];
   const texts = new Map<string, string>();
   for (const abs of [...new Set(all.map((r) => r.abs))].sort()) {
     const text = readText(abs);
@@ -433,7 +572,30 @@ function readRegions(records: Records, shown?: (abs: string) => string): { regio
   return { regions: collectRegions([...texts].map(([file, text]) => ({ file, text })), shown), unreadable };
 }
 
-type AnyRecord = ReadUnit | ReadQuestion | ReadFile;
+type AnyRecord = ReadUnit | ReadFile;
+
+/** Lists `.md` files under `dir` for hybrid orphan checks, skipping build/vendor/git directories. */
+function listHybridMarkdownFiles(dir: string): string[] {
+  const skipDirs = new Set(['.git', 'node_modules', 'dist', 'build', 'tmp', '.nx', 'coverage']);
+  const out: string[] = [];
+  const walk = (at: string) => {
+    let entries;
+    try {
+      entries = readdirSync(at, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if (!skipDirs.has(e.name)) walk(join(at, e.name));
+      } else if (e.isFile() && /\.md$/i.test(e.name)) {
+        out.push(relative(dir, join(at, e.name)).split('\\').join('/'));
+      }
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
 
 /** The text of a file, or nothing when there is none at `abs` or it cannot be read. */
 function readText(abs: string): string | undefined {
@@ -445,12 +607,11 @@ function readText(abs: string): string | undefined {
 }
 
 /**
- * What is wrong with a record whose file the proof cannot read, such as the URL of a bundle: the
- * examples and the code of its file would be left out of the build, and nothing would say so.
+ * What is wrong with a record whose file the check cannot read, such as the URL of a bundle.
  */
 function unreadableFile(r: AnyRecord): string {
-  const what = r.kind === 'question' ? `\`ask('${r.id}')\`` : r.kind === 'file' ? `\`setup('${r.id}')\`` : `the unit \`${r.id}\``;
-  return `the record of ${what} says it is declared in \`${r.file}\`, which is not a file the proof can read. The record's \`file\` must be the test file: an absolute path, or a path from the folder of skillunit.yaml. For a runner in a browser, the \`write\` given to \`createUnit\` must put the spec's path there`;
+  const what = r.kind === 'file' ? `\`setup('${r.id}')\`` : `the unit \`${r.id}\``;
+  return `the record of ${what} says it is declared in \`${r.file}\`, which is not a file SkillUnit can read. The record's \`file\` must be the test file: an absolute path, or a path from the folder of skillunit.yaml. For a runner in a browser, the \`write\` given to \`createUnit\` must put the spec's path there`;
 }
 
 /** The origin of a line of the skill folder: the line of the build it stands for, through the formatter and edits by hand. */
@@ -491,7 +652,7 @@ function emptyRecords(dir: string) {
     } catch {
       // Unreadable and malformed files might also belong to the project.
     }
-    throw new ConfigError(`Cannot clear proof.units. ${path} is not a valid SkillUnit record. Use a dedicated folder or move the file.`);
+    throw new ConfigError(`Cannot clear \`units\`: ${path} is not a valid SkillUnit record. Use a dedicated folder or move the file.`);
   }
   for (const path of records) rmSync(path, { force: true });
 }
@@ -518,7 +679,7 @@ export function missingBuiltLine(built: string[], have: string[]): number | null
   return without.length === have.length && without.every((line, i) => line === have[i]) ? at + 1 : null;
 }
 
-const WRITE_ADVICE = 'Run `skillunit proof --write` to update the skill. To change this text, change where it comes from: the skill folder is built.';
+const WRITE_ADVICE = 'Run `skillunit check --write` to update the skill. To change this text, change where it comes from: the skill folder is built.';
 
 /** Blocks that differ reported per file; the rest are counted. */
 const MAX_DIFFERENCES = 10;
@@ -621,6 +782,6 @@ function settingsPlace(configFile: string | undefined, skillDir: string): Settin
   const find = (re: RegExp) => lines.findIndex((l) => re.test(l)) + 1;
   return {
     file: relative(skillDir, configFile).split('\\').join('/'),
-    line: (key) => (key ? find(new RegExp(`^\\s+${key}\\s*:`)) : 0) || find(/^proof\s*:/) || 1,
+    line: (key) => (key ? find(new RegExp(`^\\s*${key}\\s*:`)) : 0) || 1,
   };
 }

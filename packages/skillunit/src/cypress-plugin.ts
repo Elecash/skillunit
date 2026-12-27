@@ -62,6 +62,6 @@ function fileOf(root: string, source: string): string | undefined {
 function placeById(root: string, spec: string, id: string): { file: string; line: number } {
   const file = resolve(root, spec);
   const text = readFileSync(file, 'utf8');
-  const m = new RegExp(`\\b(?:unit|setup|ask)(?:\\.skip|\\.only)?\\(\\s*['"\`]${id}['"\`]`).exec(text);
+  const m = new RegExp(`\\b(?:unit|setup)(?:\\.skip|\\.only)?\\(\\s*['"\`]${id}['"\`]`).exec(text);
   return { file, line: m ? text.slice(0, m.index).split('\n').length : 1 };
 }

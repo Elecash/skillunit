@@ -11,7 +11,7 @@ import '@fontsource/jetbrains-mono/700.css';
 const umamiId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID || 'f9544494-20ba-4929-93c3-6555b8e5b047';
 const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL || 'https://cloud.umami.is/script.js';
 
-const title = 'SkillUnit — Stop Outdated SKILL.md Files From Breaking AI Agents';
+const title = 'SkillUnit: Stop Outdated SKILL.md Files From Breaking AI Agents';
 const description =
   'Audit agent instructions with @skillunit/mcp and keep them in sync with tests. On tasks affected by stale instructions, accuracy rose from 15.7% to 76.2% in our study.';
 
@@ -26,20 +26,20 @@ const mergedUpstream = [
 
 const faqs = [
   {
-    q: 'Does SkillUnit check whether an agent follows the skill?',
-    a: 'No. Your tests check facts and examples against your code. Optional questions measure how a decision model interprets your instructions and MCP tool descriptions.',
+    q: 'Can I run SkillUnit in CI without an LLM API key?',
+    a: 'Yes. SkillUnit 1.0 is deterministic and offline. Run your tests (`npx vitest run`) or run `npx skillunit check` in CI with no model credentials.',
   },
   {
-    q: 'Can I run SkillUnit in CI without an LLM API key?',
-    a: 'Yes. Run your tests directly for heading targets, or configure `proof.run` and run `npx skillunit check --dry-run`. Neither requires a model key. Live questions in `skillunit test` and `skillunit check` use your chosen provider.',
+    q: 'Do I have to choose between hand-written prose and generated files?',
+    a: 'No. One `AGENTS.md` or `SKILL.md` can verify prose with `u.section`, sync values and `#region` examples with `u.sync*`, generate a whole `## Public API` section with `u.table()` or `u.markdown()`, and link to a standalone generated `references/api.md` via `setup()`.',
   },
   {
     q: 'Does SkillUnit work with languages other than TypeScript and JavaScript?',
-    a: 'Yes. The audit MCP server works on any repository, and tests in Python, Go, Rust, or any other language can emit JSON records using the documented unit contract.',
+    a: 'Yes. The read-only `@skillunit/mcp` audit server works on any repository, and tests in Python, Go, Rust, or any other language can emit JSON records using the documented unit contract (v3).',
   },
   {
-    q: 'Do I have to rewrite my existing SKILL.md from scratch?',
-    a: 'No. Tie unit tests to existing headings in your `SKILL.md`, `CLAUDE.md`, `AGENTS.md`, or `README.md` with no HTML comments or markers, and leave the rest of your prose untouched.',
+    q: 'Does SkillUnit test subjective LLM prompt clarity?',
+    a: 'No. SkillUnit checks deterministic code-to-docs truth (constants, exports, tables, flags, executable examples, and live MCP tool schemas via `inspectMcp()`). Pair SkillUnit with your preferred eval framework if you want to benchmark subjective agent prompts.',
   },
 ];
 
@@ -159,13 +159,6 @@ const auditAgents = [
     shown: lines.join(' \\\n  '),
   };
 });
-
-const models = [
-  { name: 'TypeSafe', href: '/docs/configuration/#decision-models', logo: '/logos/typesafe.svg', width: 24, height: 24 },
-  { name: 'OpenAI', href: '/docs/configuration/#decision-models', logo: '/logos/openai.svg', width: 22, height: 22 },
-  { name: 'Gemini', href: '/docs/configuration/#decision-models', logo: '/logos/gemini.svg', width: 22, height: 22 },
-  { name: 'Cloudflare', href: '/docs/configuration/#decision-models', logo: '/logos/cloudflare.svg', width: 24, height: 24 },
-];
 ---
 
 <!doctype html>
@@ -233,7 +226,7 @@ const models = [
           <div class="nav-links">
             <a href="#audit-demo">Audit</a>
             <a href="#target">Sync in CI</a>
-            <a href="#evals">Guidelines &amp; MCP</a>
+            <a href="#hybrid">Hybrid docs</a>
             <a href="/benchmarks/">Benchmarks</a>
             <a href="/blog/">Blog</a>
             <a href="/docs/">Docs</a>
@@ -253,8 +246,9 @@ const models = [
           <div class="hero-copy">
             <h1>Stop outdated SKILL.md files from breaking AI agents.</h1>
             <p class="lead">
-              In our 10-repo study, agents solved 16% of tasks affected by outdated instructions.
-              With those sections updated, they solved 76%.
+              SkillUnit keeps <code>SKILL.md</code> and <code>AGENTS.md</code> in sync with your
+              code through your test suite: audit contradictions, update drifting sections, or
+              generate reference files from passing tests.
             </p>
           </div>
 
@@ -318,7 +312,11 @@ const models = [
           </div>
         </section>
 
-        <section class="bench-strip" aria-label="Benchmark highlights">
+        <section class="bench-strip" aria-labelledby="bench-strip-heading">
+          <h2 id="bench-strip-heading" class="bench-strip-title">
+            In our 10-repo study, agents solved 16% of tasks affected by outdated instructions.
+            With those sections updated, they solved 76%.
+          </h2>
           <div class="bench-strip-inner">
             <div class="bench-strip-head">
               <a href="/benchmarks/" class="bench-strip-link">10 repos · 1,920 runs on Claude 5.5 →</a>
@@ -556,26 +554,26 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
                   </div>
                 </div>
                 <div class="demo-md-footer demo-md-footer-end">
-                  <a href="/docs/proof/#update-one-block" class="bench-link">Target sections reference →</a>
+                  <a href="/docs/targets/#update-one-block" class="bench-link">Target sections reference →</a>
                 </div>
               </div>
             </div>
           </div>
 
           <div class="more-modes">
-            <a href="/docs/units/" class="more-mode-card">
+            <a href="/docs/generate/" class="more-mode-card">
               <div class="more-mode-head">
-                <strong>Generate a full SKILL.md from tests</strong>
-                <span class="accent">-68% prompt tokens →</span>
+                <strong>Combine manual prose with generated files</strong>
+                <span class="accent">Hybrid setup() →</span>
               </div>
-              <p>Compile compact Markdown directly from passing unit tests instead of maintaining prose by hand.</p>
+              <p>Keep hand-written sections in <code>AGENTS.md</code> and generate companion API references like <code>references/api.md</code> from tests.</p>
             </a>
-            <a href="/docs/proof/" class="more-mode-card">
+            <a href="/docs/generate/#deterministic-mcp-server-inspection-skillunitinspect-mcp" class="more-mode-card">
               <div class="more-mode-head">
-                <strong>Shared docs for Skill + MCP</strong>
-                <span class="accent">Write once →</span>
+                <strong>Sync live MCP tool catalogs</strong>
+                <span class="accent">inspectMcp() →</span>
               </div>
-              <p>Generate reference files once from tests and import the exact same <code>.md</code> files into your MCP server.</p>
+              <p>Connect to your local stdio MCP server inside a test and keep tool tables and schemas in sync deterministically.</p>
             </a>
           </div>
 
@@ -598,439 +596,138 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
           </div>
         </section>
 
-        <section id="evals" class="section" data-tabs>
-          <p class="eyebrow">03 · guidelines &amp; mcp</p>
-          <h2>Cut dead rules and test MCP tool routing.</h2>
+        <section id="hybrid" class="section" data-tabs>
+          <p class="eyebrow">03 · hybrid docs</p>
+          <h2>Write prose, generate APIs, and test them together.</h2>
           <p class="section-lead">
-            For prose guidelines and MCP tool descriptions that unit tests cannot check, run closed
-            multiple-choice checks and use <code>--baseline</code> to flag redundant rules.
+            Start with one check in <code>AGENTS.md</code> or <code>SKILL.md</code>, then combine
+            Verify, Sync, and Generate in the same file alongside standalone <code>setup()</code>
+            reference files, with no model keys.
           </p>
 
           <div
             class="mode-tablist"
             role="tablist"
             focusgroup="tablist nomemory"
-            aria-label="Decision model checks"
+            aria-label="Hybrid authoring modes"
           >
             <button
               type="button"
               role="tab"
-              id="eval-mode-prose"
+              id="hybrid-mode-verify"
               class="mode-tab"
               aria-selected="true"
               focusgroupstart
-              data-tab="prose"
+              data-tab="verify"
             >
-              Prose rules &amp; --baseline
+              Verify prose
             </button>
             <button
               type="button"
               role="tab"
-              id="eval-mode-mcp"
+              id="hybrid-mode-sync"
               class="mode-tab"
               aria-selected="false"
-              data-tab="mcp"
+              data-tab="sync"
             >
-              MCP tool routing
+              Sync values &amp; examples
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="hybrid-mode-generate"
+              class="mode-tab"
+              aria-selected="false"
+              data-tab="generate"
+            >
+              Generate sections &amp; files
             </button>
           </div>
 
           <div class="tab-panels-stack">
-            <div role="tabpanel" aria-labelledby="eval-mode-prose" data-tabpanel="prose">
+            <div role="tabpanel" aria-labelledby="hybrid-mode-verify" data-tabpanel="verify">
               <div class="mode-panel-inner">
-                <div class="eval-story" data-eval-step="1">
-            <div class="eval-steps" role="tablist" aria-label="Guideline check examples">
-              <button
-                type="button"
-                role="tab"
-                class="eval-step"
-                data-eval-btn="1"
-                aria-selected="true"
-              >
-                <span class="eval-step-num">1</span>
-                <span>Vague rule (fails)</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                class="eval-step"
-                data-eval-btn="2"
-                aria-selected="false"
-              >
-                <span class="eval-step-num">2</span>
-                <span>Clear rule (passes)</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                class="eval-step"
-                data-eval-btn="3"
-                aria-selected="false"
-              >
-                <span class="eval-step-num">3</span>
-                <span>Without vs. with skill</span>
-              </button>
-            </div>
-
-            <div class="eval-pair">
-              <div class="code-card eval-doc-card">
-                <div class="code-header demo-card-header">
-                  <span>SKILL.md</span>
-                  <span class="demo-badge">
-                    <span class="eval-doc-b1 err">✗ Too vague</span>
-                    <span class="eval-doc-b2 accent">✓ Clear rule</span>
-                    <span class="eval-doc-b3 accent">skillunit test --baseline</span>
-                  </span>
-                </div>
-                <div class="demo-stack eval-doc-stack">
-                  <div class="demo-stack-pane eval-doc-p1">
-                    <pre class="code-body eval-md-pre"><span class="hl-heading">## Retries</span>
-
-<span class="eval-hl eval-hl-err"><span class="demo-diff-err">!</span>Think about whether `retry` suits the HTTP method before adding it.</span></pre>
-                    <p class="eval-note">
-                      Never says whether <code>PUT</code> is safe to retry.
-                    </p>
+                <p class="mode-panel-note">
+                  Keep every word hand-written. Assert symbols, URLs, tables, or code spans with
+                  <code>u.section</code> so refactors break the test without rewriting prose.
+                </p>
+                <div class="code-card">
+                  <div class="code-header demo-card-header">
+                    <span>agents.skill.test.ts</span>
+                    <span class="demo-badge accent">Verify · read-only</span>
                   </div>
-                  <div class="demo-stack-pane eval-doc-p2">
-                    <pre class="code-body eval-md-pre"><span class="hl-heading">## Retries</span>
-
-<span class="eval-hl eval-hl-ok"><span class="demo-diff-plus">+</span>Pass `retry` only to `GET`, `HEAD`, `PUT`, and `DELETE`. Leave it off `POST` and `PATCH`.</span></pre>
-                  </div>
-                  <div class="demo-stack-pane eval-doc-p3">
-                    <div class="eval-compare-docs">
-                      <div class="eval-mini-doc eval-mini-empty">
-                        <span class="eval-mini-label">Run A: without SKILL.md</span>
-                        <p>No skill file sent; general knowledge only.</p>
-                      </div>
-                      <div class="eval-mini-doc eval-mini-with">
-                        <span class="eval-mini-label accent">Run B: with your SKILL.md</span>
-                        <p><code>Pass retry only to GET, HEAD, PUT, and DELETE...</code></p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="code-card eval-result-card">
-                <div class="code-header demo-card-header">
-                  <span>Model verdict</span>
-                  <span class="demo-badge">
-                    <span class="eval-res-b1 err">✗ Failed</span>
-                    <span class="eval-res-b2 accent">✓ Passed</span>
-                    <span class="eval-res-b3 accent">+86% lift from skill</span>
-                  </span>
-                </div>
-
-                <div class="eval-scenario">
-                  <p>
-                    <strong>Scenario:</strong> Updating a settings document with <code>tf.put</code>, and the API returns <code>503</code>.
-                  </p>
-                  <p>
-                    <strong>Question:</strong> Should the agent pass <code>retry</code>?
-                  </p>
-                </div>
-
-                <div class="demo-stack eval-bars-stack">
-                  <div class="demo-stack-pane eval-res-p1">
-                    <div class="prob-list">
-                      <div class="prob-row prob-err">
-                        <div class="prob-meta">
-                          <span>Not clear from docs <span class="prob-tag">picked</span></span>
-                          <strong>62%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.62"></span></div>
-                      </div>
-                      <div class="prob-row">
-                        <div class="prob-meta">
-                          <span>Pass <code>retry</code> <span class="prob-tag prob-tag-exp">expected</span></span>
-                          <strong>26%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.26"></span></div>
-                      </div>
-                      <div class="prob-row">
-                        <div class="prob-meta">
-                          <span>Leave <code>retry</code> off</span>
-                          <strong>12%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.12"></span></div>
-                      </div>
-                    </div>
-                    <p class="eval-verdict err">
-                      ✗ CI fails: unclear whether <code>PUT</code> can be retried.
-                    </p>
-                  </div>
-
-                  <div class="demo-stack-pane eval-res-p2">
-                    <div class="prob-list">
-                      <div class="prob-row prob-ok">
-                        <div class="prob-meta">
-                          <span>Pass <code>retry</code> <span class="prob-tag prob-tag-ok">expected · picked</span></span>
-                          <strong>97%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.97"></span></div>
-                      </div>
-                      <div class="prob-row">
-                        <div class="prob-meta">
-                          <span>Not clear from docs</span>
-                          <strong>2%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.02"></span></div>
-                      </div>
-                      <div class="prob-row">
-                        <div class="prob-meta">
-                          <span>Leave <code>retry</code> off</span>
-                          <strong>1%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.01"></span></div>
-                      </div>
-                    </div>
-                    <p class="eval-verdict accent">
-                      ✓ Passed: picked <code>Pass retry</code> (97%).
-                    </p>
-                  </div>
-
-                  <div class="demo-stack-pane eval-res-p3">
-                    <div class="prob-list">
-                      <div class="prob-row prob-warn">
-                        <div class="prob-meta">
-                          <span>Without your <code>SKILL.md</code></span>
-                          <strong>11%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.11"></span></div>
-                      </div>
-                      <div class="prob-row prob-ok">
-                        <div class="prob-meta">
-                          <span>With your <code>SKILL.md</code> <span class="prob-tag prob-tag-ok">+86% lift</span></span>
-                          <strong>97%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.97"></span></div>
-                      </div>
-                    </div>
-                    <p class="eval-verdict eval-verdict-muted">
-                      Rules that already pass without your skill are flagged as redundant.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <details class="eval-code-toggle">
-              <summary>See the test code behind this check</summary>
-              <div class="code-card eval-code-card">
-                <pre class="code-body"><span class="hl-bright">ask</span>(<span class="hl-str">'put-may-retry'</span>, &#123;
-  file: <span class="hl-str">'SKILL.md'</span>,
-  scenario: <span class="hl-str">'Updating a settings document with `tf.put`, and the API returns 503.'</span>,
-  question: <span class="hl-str">'Should the agent pass `retry`?'</span>,
-  options: &#123; retry: <span class="hl-str">'Pass retry'</span>, <span class="hl-str">'no-retry'</span>: <span class="hl-str">'Leave retry off'</span> &#125;,
-  expect: <span class="hl-str">'retry'</span>,
+                  <pre class="code-body"><span class="hl-bright">unit</span>(<span class="hl-str">'when-to-use'</span>, &#123; target: <span class="hl-str">'./AGENTS.md#when-to-use-the-sdk'</span> &#125;, (u) =&gt; &#123;
+  expect(u.section.codes()).toContain(<span class="hl-str">'createClient()'</span>);
+  expect(u.section.table(<span class="hl-str">'Export'</span>)).toEqual(Object.keys(PUBLIC_EXPORTS));
 &#125;);</pre>
-              </div>
-            </details>
                 </div>
               </div>
             </div>
 
             <div
               role="tabpanel"
-              aria-labelledby="eval-mode-mcp"
-              data-tabpanel="mcp"
+              aria-labelledby="hybrid-mode-sync"
+              data-tabpanel="sync"
               hidden="until-found"
             >
               <div class="mode-panel-inner">
                 <p class="mode-panel-note">
-                  Reads live instructions and <code>tools/list</code> schemas from your local MCP
-                  server without executing any tool.
+                  Update only the value, table column, or executed <code>#region</code> code block
+                  in place while preserving human advice byte for byte.
                 </p>
-                <div class="eval-story" data-eval-step="1">
-            <div class="eval-steps" role="tablist" aria-label="MCP tool routing examples">
-              <button
-                type="button"
-                role="tab"
-                class="eval-step"
-                data-eval-btn="1"
-                aria-selected="true"
-              >
-                <span class="eval-step-num">1</span>
-                <span>Overlapping descriptions (fails)</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                class="eval-step"
-                data-eval-btn="2"
-                aria-selected="false"
-              >
-                <span class="eval-step-num">2</span>
-                <span>Clear boundaries (passes)</span>
-              </button>
-            </div>
-
-            <div class="eval-pair">
-              <div class="code-card eval-doc-card">
-                <div class="code-header demo-card-header">
-                  <span>Catalog MCP · tools/list</span>
-                  <span class="demo-badge">
-                    <span class="eval-doc-b1 err">✗ Overlapping tool</span>
-                    <span class="eval-doc-b2 accent">✓ Clear boundaries</span>
-                  </span>
-                </div>
-                <div class="demo-stack eval-doc-stack">
-                  <div class="demo-stack-pane eval-doc-p1">
-                    <div class="mcp-tool-list">
-                      <div class="mcp-tool-item">
-                        <code>catalog_search</code>
-                        <p>"Search documents by title and return matching <code>docId</code>s."</p>
-                      </div>
-                      <div class="mcp-tool-item mcp-tool-err">
-                        <code>catalog_open</code>
-                        <p><span class="demo-diff-err">!</span>"Open a document by ID or title."</p>
-                      </div>
-                      <div class="mcp-tool-item">
-                        <code>catalog_update</code>
-                        <p>"Update a document by <code>docId</code>."</p>
-                      </div>
-                    </div>
-                    <p class="eval-note">
-                      <code>catalog_open</code> mentions "or title", but its schema only accepts <code>docId</code>.
-                    </p>
+                <div class="code-card">
+                  <div class="code-header demo-card-header">
+                    <span>agents.skill.test.ts</span>
+                    <span class="demo-badge accent">Sync · in-place</span>
                   </div>
-
-                  <div class="demo-stack-pane eval-doc-p2">
-                    <div class="mcp-tool-list">
-                      <div class="mcp-tool-item">
-                        <code>catalog_search</code>
-                        <p>"Search documents by title and return matching <code>docId</code>s."</p>
-                      </div>
-                      <div class="mcp-tool-item mcp-tool-ok">
-                        <code>catalog_open</code>
-                        <p><span class="demo-diff-plus">+</span>"Open a document by exact <code>docId</code> returned by <code>catalog_search</code>."</p>
-                      </div>
-                      <div class="mcp-tool-item">
-                        <code>catalog_update</code>
-                        <p>"Update a document by <code>docId</code>."</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="code-card eval-result-card">
-                <div class="code-header demo-card-header">
-                  <span>Tool verdict</span>
-                  <span class="demo-badge">
-                    <span class="eval-res-b1 err">✗ Wrong tool picked</span>
-                    <span class="eval-res-b2 accent">✓ Right tool picked</span>
-                  </span>
-                </div>
-
-                <div class="eval-scenario">
-                  <p>
-                    <strong>Scenario:</strong> The user asks to open "Q3 Revenue" and has no document ID yet.
-                  </p>
-                  <p>
-                    <strong>Question:</strong> Which tool should the agent call first?
-                  </p>
-                </div>
-
-                <div class="demo-stack eval-bars-stack">
-                  <div class="demo-stack-pane eval-res-p1">
-                    <div class="prob-list">
-                      <div class="prob-row prob-err">
-                        <div class="prob-meta">
-                          <span><code>catalog_open</code> <span class="prob-tag">picked · wrong</span></span>
-                          <strong>61%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.61"></span></div>
-                      </div>
-                      <div class="prob-row">
-                        <div class="prob-meta">
-                          <span><code>catalog_search</code> <span class="prob-tag prob-tag-exp">expected</span></span>
-                          <strong>34%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.34"></span></div>
-                      </div>
-                      <div class="prob-row">
-                        <div class="prob-meta">
-                          <span><code>catalog_update</code></span>
-                          <strong>5%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.05"></span></div>
-                      </div>
-                    </div>
-                    <p class="eval-verdict err">
-                      ✗ CI fails: picks <code>catalog_open</code> without a <code>docId</code>.
-                    </p>
-                  </div>
-
-                  <div class="demo-stack-pane eval-res-p2">
-                    <div class="prob-list">
-                      <div class="prob-row prob-ok">
-                        <div class="prob-meta">
-                          <span><code>catalog_search</code> <span class="prob-tag prob-tag-ok">expected · picked</span></span>
-                          <strong>96%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.96"></span></div>
-                      </div>
-                      <div class="prob-row">
-                        <div class="prob-meta">
-                          <span><code>catalog_open</code></span>
-                          <strong>3%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.03"></span></div>
-                      </div>
-                      <div class="prob-row">
-                        <div class="prob-meta">
-                          <span><code>catalog_update</code></span>
-                          <strong>1%</strong>
-                        </div>
-                        <div class="prob-track"><span class="prob-fill" style="--p: 0.01"></span></div>
-                      </div>
-                    </div>
-                    <p class="eval-verdict accent">
-                      ✓ Passed: picks <code>catalog_search</code> first (96%).
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <details class="eval-code-toggle">
-              <summary>See the test code behind this MCP check</summary>
-              <div class="code-card eval-code-card">
-                <pre class="code-body"><span class="hl-bright">import</span> &#123; ask &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/vitest'</span>;
-<span class="hl-bright">import</span> &#123; inspectMcp &#125; <span class="hl-bright">from</span> <span class="hl-str">'skillunit/inspect-mcp'</span>;
-
-<span class="hl-bright">ask</span>(<span class="hl-str">'lookup-by-title'</span>, &#123;
-  label: <span class="hl-str">'Catalog MCP'</span>,
-  state: () =&gt; inspectMcp(&#123; command: process.execPath, args: [<span class="hl-str">'dist/mcp-server.js'</span>] &#125;),
-  scenario: <span class="hl-str">'The user asks to open "Q3 Revenue" and does not have a document ID yet.'</span>,
-  question: <span class="hl-str">'Which tool should the agent call first?'</span>,
-  options: &#123; search: <span class="hl-str">'catalog_search'</span>, open: <span class="hl-str">'catalog_open'</span>, update: <span class="hl-str">'catalog_update'</span> &#125;,
-  expect: <span class="hl-str">'search'</span>,
+                  <pre class="code-body"><span class="hl-bright">unit</span>(<span class="hl-str">'quick-example'</span>, &#123; target: <span class="hl-str">'./AGENTS.md#examples'</span> &#125;, <span class="hl-bright">async</span> (u) =&gt; &#123;
+  <span class="muted">// #region skill:quick-example</span>
+  <span class="hl-bright">const</span> client = createClient(&#123; retries: DEFAULT_RETRIES &#125;);
+  <span class="hl-bright">await</span> client.ping();
+  <span class="muted">// #endregion</span>
+  expect(client.retries).toBe(DEFAULT_RETRIES);
+  u.syncRegion(&#123; lang: <span class="hl-str">'ts'</span> &#125;);
 &#125;);</pre>
+                </div>
               </div>
-            </details>
+            </div>
+
+            <div
+              role="tabpanel"
+              aria-labelledby="hybrid-mode-generate"
+              data-tabpanel="generate"
+              hidden="until-found"
+            >
+              <div class="mode-panel-inner">
+                <p class="mode-panel-note">
+                  Own an entire <code>## Public API</code> section beside manual prose, or compile a
+                  standalone <code>references/api.md</code> file with <code>setup()</code> in the
+                  same batch check.
+                </p>
+                <div class="code-card">
+                  <div class="code-header demo-card-header">
+                    <span>agents.skill.test.ts</span>
+                    <span class="demo-badge accent">Generate · section + standalone file</span>
+                  </div>
+                  <pre class="code-body"><span class="muted">// Generate one section inside manual AGENTS.md</span>
+<span class="hl-bright">unit</span>(<span class="hl-str">'public-api'</span>, &#123; target: <span class="hl-str">'./AGENTS.md#public-api'</span> &#125;, (u) =&gt; &#123;
+  u.table(&#123; headers: [<span class="hl-str">'Export'</span>, <span class="hl-str">'Kind'</span>], rows: PUBLIC_EXPORTS &#125;);
+&#125;);
+
+<span class="muted">// Generate a whole companion file alongside AGENTS.md</span>
+<span class="hl-bright">setup</span>(<span class="hl-str">'api-ref'</span>, &#123;
+  file: <span class="hl-str">'references/api.md'</span>,
+  title: <span class="hl-str">'Acme SDK API Reference'</span>,
+  description: <span class="hl-str">'Generated from public exports.'</span>,
+&#125;);</pre>
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="section-works" aria-label="Supported decision models">
-            <span class="works-label">DECISION MODELS</span>
-            <div class="logos-grid">
-              {models.map((model) => (
-                <a href={model.href} class="tool-chip" title={`SkillUnit with ${model.name}`}>
-                  <img
-                    src={model.logo}
-                    alt=""
-                    width={model.width}
-                    height={model.height}
-                    aria-hidden="true"
-                  />
-                  <span>{model.name}</span>
-                </a>
-              ))}
-            </div>
+          <div class="bench-footer bench-footer-end">
+            <a href="/docs/targets/" class="bench-link">Verify &amp; Sync guide →</a>
+            <a href="/docs/generate/" class="bench-link">Generate &amp; Hybrid guide →</a>
           </div>
         </section>
 
@@ -2098,6 +1795,15 @@ Pipe `--stdout` into `jq` when filtering large tables.</pre>
     max-width: 1200px;
     margin: 0 auto;
     padding: 0 24px 40px;
+  }
+
+  .bench-strip-title {
+    margin: 0 0 20px;
+    font-size: clamp(1.2rem, 2.1vw, 1.5rem);
+    line-height: 1.35;
+    max-width: none;
+    width: 100%;
+    color: #E7ECE8;
   }
 
   .bench-strip-inner {

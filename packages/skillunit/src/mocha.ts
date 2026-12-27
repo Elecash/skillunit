@@ -18,7 +18,7 @@ export interface MochaContext {
   [key: string]: any;
 }
 
-export const { unit, ask, setup } = createUnit<MochaContext>(
+export const { unit, setup } = createUnit<MochaContext>(
   globalIt('mocha', (g) => ({ it: g.it, skip: g.it?.skip, only: g.it?.only })),
   {
     ...nodeUnitOptions(),
@@ -40,4 +40,4 @@ export const { unit, ask, setup } = createUnit<MochaContext>(
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';
-export type { AskSpec, SetupSpec, UnitContext, UnitQuestion, UnitSpec } from './unit/index.js';
+export type { SetupSpec, UnitContext, UnitSpec } from './unit/index.js';

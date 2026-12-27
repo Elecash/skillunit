@@ -19,48 +19,35 @@ function project(): string {
 afterAll(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true })));
 
 describe('init', () => {
-  it('writes the settings at the project root, pointing at the skill folder', () => {
+  it('writes flat skillunit.yaml at the project root pointing at the skill folder', () => {
     const root = project();
     expect(init('skills/my-skill', root)).toEqual([
       'created skillunit.yaml',
-      "next: in a test, declare each file of the skill with `setup()` and each unit with `unit()`, after `import { ask, setup, unit } from 'skillunit/vitest'`, and set `proof.run` in skillunit.yaml to the command that runs those tests",
-      'then: run `skillunit proof --write` to build ./skills/my-skill, and `skillunit check` to check it',
+      "next: verify or sync sections in existing Markdown with `unit(id, { target: './SKILL.md#section' }, ...)`, or generate full reference files with `setup()` after `import { setup, unit } from 'skillunit/vitest'`",
+      'then: run `skillunit check --dry-run` to preview Markdown diffs, `skillunit check --write` to apply them, and `skillunit check` in CI',
     ]);
-    expect(existsSync(join(root, 'specs'))).toBe(false);
     expect(existsSync(join(root, 'skills', 'my-skill', 'skillunit.yaml'))).toBe(false);
     const config = loadConfig(join(root, 'skillunit.yaml'));
     expect(config.skill).toBe(join(root, 'skills', 'my-skill'));
     expect(config.configDir).toBe(root);
-    // Building the skill from the tests is there to turn on, commented out.
-    expect(config.proof).toBeUndefined();
+    expect(config.proof.run).toBe(suggestedRun(false));
     const text = readFileSync(join(root, 'skillunit.yaml'), 'utf8');
-    expect(text).toContain('\n# proof: { run: "npx vitest run skill.test" }   # the test files that declare them: *.skill.test.ts\n');
-    expect(text).not.toContain('source');
-    expect(text).not.toContain('specs');
+    expect(text).toContain(`run: "${suggestedRun(false)}"`);
+    expect(text).not.toContain('proof:');
+    expect(text).not.toContain('model:');
   });
 
-  it('with a tsconfig.json, the proof.run it suggests type-checks before the tests', () => {
+  it('with a tsconfig.json, the suggested run type-checks before the tests', () => {
     const root = project();
     writeFileSync(join(root, 'tsconfig.json'), '{}\n');
     init('skills/my-skill', root);
-    expect(readFileSync(join(root, 'skillunit.yaml'), 'utf8')).toContain('\n# proof: { run: "npx tsc --noEmit && npx vitest run skill.test" }   # the type-check, then the test files that declare them: *.skill.test.ts\n');
+    expect(readFileSync(join(root, 'skillunit.yaml'), 'utf8')).toContain(`run: "${suggestedRun(true)}"`);
   });
 
   it('with no folder, the skill is the current folder', () => {
     const root = project();
     init('.', root);
-    expect(readFileSync(join(root, 'skillunit.yaml'), 'utf8')).toMatch(/^skill: \. +# folder with SKILL\.md$/m);
-  });
-
-  it('with no SKILL.md, says so, and gives the same steps, which build it', () => {
-    const root = project();
-    const out = init('skills/other', root);
-    expect(out).toEqual([
-      'created skillunit.yaml',
-      'there is no SKILL.md in ./skills/other yet: the steps below build it from your tests',
-      "next: in a test, declare each file of the skill with `setup()` and each unit with `unit()`, after `import { ask, setup, unit } from 'skillunit/vitest'`, and set `proof.run` in skillunit.yaml to the command that runs those tests",
-      'then: run `skillunit proof --write` to build ./skills/other, and `skillunit check` to check it',
-    ]);
+    expect(readFileSync(join(root, 'skillunit.yaml'), 'utf8')).toMatch(/^skill: \. +# base folder/m);
   });
 
   it('with no package.json, points at the JSON contract for a test in another runner or language', () => {
@@ -70,7 +57,6 @@ describe('init', () => {
   });
 
   describe('the runner, from the `devDependencies` of package.json', () => {
-    /** What `init` prints and writes in a project whose `package.json` is `text`. */
     const inProject = (text: string) => {
       const root = project();
       writeFileSync(join(root, 'package.json'), text);
@@ -82,9 +68,9 @@ describe('init', () => {
 
     it.each(RUNNERS.flatMap((r) => r.packages.map((name) => [name, r] as const)))('%s: the import of its entry, and its command', (name, runner) => {
       const { out, next, yaml } = having('typescript', name);
-      expect(next).toContain(`with \`unit()\`, after \`import { ask, setup, unit } from 'skillunit/${runner.entry}'\`, and set`);
+      expect(next).toContain(`after \`import { setup, unit } from 'skillunit/${runner.entry}'\``);
       expect(out.join('\n')).not.toContain(RUNNERS_DOC);
-      expect(yaml).toContain(`# proof: { run: "${suggestedRun(false, runner)}" }   # the test file`);
+      expect(yaml).toContain(`run: "${suggestedRun(false, runner)}"`);
       expect(yaml).toContain(runner.run(runner.file));
       expect(out.some((l) => l.includes('`skillunit/cypress/plugin`'))).toBe(runner.entry === 'cypress');
     });
@@ -95,7 +81,7 @@ describe('init', () => {
 
     it('several runners: the table, with their names, and no import', () => {
       const { out, next } = having('jest', 'cypress');
-      expect(next).toContain('with `unit()`, from the entry of the runner that runs it, and set');
+      expect(next).toContain('from the entry of the runner that runs it');
       expect(out).toContain(`${entries} (the \`devDependencies\` here have Jest and Cypress)`);
       expect(out.join('\n')).not.toContain('import {');
     });

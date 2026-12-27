@@ -63,7 +63,7 @@ globals.Cypress?.on('log:added', ({ name }) => {
   if (name === 'assert') assertions++;
 });
 
-export const { unit, ask, setup } = createUnit<CypressContext>(
+export const { unit, setup } = createUnit<CypressContext>(
   globalIt('cypress', (g) => ({ it: g.it, skip: g.it?.skip, only: g.it?.only })),
   {
     write: (record, key) => keep(record, key, false),
@@ -145,4 +145,4 @@ async function placesOf(stack: string | undefined): Promise<SourceLine[]> {
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';
-export type { AskSpec, SetupSpec, UnitContext, UnitQuestion, UnitSpec } from './unit/index.js';
+export type { SetupSpec, UnitContext, UnitSpec } from './unit/index.js';

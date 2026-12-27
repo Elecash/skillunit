@@ -1,10 +1,10 @@
 ---
 title: "Example: tinyfetch SKILL.md Built from Tests"
-description: "See a complete SKILL.md agent skill compiled by SkillUnit from Vitest unit tests, including type-checked option names, live constants, code regions, and decision questions."
+description: "See a complete SKILL.md agent skill compiled by SkillUnit from Vitest unit tests, including type-checked option names, live constants, and executable code regions."
 editUrl: "https://github.com/Elecash/skillunit/edit/main/site/src/content/docs/docs/example.md"
 ---
 
-[tinyfetch](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch) is a small TypeScript HTTP client included in the SkillUnit repository. Its entire `skill/` directory (`SKILL.md` and `features/*.md`) is compiled directly from its Vitest test suite.
+[tinyfetch](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch) is a small TypeScript HTTP client included in the SkillUnit repository. Its `skill/` directory (`SKILL.md` and `features/*.md`) is compiled from its Vitest test suite.
 
 ## 1. The test that declares a skill file
 
@@ -64,7 +64,7 @@ unit(
 
 ## 2. The generated `SKILL.md` index
 
-The [index test](https://github.com/Elecash/skillunit/blob/main/apps/tinyfetch/src/skill/index.test.ts) declares the root `SKILL.md` and its frontmatter. Running `npx skillunit proof --write` builds the index. This excerpt shows how the `when` text from each feature becomes a row in the routing table.
+The [index test](https://github.com/Elecash/skillunit/blob/main/apps/tinyfetch/src/skill/index.test.ts) declares the root `SKILL.md` and its frontmatter. Running `npx skillunit check --write` builds the index. This excerpt shows how the `when` text from each feature becomes a row in the routing table.
 
 ````markdown
 ---
@@ -132,19 +132,19 @@ Do: pass `retry` only to GET, HEAD, PUT and DELETE, which a server can receive t
 
 ## Try breaking it locally
 
-Clone the repository and run `skillunit check --dry-run` (no API key needed):
+Clone the repository and run `skillunit check` (offline, zero API keys):
 
 ```sh
 git clone https://github.com/Elecash/skillunit
 cd skillunit
 npm ci
-npx nx build skillunit
+npm run build -w skillunit
 cd apps/tinyfetch
-npx skillunit check --dry-run
+npx skillunit check
 ```
 
-To see the check fail, change `DEFAULT_RETRY_DELAY` in `src/retry.ts` in the clone and rerun `npx skillunit check --dry-run`. The test reads the new value and SkillUnit reports the outdated one in `features/retries.md`.
+To see the check fail and preview the exact unified diff, change `DEFAULT_RETRY_DELAY` in `src/retry.ts` in the clone and rerun `npx skillunit check --dry-run`. The test reads the new value and SkillUnit reports the outdated one in `features/retries.md`.
 
 Browse the full source and generated skill on GitHub:
-- [apps/tinyfetch/src/skill](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch/src/skill) — the Vitest skill tests
-- [apps/tinyfetch/skill](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch/skill) — the generated `SKILL.md` folder
+- [apps/tinyfetch/src/skill](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch/src/skill): the Vitest skill tests
+- [apps/tinyfetch/skill](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch/skill): the generated `SKILL.md` folder

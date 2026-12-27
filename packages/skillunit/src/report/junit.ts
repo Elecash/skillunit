@@ -1,11 +1,10 @@
 /**
- * JUnit XML, for CI systems that show test results from it. One suite per layer: proof has one
- * case per unit (and one per finding about no unit), and test one suite per request with one
- * case per test. Borderline verdicts carry a `borderline` property.
+ * JUnit XML reporter for CI systems: one `check` testsuite with one testcase per unit and per
+ * file/config-level finding.
  */
 import { join } from 'node:path';
 import type { Problem } from '../problems.js';
-import { buildChange, gotLine, shown, unitOrigin, withOrigin } from './text.js';
+import { buildChange, shown, withOrigin } from './text.js';
 import type { CheckReport, ReportOptions } from './types.js';
 
 interface Case {
@@ -28,10 +27,10 @@ export function junit(report: CheckReport, options: ReportOptions): string {
 
   if (report.proof) {
     const { proof } = report;
-    const base = proof.skill || proof.project || options.cwd;
+    const base = proof.skill || options.cwd;
     const cases: Case[] = proof.units.map((u) => {
       const from = `${shown(join(base, u.test.file), options)}:${u.test.line}`;
-      const c: Case = { name: u.id, classname: `proof.${shown(join(base, u.file), options)}`, properties: { from: u.from, state: u.state, origin: from } };
+      const c: Case = { name: u.id, classname: `check.${shown(join(base, u.file), options)}`, properties: { from: u.from, state: u.state, origin: from } };
       const mine = proof.problems.filter((p) => p.unit === u.id);
       const errors = mine.filter((p) => p.severity === 'error');
       const warnings = mine.filter((p) => p.severity === 'warning');
@@ -39,41 +38,15 @@ export function junit(report: CheckReport, options: ReportOptions): string {
       if (warnings.length) c.out = warnings.map((p) => `warning: ${line(base, p)}`).join('\n');
       return c;
     });
-    // Findings about no unit: a file of the skill, a record, the settings.
     for (const p of proof.problems.filter((p) => !p.unit)) {
-      const c: Case = { name: `${shown(join(base, p.file), options)}:${p.line}`, classname: 'proof' };
+      const c: Case = { name: `${shown(join(base, p.file), options)}:${p.line}`, classname: 'check' };
       if (p.severity === 'error') c.failure = line(base, p);
       else c.out = `warning: ${line(base, p)}`;
       cases.push(c);
     }
     const change = buildChange(proof, options);
-    if (change) cases.push({ name: shown(base, options), classname: 'proof', out: change });
-    suites.push({ name: 'proof', cases });
-  }
-
-  if (report.test) {
-    const { test } = report;
-    const declared = (d: { file: string; line: number } | undefined) => (d ? `${shown(d.file, options)}:${d.line}` : 'test');
-    if (test.problems.length) {
-      const cases: Case[] = test.problems.map((p) => ({ name: p.id ?? '(questions)', classname: declared(p.declared), error: p.message }));
-      suites.push({ name: 'test questions', cases });
-    }
-    for (const r of test.requests) {
-      const name = r.state ? r.file : shown(join(test.skill || options.cwd, r.file), options);
-      const cases: Case[] = r.verdicts.map((v) => {
-        const c: Case = { name: v.id, classname: declared(v.declared) };
-        const got = gotLine(v, report);
-        const origin = unitOrigin(report, v.unit, options);
-        if (!v.pass) c.failure = `${got}\nscenario: ${v.scenario}\nquestion: ${v.question}${origin ? `\n${origin}` : ''}`;
-        if (v.borderline) {
-          c.properties = { borderline: 'true' };
-          if (v.pass) c.out = `borderline: ${got}`;
-        }
-        return c;
-      });
-      if (r.error) for (const q of r.questions ?? []) cases.push({ name: q.id, classname: declared(q.declared), error: r.error });
-      suites.push({ name: `test ${name}`, cases });
-    }
+    if (change) cases.push({ name: shown(base, options), classname: 'check', out: change });
+    suites.push({ name: 'check', cases });
   }
 
   const count = (cases: Case[], key: 'failure' | 'error') => cases.filter((c) => c[key] !== undefined).length;

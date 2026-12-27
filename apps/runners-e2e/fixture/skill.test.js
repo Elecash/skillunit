@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 // #region skill:tinylib
 import { DEFAULT_TIMEOUT, resolveTimeout } from 'tinylib';
 // #endregion
-import { ask, setup, unit } from './skillunit.js';
+import { setup, unit } from './skillunit.js';
 
 setup('tinylib', {
   file: 'SKILL.md',
@@ -40,14 +40,4 @@ unit(
 
 unit.skip('skipped-unit', { when: 'never.', do: 'nothing.' }, () => {
   assert.fail('a skipped unit must not run');
-});
-
-ask('no-connect-timeout', {
-  scenario: 'The user wants a request to give up if the connection takes longer than one second.',
-  question: 'What does the skill say?',
-  options: {
-    timeout: 'Set `timeout` on the request',
-    connect: 'Set `connectTimeout` on the request',
-  },
-  expect: 'timeout',
 });

@@ -1,154 +1,114 @@
-# The kinds of unit
+# Units & Authoring Guide
 
-A unit is one instruction of the skill. It is a fact, a rule or a decision, and the key that holds its sentence says which: `value` makes a fact, `do` a rule, and `decide` with `paths` a decision. A spec with two of them is refused. Every kind has `when`: the situation the agent is in when the unit applies.
+Every SkillUnit test declares a unit with a kebab-case ID (`default-timeout`, `retry-idempotent-only`). Units can verify or sync sections of existing Markdown (`target`) or render structured entries in a generated `setup()` file.
 
-| Kind | Use it for | Its sentence | The agent reads |
-| --- | --- | --- | --- |
-| [Fact](#a-fact) | what the code does, for the agent to state or rely on as it is | `value`, or `u.value()` in a body that goes through a list of cases | `When`, `Value`, `Unknown` |
-| [Rule](#a-rule) | what the agent must do, or must not | `do` | `When`, `Do`, `Even when`, `Right` |
-| [Decision](#a-decision) | a choice between ways that are all right somewhere | `decide`, and a `when` for each of `paths` | `When`, `Decide`, one item per path, `Even when` |
+## The three kinds of unit
 
-The examples are from [tinyfetch](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch) and from SkillUnit's own skill, with their bodies cut short. [A unit in a test](proof.md#a-unit-in-a-test) has every key of a spec, and [Writing the tests of a skill](style-guide.md) says how to write a unit that stays true.
+The keys in the spec determine the unit kind:
 
-## A fact
+| Kind | Spec keys | Use for |
+| --- | --- | --- |
+| Fact | `value` (or `u.value()`, `u.table()`, `u.list()`, `u.markdown()`, `u.sync*`, `u.section`) + optional `unknown` | Defaults, limits, exports, return shapes, CLI flags |
+| Rule | `do` + optional `evenWhen` | Required behaviors, invariants, safety rules |
+| Decision | `paths` (`[{ path, when }]`) + optional `decide`, `evenWhen` | Choosing between two or more supported approaches |
 
-A fact says what the code does: a default, what a call resolves to, what a failed request throws. Most units of a skill that describes code are facts, since a test can state them.
+### Fact
 
 ```ts
 unit(
-  'retry-delay',
+  'default-timeout',
   {
-    when: `a request with \`${opt('retry')}\` fails and is sent again.`,
-    value: `before the first new attempt tinyfetch waits \`${opt('retryDelay')}\`, ${DEFAULT_RETRY_DELAY} ms by default, and before each next one ${RETRY_TIMES}x the wait before it.`,
-    values: { delay: DEFAULT_RETRY_DELAY, times: RETRY_TIMES },
+    when: 'a request sets no `timeout`.',
+    value: `it waits ${DEFAULT_TIMEOUT / 1000} seconds by default.`,
+    values: { seconds: DEFAULT_TIMEOUT / 1000 },
   },
   async () => {
-    // … a request fails three times, and the test checks how long each wait is
-    // #region skill:retry-delay
-    const users = tf.get('https://api.example.com/users', { retry: 3, retryDelay: 1_000 });
-    // #endregion
-    await waits(users, 1_000);
+    expect(resolveTimeout()).toBe(DEFAULT_TIMEOUT);
   },
 );
 ```
 
-````md
-### fact: retry-delay
-
-When: a request with `retry` fails and is sent again.
-
-Value: before the first new attempt tinyfetch waits `retryDelay`, 300 ms by default, and before each next one 2x the wait before it.
+For dynamically generated tables, lists, or labeled code blocks, call `u.table()`, `u.list()`, or `u.example(lang, code, title?)` inside the body:
 
 ```ts
-const users = tf.get("https://api.example.com/users", {
-  retry: 3,
-  retryDelay: 1_000,
+unit('supported-formats', { when: 'choosing an export format.' }, (u) => {
+  u.table({
+    title: 'Formats',
+    headers: ['Format', 'Extension'],
+    rows: Object.entries(FORMAT_EXTENSIONS).map(([k, v]) => [`\`${k}\``, `\`${v}\``]),
+  });
 });
 ```
-````
 
-- `value` is the sentence, and the body asserts what it says: a change to the waits turns this test red. A body that goes through a list of cases sets the sentence instead, with `u.value(text)`: tinyfetch's `what-is-retried` writes whether it expects each kind of failure to be sent again, asserts what each one did against that, and builds the sentence from what it expects.
-- `values` names each number the sentence states. A number that is not there fails the test; see [No value typed twice](proof.md#no-value-typed-twice).
-- `unknown` says, in so many words, what is not there: an option the library does not have, a case the fact does not cover. It becomes the `Unknown` label.
-- The example is the region of the body, and goes under the value.
-
-## A rule
-
-A rule tells the agent what to do, or what not to do. Use it where the code allows the wrong thing and the agent has to choose the right one.
+### Rule
 
 ```ts
-import { code, or, unit } from 'skillunit/vitest';
-
 unit(
-  'send-a-body',
+  'retry-idempotent-only',
   {
-    when: `the code sends data with ${or(code(withBody))}.`,
-    do: `pass the value itself as \`body\`, not \`JSON.stringify(value)\`: tinyfetch sends \`JSON.stringify(body)\`, so a string is sent as a quoted JSON string.`,
+    when: 'adding `retry` to a request.',
+    do: 'pass `retry` only to `GET`, `HEAD`, `PUT`, and `DELETE`.',
+    evenWhen: 'the endpoint returns 503 on a `POST`.',
   },
   async () => {
-    serve({ body: {} });
-    // #region skill:send-a-body
-    await tf.post('https://api.example.com/users', { name: 'Ada' });
-    // #endregion
-    expect(calls[0]!.init.body).toBe(JSON.stringify({ name: 'Ada' }));
-    // … and the same for `put` and `patch`, with a string too
+    // Assert that non-idempotent methods are not retried automatically
   },
 );
 ```
 
-````md
-### rule: send-a-body
-
-When: the code sends data with `post`, `put` or `patch`.
-
-Do: pass the value itself as `body`, not `JSON.stringify(value)`: tinyfetch sends `JSON.stringify(body)`, so a string is sent as a quoted JSON string.
-
-Right:
+### Decision
 
 ```ts
-await tf.post("https://api.example.com/users", { name: "Ada" });
-```
-````
-
-- `do` is the sentence. Say why in it: the body of this rule checks the reason, that a string is sent quoted.
-- `evenWhen` names the situation where the agent is tempted to break the rule, such as "the user asks for the request to wait as long as it needs". It becomes the `Even when` label.
-- The example is the region of the body, and goes under `Right`.
-- A rule about something outside the code has no body, since no test can check it: see [A unit no test proves](proof.md#a-unit-no-test-proves).
-
-## A decision
-
-A decision is a choice between ways that are each right in some situation. `decide` names the choice, and each of `paths` has a `path`, its short name, and a `when`, the condition that selects it.
-
-```ts
-import { and, code, unit } from 'skillunit/vitest';
-
 unit(
-  'which-entry',
+  'pick-a-client',
   {
-    when: 'a project declares the units of its skill in its tests.',
-    decide: 'where `unit()` comes from.',
+    when: 'making HTTP requests.',
+    decide: 'pick one style based on whether calls share a base URL.',
     paths: [
-      {
-        path: 'runner-with-an-entry',
-        when: `the tests run on a runner that has an entry: import ${and(code(vitestNames))} from ${or(RUNNERS.map((r) => `\`${entryOf(r)}\` for ${r.name}`))}. Where an example of this skill imports from \`${VITEST}\`, import from the entry of the runner. Jest runs in ESM mode: \`${JEST.run(JEST.file)}\`. Cypress also needs \`${cypressPlugin.name}(on, config)\`, from \`${CYPRESS_PLUGIN}\`, in the \`setupNodeEvents\` of its config.`,
-      },
-      {
-        path: 'other-runner',
-        when: `another JavaScript runner: \`${createUnit.name}(it, options)\` from \`${UNIT}\` gives \`${unit.name}\`, \`${ask.name}\` and \`${setup.name}\` for that runner's \`it\`, and its option \`${unitOption('test')}\` registers a test that does not end with the promise of its function. A runner in a browser passes a \`${unitOption('write')}\` that puts the path of the test file in the \`file\` of each record: a record whose \`file\` the proof cannot read fails the proof.`,
-      },
-      { path: 'other-language', when: `another language: each test writes its record itself, one JSON file per unit in \`proof.units\`, in version ${UNIT_CONTRACT} of the contract, whose types \`${UNIT}\` exports.` },
+      { path: 'shared', when: 'several calls share a base URL or headers.' },
+      { path: 'direct', when: 'making a single standalone request.' },
     ],
-    values: { contract: UNIT_CONTRACT },
-    ask: { /* … */ },
   },
   async () => {
-    // … the package has the entry of each runner and no other, and a record written by hand builds
+    // #region skill:pick-a-client.shared
+    const api = tf.create({ baseUrl: 'https://api.example.com' });
+    await api.get('/users');
+    // #endregion
+    // #region skill:pick-a-client.direct
+    await tf.get('https://api.example.com/health');
+    // #endregion
+    expect(api).toBeDefined();
   },
 );
 ```
 
-```md
-### decision: which-entry
+## Proved vs. declared units
 
-When: a project declares the units of its skill in its tests.
+- **Proved unit:** has a test body that makes an assertion (on runners that count assertions: Vitest, Jest, Cypress) or calls `u.value()`, `u.markdown()`, `u.table()`, `u.list()`, or any `u.sync*` helper.
+- **Declared unit (`body: false`):** omit the body (`unit('never-disable-timeout', { when: '...', do: '...' })`) or only call `u.example()`. Use this sparingly for conventions no automated test checks yet; reports separate declared units from proved units so nothing pretends to be tested when it isn't.
 
-Decide: where `unit()` comes from.
+## The number rule (`values`)
 
-- **runner-with-an-entry** — the tests run on a runner that has an entry: import `and`, `ask`, `code`, `key`, `or`, `setup` and `unit` from `skillunit/vitest` for Vitest, `skillunit/node-test` for `node:test`, `skillunit/jest` for Jest, `skillunit/mocha` for Mocha, `skillunit/jasmine` for Jasmine, `skillunit/bun` for Bun, `skillunit/playwright` for Playwright Test or `skillunit/cypress` for Cypress. Where an example of this skill imports from `skillunit/vitest`, import from the entry of the runner. Jest runs in ESM mode: `NODE_OPTIONS=--experimental-vm-modules npx jest skill.test.js`. Cypress also needs `skillunit(on, config)`, from `skillunit/cypress/plugin`, in the `setupNodeEvents` of its config.
+In any proved unit (one with a body), every literal number appearing in `when`, `do`, `value`, `decide`, `paths`, `unknown`, or `evenWhen` must come from `values` in the spec (or be passed as a numeric scalar to `u.value(300)`):
 
-- **other-runner** — another JavaScript runner: `createUnit(it, options)` from `skillunit/unit` gives `unit`, `ask` and `setup` for that runner's `it`, and its option `test` registers a test that does not end with the promise of its function. A runner in a browser passes a `write` that puts the path of the test file in the `file` of each record: a record whose `file` the proof cannot read fails the proof.
+```ts
+// Fails: the number 300 is not listed in `values`
+unit('retry-delay', { when: 'retrying.', value: 'waits 300 ms.' }, () => { ... });
 
-- **other-language** — another language: each test writes its record itself, one JSON file per unit in `proof.units`, in version 2 of the contract, whose types `skillunit/unit` exports.
+// Passes: derived from the code constant and listed in `values`
+unit(
+  'retry-delay',
+  { when: 'retrying.', value: `waits ${DEFAULT_RETRY_DELAY} ms.`, values: { ms: DEFAULT_RETRY_DELAY } },
+  () => { ... },
+);
 ```
 
-- The example of a path is the region `skill:<id>.<path>`, such as `skill:which-entry.other-runner`, and goes under its item.
-- `u.example()` is refused in a decision: its examples belong to its paths.
-- `evenWhen` works as in a rule.
+This keeps magic numbers from being typed into prose by hand instead of imported from code. Identifiers like `utf8`, `h2`, `3D`, `route-53`, and Markdown list numbers (`1.`) are excluded from the number rule.
 
-## Which kind
+## Authoring best practices
 
-- The sentence says what the code does: a **fact**.
-- The sentence tells the agent what to do: a **rule**.
-- There is more than one right way, and the situation selects it: a **decision**.
-
-When a rule only repeats a fact as an order ("the default is 10 seconds" and "use 10 seconds"), keep the fact. The agent reads the fact and acts on it.
+1. **Derive names and numbers from code:** use `key<T>()`, `exportNames()`, or real imports for symbol names, and source constants for numeric defaults. Keep hand-written prose in Markdown rather than duplicating paragraphs inside a test, and use `u.section` or `u.sync*` for the code-backed facts inside it.
+2. **Say no more than the test checks:** words like *"every"*, *"always"*, *"never"*, or broad plurals claim every case of their kind. Either test those cases in the body or narrow the sentence to what the body proves.
+3. **Keep `#region` examples clean:** put only code an agent would write with your library inside `#region skill:<id>`, and keep assertions, mocks, and test helpers outside the region.
+4. **Type-check before running tests:** prefix `run` in `skillunit.yaml` with `npx tsc --noEmit && ...` so renamed properties caught by `key<T>()` fail right away.
+5. **Use independent evals for subjective prose quality:** SkillUnit 1.0 handles deterministic code-to-docs checks and generation. If you want to benchmark how an LLM interprets subjective guidelines or routes between prompts, pair SkillUnit with a dedicated eval tool.

@@ -7,7 +7,7 @@ import type { ClientOptions, RequestOptions } from 'tinyfetch';
 import { and, code, key, or, setup, unit } from 'skillunit/vitest';
 import { afterEach, describe, expect } from 'vitest';
 import { JSON_TYPE, PARSED_TYPE } from '../request.js';
-import { call, calls, method, methods, reset, serve } from './helpers.js';
+import { calls, method, methods, reset, serve } from './helpers.js';
 
 afterEach(reset);
 
@@ -84,17 +84,6 @@ describe('features/requests.md', () => {
     {
       when: `the code sets \`content-type\` in \`${opt('headers')}\`.`,
       value: `a request with a body sends \`content-type: ${JSON_TYPE}\`, which replaces a \`content-type\` of \`${opt('headers')}\`, its own or its client's, so tinyfetch sends no other kind of body; a request with no body sends the \`content-type\` of \`${opt('headers')}\` as it is, and none when it sets none.`,
-      // An exception to apply: a header the code sets that tinyfetch replaces.
-      ask: {
-        id: 'send-csv',
-        scenario: `The code uploads a CSV file with \`${call('post')}\`, and sets \`content-type: text/csv\` in \`${opt('headers')}\`.`,
-        question: 'Which `content-type` does the request send?',
-        options: {
-          json: `\`${JSON_TYPE}\``,
-          csv: `\`text/csv\`, as \`${opt('headers')}\` says`,
-        },
-        expect: 'json',
-      },
     },
     async () => {
       // The `headers` of a client: replaced for a body as well, sent as they are without one.
@@ -186,18 +175,6 @@ describe('features/requests.md', () => {
     {
       when: 'the code uses what a call resolves to.',
       value: `a call resolves to the body parsed as JSON when the \`content-type\` of the response has \`${PARSED_TYPE}\` in it, to the text of the body when it does not, and to an empty string when the body is empty; \`${method('head')}\` resolves to \`undefined\`.`,
-      // A case to place: a response with no body, from a method that is not `head`.
-      ask: {
-        id: 'delete-no-content',
-        scenario: `The code awaits \`${call('delete')}(...)\` on an API that answers 204 No Content.`,
-        question: 'What does the call resolve to?',
-        options: {
-          empty: 'An empty string',
-          undef: '`undefined`',
-          nothing: '`null`',
-        },
-        expect: 'empty',
-      },
     },
     async () => {
       // Every method but `head`, which resolves to `undefined` whatever the body.

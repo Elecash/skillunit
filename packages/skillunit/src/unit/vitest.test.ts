@@ -22,7 +22,7 @@ afterAll(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true }))
 
 /** Runs Vitest on `files` in a new project; returns its exit code and the records it left, by id. */
 function vitest(files: Record<string, string>, more = '') {
-  const yaml = 'skill: ./skill\nproof:\n  units: ./out/units\n';
+  const yaml = 'skill: ./skill\nunits: ./out/units\n';
   // The path of a project may have anything a path may have.
   const root = mkdtempSync(join(tmpdir(), 'skillunit vitest @me (x)-'));
   roots.push(root);
@@ -113,7 +113,7 @@ describe('skillunit/vitest', () => {
   it('leaves a passed unit with its file, from the project, and the line of its declaration', () => {
     expect(run.byId('default-timeout')).toEqual([
       {
-        skillunit: 2,
+        skillunit: 3,
         id: 'default-timeout',
         file: 'tests/a.test.ts',
         line: lineOf(TEST, "'default-timeout',") - 1,
@@ -226,41 +226,12 @@ describe('a hook', () => {
     );
     expect(located.records).toEqual([expect.objectContaining({ id: 'one-client', file: 'tests/a.test.ts', line: 3 })]);
   });
-  it('writes the questions in the records, with options built from the code, and asks nothing', () => {
-    const test = `import { ask as question, unit } from $ENTRY;
-const DEFAULT_TIMEOUT = 10_000;
-const ask = (expect: string) => ({
-  scenario: 'The user asks how long a request waits when the code sets nothing.',
-  question: 'What should the agent answer?',
-  options: { right: \`\${DEFAULT_TIMEOUT / 1000} seconds\`, longer: \`\${(3 * DEFAULT_TIMEOUT) / 1000} seconds\` },
-  expect,
-});
-unit('default-timeout', { when: 'x.', value: 'y.', ask: ask('right') }, (_u, { expect }) => expect(1).toBe(1));
-unit('retry-delay', { when: 'x.', value: 'y.', ask: ask('shorter') }, () => {});
-unit('never-disable-timeout', { when: 'x.', do: 'y.', ask: { ...ask('right'), id: 'upload-timeout' } });
-question('which-file', { file: 'features/index.md', scenario: 's.', question: 'Which file?', options: ['retries', 'errors'], expect: 'retries' });
-`;
-    // No key for any model: the run must not need one.
-    const env = Object.keys(process.env).filter((k) => /_API_KEY$/.test(k));
-    const saved = env.map((k) => [k, process.env[k]] as const);
-    env.forEach((k) => delete process.env[k]);
-    let r: ReturnType<typeof vitest>;
-    try {
-      r = vitest({ 'tests/a.test.ts': test });
-    } finally {
-      saved.forEach(([k, v]) => (process.env[k] = v));
-    }
+  it('rejects removed `ask` in unit specs with 1.0 migration guidance', () => {
+    const r = vitest({
+      'tests/a.test.ts': `import { unit } from $ENTRY;\nunit('default-timeout', { when: 'x.', value: 'y.', ask: { scenario: 's.', question: 'q?', expect: 'yes' } } as never, () => {});\n`,
+    });
     expect(r.status).toBe(1);
-    expect(r.byId('default-timeout')).toEqual([
-      expect.objectContaining({
-        status: 'passed',
-        ask: [{ id: 'default-timeout', scenario: expect.any(String), question: 'What should the agent answer?', options: { right: '10 seconds', longer: '30 seconds' }, expect: 'right' }],
-      }),
-    ]);
-    expect(r.byId('retry-delay')).toEqual([expect.objectContaining({ status: 'failed', error: expect.stringContaining('`expect` is "shorter", which is not an option') })]);
-    expect(r.byId('never-disable-timeout')).toEqual([expect.objectContaining({ status: 'passed', body: false, line: 11, ask: [expect.objectContaining({ id: 'upload-timeout' })] })]);
-    expect(r.byId('which-file')).toEqual([expect.objectContaining({ status: 'passed', kind: 'question', line: 12, skillFile: 'features/index.md', ask: [expect.objectContaining({ id: 'which-file' })] })]);
-    expect(r.output).toContain('`expect` is "shorter", which is not an option (use one of: right, longer, none)');
+    expect(r.byId('default-timeout')).toEqual([expect.objectContaining({ status: 'failed', error: expect.stringContaining('`ask` was removed in SkillUnit 1.0') })]);
   });
 
   it('works with zero skillunit.yaml directly under vitest run and updates drifted Markdown on vitest run -u', () => {
@@ -306,7 +277,7 @@ question('which-file', { file: 'features/index.md', scenario: 's.', question: 'W
         `  u.syncCodeBlock('sh', 'demo --new');`,
         `  u.syncRegion({ lang: 'ts' });`,
         `});`,
-        `unit('components', { target: 'SKILL.md#components', ask: { scenario: 'User wants Lambda slug.', question: 'Which slug?', options: { lambda: 'aws-lambda', other: 'lambda' }, expect: 'lambda' } }, (u) => {`,
+        `unit('components', { target: 'SKILL.md#components' }, (u) => {`,
         `  expect(u.section.table('Slug')).toEqual(['aws-lambda']);`,
         `  u.syncTable({ keyColumn: 'Slug', column: 'Icon', values: { 'aws-lambda': '<img src="new.svg" />' } });`,
         `});`,
@@ -344,13 +315,13 @@ question('which-file', { file: 'features/index.md', scenario: 's.', question: 'W
     const clean = runVitest(['run']);
     expect(clean.status, clean.stdout + clean.stderr).toBe(0);
 
-    // 4. Even when `skillunit.yaml` is present and a target unit declares `ask`, normal `vitest run` writes no cache files.
-    writeFileSync(join(root, 'skillunit.yaml'), 'skill: .\nproof:\n  units: ./tmp/skill-units\n');
+    // 4. Even when `skillunit.yaml` is present, normal `vitest run` writes no cache files.
+    writeFileSync(join(root, 'skillunit.yaml'), 'skill: .\nunits: ./tmp/skill-units\n');
     const withConfig = runVitest(['run']);
     expect(withConfig.status, withConfig.stdout + withConfig.stderr).toBe(0);
     expect(existsSync(join(root, 'tmp'))).toBe(false);
 
-    // 5. Under `SKILLUNIT_PROOF=1` (used by `skillunit proof`/`test`/`check`), records including `ask` ARE written.
+    // 5. Under `SKILLUNIT_PROOF=1` (used by `skillunit check`), records ARE written.
     const underProof = runVitest(['run'], { SKILLUNIT_PROOF: '1' });
     expect(underProof.status, underProof.stdout + underProof.stderr).toBe(0);
     const written = readdirSync(join(root, 'tmp/skill-units'));

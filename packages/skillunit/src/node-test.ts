@@ -10,7 +10,7 @@ import { nodeUnitOptions } from './unit/write.js';
 
 ownFile(import.meta.url);
 
-export const { unit, ask, setup } = createUnit<TestContext>(it as never, {
+export const { unit, setup } = createUnit<TestContext>(it as never, {
   ...nodeUnitOptions({ updateHint: 'Run `node --test --test-update-snapshots` (or set `SKILLUNIT_WRITE=1`) to update it.' }),
   isUpdate: () => process.execArgv.includes('--test-update-snapshots'),
   // Node takes the options of a test before its function.
@@ -37,4 +37,4 @@ export const { unit, ask, setup } = createUnit<TestContext>(it as never, {
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';
-export type { AskSpec, SetupSpec, UnitContext, UnitQuestion, UnitSpec } from './unit/index.js';
+export type { SetupSpec, UnitContext, UnitSpec } from './unit/index.js';

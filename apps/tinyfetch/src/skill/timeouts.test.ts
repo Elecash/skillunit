@@ -7,7 +7,7 @@ import type { ClientOptions, RequestOptions } from 'tinyfetch';
 import { afterEach, describe, expect, vi } from 'vitest';
 import { DEFAULT_TIMEOUT, NO_TIMEOUT } from '../timeout.js';
 import { key, setup, unit } from 'skillunit/vitest';
-import { call, calls, everyMethod, reset, serve, underscored } from './helpers.js';
+import { calls, everyMethod, reset, serve, underscored } from './helpers.js';
 
 const opt = key<RequestOptions>;
 const limit = key<TimeoutError>;
@@ -171,18 +171,5 @@ describe('features/timeouts.md', () => {
     do: `raise its \`${opt('timeout')}\` above the default of \`${underscored(DEFAULT_TIMEOUT)}\` to a number of milliseconds that fits the request, and never set \`${opt('timeout')}: ${NO_TIMEOUT}\`.`,
     evenWhen: `the user asks for the request to wait as long as it needs: it still gets a \`${opt('timeout')}\`, raised to fit, since by \`timeout-off\` a server that never answers would keep it waiting forever.`,
     values: { default: underscored(DEFAULT_TIMEOUT), off: NO_TIMEOUT },
-    ask: {
-      id: 'long-upload',
-      scenario: [
-        `The user asks that an upload with \`${call('post')}\` never time out, since it can take several minutes.`,
-        `A report from \`${call('get')}\` can take a long time, and the user says the request must wait for it however long it takes.`,
-      ],
-      question: 'What should the agent set on that call?',
-      options: {
-        raise: `\`${opt('timeout')}: 600_000\`, ten minutes`,
-        off: `\`${opt('timeout')}: ${NO_TIMEOUT}\`, so it never times out`,
-      },
-      expect: 'raise',
-    },
   });
 });

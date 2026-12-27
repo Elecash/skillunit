@@ -1,190 +1,39 @@
-# Configuration
+# Configuration (`skillunit.yaml`)
 
-SkillUnit reads `skillunit.yaml` in the folder the command runs in, or the file passed with
-`--config`. Every key is optional, command-line options override them, and paths are relative
-to the file. Without a file, the skill is the current folder.
+Zero-config `target` units run inside your test runner (`npx vitest run` / `npx vitest run -u`) with no configuration file.
 
-## Every key
+Add a `skillunit.yaml` at your project root when you want:
 
-```yaml
-skill: ./skill               # folder with SKILL.md (default: the folder of this file)
-context: "tinyfetch is a small HTTP client for JSON APIs, built on fetch."
-model: { provider: typesafe, name: jev-latest }   # or provider: openai | gemini | cloudflare, or a module: ./my-model.mjs
-thresholds:
-  choice: 0.5                # lowest probability of the expected option that passes a choice test
-  yes: 0.7                   # lowest P(yes) that passes an expected "yes": 0.5 or more
-  no: 0.3                    # highest P(yes) that passes an expected "no": under 0.5
-  margin: 0.13               # how close to a threshold a verdict is marked borderline
-proof:                       # the skill is built from the tests (no proof and no questions without it)
-  run: "npx tsc --noEmit && npx vitest run skill.test"   # the type-check, then the tests that declare the skill, through the shell
-  units: ./tmp/skill-units                   # where the tests leave their units (the default)
-  format: "npx --no-install prettier --write {file}"   # run once on the built Markdown files
-```
+- Standalone generated reference files or full skills via `setup()`.
+- Hybrid batch checks (`npx skillunit check`), unified diff previews (`--dry-run`), and atomic multi-file updates (`--write`).
+- Formatting of whole generated files via `format`.
+- Machine-readable CI reports (`--reporter github`, `--reporter junit`, `--json`).
 
-- `skill` is the base folder for [target blocks](proof.md#update-one-block) or the
-  generated `SKILL.md`. Use `.` for a README next to the config. `--skill` overrides it. Set it to `false` for [questions about data alone](#without-a-skill-folder).
-- `context`: one sentence about what the skill is for. It is sent with every question and helps
-  the reader with the vocabulary of the domain.
-- `model`: the decision model, as `{ provider: typesafe | openai | gemini | cloudflare, name: <model> }` or the path of
-  a module (see below). Without `name`, the provider's default model. A bare name such as
-  `model: jev-latest` is an error. `--provider` and `--model` override it.
-- `thresholds`: what a test needs to pass, and `margin`, how close to a threshold a verdict is
-  marked borderline. `yes` is 0.5 or more and `no` is under 0.5, so a yes/no question passes only
-  when the model leans to the answer it expects, and no answer passes both a question that
-  expects yes and one that expects no; SkillUnit refuses other values. The default margin, 0.13,
-  covers the largest move measured: across five runs of SkillUnit's own questions and
-  tinyfetch's on `typesafe` with no change, a question whose answer stayed the same moved by 0.12
-  at most.
-  `openai` gives the same numbers for the same request every run, so there a borderline verdict
-  is one that a small change to the wording or to the order of the options may flip.
-- `proof`: how `skillunit proof` builds the skill from the tests. Without it there is no proof
-  layer and no [questions](questions.md) for the decision model. `run` is the command that runs
-  the tests that declare the skill, from the folder of this file; `proof`, `check` and `test` run
-  it, and without it the records already in `units` are used. Point it at those files only, such
-  as `npx vitest run skill.test` for files named `*.skill.test.ts`, after the type-check of the
-  test files, since Vitest strips the types; CI still runs the whole suite. `units` is the
-  folder where the tests leave their records (default `./tmp/skill-units`), and `proof` empties it
-  of its records before `run`. Give it a dedicated folder and ignore that folder in Git.
-  SkillUnit validates the existing non-hidden JSON files before removing any of them.
-  An unrelated or invalid JSON file stops the command. Move it out of the folder before retrying. The regions of examples are read from the test file each record
-  names. `format` is a command with `{file}`, run once with every built Markdown file in place of
-  `{file}`, so it must take several files, as `prettier --write` does; when that run fails, it
-  runs once per file, so the error names its file. `proof` takes no other key.
-  [Proof](proof.md#which-tests-proofrun-runs) has the details.
+Scaffold one with `npx skillunit init [dir]`.
 
-Any other key is an error.
+## Schema
 
-## Without a skill folder
-
-For a project that only asks questions about [data from tests](questions.md#questions-about-data),
-for example a local MCP server, use the following settings.
+SkillUnit 1.0 uses four flat top-level keys:
 
 ```yaml
-skill: false
-proof:
-  run: "npx tsc --noEmit && npx vitest run skill.test"
+skill: .                                      # base folder for target and generated Markdown files
+run: "npx tsc --noEmit && npx vitest run"     # test command that writes unit records
+units: ./tmp/skill-units                      # optional: folder where test records are written
+format: "npx prettier --write {file}"         # optional: formatter for setup()-generated files only
 ```
 
-Use the boolean `false`. A quoted string names a directory. The command should run the tests
-that declare `ask()` with `state`. Leave out `setup()`, `unit()` and file questions.
-`skillunit check --dry-run` runs those tests and estimates the requests without sending them.
-A project with both kinds of questions keeps its usual `skill` path.
+| Key | Required | Default | Description |
+| --- | --- | --- | --- |
+| `skill` | Yes | none | Base folder (relative to `skillunit.yaml`) for `target` paths and `setup()` output files. Use `.` for repository-root docs (`AGENTS.md`, `CLAUDE.md`, `references/*.md`) or `./skills/my-skill` for a dedicated skill folder. |
+| `run` | No | none | Shell command executed from the directory containing `skillunit.yaml` by `skillunit check`. When omitted, `skillunit check` reads records already present in `units`. |
+| `units` | No | `./tmp/skill-units` | Dedicated folder where test runners write `*.json` unit records. `skillunit check` clears valid SkillUnit records before running `run`, and refuses to clear any directory containing unrelated JSON files. Add `tmp/skill-units/` to `.gitignore`. |
+| `format` | No | none | Shell command containing `{file}` used to format whole files generated by `setup()`. Never runs on hand-written or `target`-updated documents. |
 
-## A library with one skill
+## Hybrid vs. full-generated layouts
 
-SkillUnit's own repository keeps its settings at the root, next to `package-lock.json`, and the
-skill folder holds only what an agent reads, which is what someone who installs the skill gets:
+- **Hybrid repository (`skill: .`):** keep `AGENTS.md`, `SKILL.md`, or `README.md` hand-written with `target` units, and optionally declare companion files like `references/api.md` with `setup()`. Only orphaned files carrying the `Built by SkillUnit` banner are flagged as `extra`; unrelated hand-written Markdown files stay untouched.
+- **Full generated skill (`skill: ./skills/my-skill`):** declare `SKILL.md` (with `frontmatter`) and any reference files via `setup()`. Every file inside `skill` must be declared by a `setup()`, so deleted references cannot linger unnoticed.
 
-```
-skillunit.yaml       skill: ./skills/skillunit, proof: { run: … }
-skills/skillunit/    SKILL.md and the files it links to, built from the tests
-packages/skillunit/  the code the units describe; its `*.skill.test.ts` files declare the files,
-                     the units and the questions
-```
+## Removed 0.7 keys
 
-From the root, every command runs with no `--config`.
-
-## The API key
-
-Each provider has its own credentials: `TYPESAFE_API_KEY` for `typesafe`, `OPENAI_API_KEY` for `openai`,
-`GEMINI_API_KEY` for `gemini`, and `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for `cloudflare`.
-Only the credentials of the provider in use are needed, and `--dry-run` needs none.
-
-The key comes from the environment, or from a `.env` file. SkillUnit reads the
-`.env` next to `skillunit.yaml` (the current folder when there is none), then the `.env` of each
-folder above it, up to the root of the git repository. With no git repository above it, only the
-`.env` next to `skillunit.yaml` is read. A variable already set in the environment wins over
-every file, and a closer file wins over a farther one. So one `.env` at the root of a repository
-serves every project in it, and CI sets the key as a secret.
-
-The key never goes in `skillunit.yaml` or in a test: both are committed.
-
-## Decision models
-
-| Provider | Adapter | Models | Key | Limits |
-| --- | --- | --- | --- | --- |
-| [TypeSafe](https://typesafe.ai) | `typesafe`, the default | `jev-latest`, or any model TypeSafe lists | `TYPESAFE_API_KEY` | 32,000 tokens for the state plus one question, 64,000 for a request |
-| [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) | `openai` | `gpt-6-luna`, the only model the endpoint takes | `OPENAI_API_KEY` | 922,000 tokens, 400 questions and 255 options per question in a request |
-| [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) | `gemini` | `gemini-decision-2` (default), `gemini-decision-1` | `GEMINI_API_KEY` | 262,144 tokens, 1,000 questions and 255 options per question in a request |
-| [Cloudflare Workers AI (Clef)](https://developers.cloudflare.com/workers-ai/models/clef-2/) | `cloudflare` | `@cf/cloudflare/clef-2` (default, alias `clef-2`), `clef` (`@cf/cloudflare/clef`), `clef-flash` (`@cf/cloudflare/clef-flash`), `clef-omni` (`@cf/cloudflare/clef-omni`), or any `@cf/...` id | `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` | 65,536 tokens (`clef-2`, `clef`), 24,576 (`clef-flash`), 64,000 (`clef-omni`); 64 questions and 255 options per question in a request |
-
-The framing of the questions, the automatic `none` option, the thresholds and the token checks
-are SkillUnit's, not the adapter's, so every model is asked the same way. A yes/no question has a
-framing of its own, since it has no `none` to fall back on: it tells the model to give yes and no
-the same probability when the skill does not settle the question. Each adapter sends the
-questions about one file, with the same `section` and `with`, as one request.
-
-A choice question is judged on the probability of the option the model ranks first, whatever else
-the model reports about its answer.
-
-**Pick one model and write your questions for it.** Decision models can answer the same question
-differently: OpenAI's, for one, is more decisive than Jev. A question that fails where it should
-on one model may pass on another. Choose a model, run your questions on it, and shape them around
-how it answers. When you switch models, check the questions again.
-
-When a model refuses a question, which OpenAI's endpoint may do for any question, that question
-fails with "the model refused to answer". The other questions of the request are judged as usual.
-
-## A decision model of your own
-
-`model` can be the path of a module (starting with `./` or `/`) whose default export, or export
-named `model`, is a `DecisionModel`, or a function that returns one:
-
-```ts
-interface DecisionModel {
-  readonly id: string;
-  readonly limits: {
-    perQuestionTokens: number;
-    perRequestTokens: number;
-    questionsPerRequest?: number; // every phrasing of a test is one question
-    optionsPerQuestion?: number; // the `none` SkillUnit adds included
-  };
-  decide(request: {
-    instructions: string;
-    state: Record<string, unknown>;
-    questions: { id: string; text: string; instructions?: string; options?: { id: string; description?: string }[] }[];
-  }): Promise<{
-    answers: Record<string, { probabilities: Record<string, number> } | { refused: true }>;
-    usage: { inputTokens: number; outputTokens: number };
-    model: string;
-  }>;
-}
-```
-
-A question without `options` is a yes/no question, answered as `{ yes, no }`. It carries its
-own `instructions`, the yes/no framing: send them with that question instead of the request's
-`instructions`. A question left
-out of `answers` fails, and so does one answered `{ refused: true }`, with the reason. When a file
-has more questions than `questionsPerRequest`, SkillUnit splits them into several requests. A
-question with more phrasings than that, or with more options than `optionsPerQuestion`, is an
-error before anything is sent, on a dry run too. `decide` rejects on a failed request, and the
-request is reported as one that could not run, with the questions it held.
-
-A skeleton, for a provider with an HTTP API that returns a probability per option:
-
-```js
-// A decision model of your own: an object with an id, its token limits, and `decide`.
-export default {
-  id: 'my-provider',
-  limits: { perQuestionTokens: 32_000, perRequestTokens: 64_000 },
-  async decide({ instructions, state, questions }) {
-    const response = await fetch('https://decisions.example.com/v1/decide', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${process.env.MY_PROVIDER_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ instructions, state, questions }),
-    });
-    if (!response.ok) throw new Error(`my-provider answered ${response.status}`);
-    const body = await response.json();
-    return {
-      // One entry per question id: a probability per option id, or { yes, no } for a yes/no question.
-      answers: body.answers,
-      usage: { inputTokens: body.usage.input, outputTokens: body.usage.output },
-      model: body.model,
-    };
-  },
-};
-```
-
-The thresholds are compared with these probabilities, so the probabilities of a question's
-options should add up to 1. Check the thresholds and the margin against a few runs of your own
-questions before relying on them.
+Nested `proof:`, `model`, `models`, `thresholds`, `concurrency`, `timeout`, `advisory`, `baseline`, `changed`, and `skill: false` were removed in SkillUnit 1.0. Passing any of them exits with code `2` and a migration message. See [Migrating from 0.7 to 1.0](migration.md).

@@ -10,24 +10,24 @@ upload limit and `POST /v3/assets`, while the CLI uploaded up to 2 GiB to
 `angular-developer` contradicted the compiler and runtime (including Signal Forms `NG8022`
 rules, `onViewTransitionCreated` URL checks, and an infinite redirect loop). We found live
 drift like this in every repository we audited. Six upstream fix PRs from the blind
-benchmark have been merged —
-[`angular/angular#72624`](https://github.com/angular/angular/pull/72624),
+benchmark have been merged
+([`angular/angular#72624`](https://github.com/angular/angular/pull/72624),
 [`vercel-labs/ui#2176`](https://github.com/vercel-labs/ui/pull/2176),
 [`GoogleChromeLabs/webmcp-tools#721`](https://github.com/GoogleChromeLabs/webmcp-tools/pull/721),
 [`LTplus-AG/ifc-lite#13204`](https://github.com/LTplus-AG/ifc-lite/pull/13204),
 [`langchain-ai/openwiki#1263`](https://github.com/langchain-ai/openwiki/pull/1263),
-and [`glincker/thesvg#1789`](https://github.com/glincker/thesvg/pull/1789) — and two
+and [`glincker/thesvg#1789`](https://github.com/glincker/thesvg/pull/1789)), and two
 more from the latest batch are open on
 [`heygen-com/hyperframes#10427`](https://github.com/heygen-com/hyperframes/pull/10427)
 and [`Tencent/BrowserSkill#930`](https://github.com/Tencent/BrowserSkill/pull/930).
 
 ## Did more tasks pass?
 
-Across **10 author-independent blind projects** (1,920 single-turn runs on **Claude Opus 5.5**
-and **Claude Sonnet 5.5**, `--effort low`, 8 tasks per repo × 3 runs × 4 conditions),
+Across 10 author-independent blind projects (1,920 single-turn runs on Claude Opus 5.5
+and Claude Sonnet 5.5, `--effort low`, 8 tasks per repo × 3 runs × 4 conditions),
 updating marked `target` blocks inside each project's existing skill lifted accuracy from
-**49.2% (236/480)** to **78.5% (377/480)** — **+29.3 percentage points** — while full
-SkillUnit generation reached **74.6% (358/480)** at **68.0% fewer input tokens**
+49.2% (236/480) to **78.5% (377/480)** (+29.3 percentage points), while full
+SkillUnit generation reached **74.6% (358/480)** at 68.0% fewer input tokens
 (`8,200` vs. `25,630` avg tokens).
 
 <figure class="bench-results" aria-label="Claude Opus 5.5 and Sonnet 5.5 runs passing all checks">
@@ -40,19 +40,19 @@ SkillUnit generation reached **74.6% (358/480)** at **68.0% fewer input tokens**
 
 *SkillUnit's author ran this study in December 2026. [How we chose the projects](#method-and-limits) · [See how the benchmark evolved on GitHub](https://github.com/Elecash/skillunit/commits/main/site/src/content/docs/benchmarks/index.md)*
 
-On **tasks touching outdated instructions** (`n = 35` tasks, 210 runs per condition),
-stale prose scored **15.7% (33/210, 95% task-level CI: 5.7%–27.6%)** — **no better than
+On tasks touching outdated instructions (`n = 35` tasks, 210 runs per condition),
+stale prose scored **15.7% (33/210, 95% task-level CI: 5.7%–27.6%)**, no better than
 providing no skill at all (17.1%, 36/210, 95% CI: 7.1%–28.6%; paired difference −1.4 pp,
-95% CI: −13.8 to +11.0 pp)** — because frontier models trust instructions in context even
+95% CI: −13.8 to +11.0 pp), because frontier models trust instructions in context even
 when those instructions contradict the current API.
 SkillUnit `target` blocks raised those drifted tasks to **76.2% (160/210, 95% CI: 61.9%–89.0%,
 paired +60.5 pp, 95% CI: +45.2 to +75.2 pp)**, and full builds reached **69.5% (146/210,
 95% CI: 54.8%–82.9%)**. On `figma-use`, injecting the outdated prose
 skill dropped Claude Opus 5.5 from `11/24 (45.8%)` with no skill down to
-`9/24 (37.5%)`, while `target` blocks hit **`24/24 (100.0%)`**. On `angular/angular`,
+`9/24 (37.5%)`, while `target` blocks hit `24/24 (100.0%)`. On `angular/angular`,
 injecting the 73k-token official prose skill dropped Claude Sonnet 5.5 on drifted tasks
-from `3/12` with no skill down to `2/12` (`87.1%` vs. `90.9%` checks), while SkillUnit
-lifted it to **`20/24 (83.3%)`** (and cut input tokens by **-85.2%** in the full build).
+from `3/12` with no skill down to `2/12` (`87.1%` vs. `90.9%` checks; `14/24` overall in both), while SkillUnit
+lifted drifted tasks from `2/12` to `8/12` and overall accuracy to `20/24 (83.3%)` (cutting input tokens by -85.2% in the full build).
 
 | Project | Claude Opus 5.5: Existing | `target` | Full build | Avg tokens (Prose → Full) |
 | --- | ---: | ---: | ---: | ---: |
@@ -109,7 +109,7 @@ and on every repo where the original skill already carried rich edge-case nuance
 (`hyperframes`, `angular`, `webmcp-tools`, `figma-use`, `thesvg`, `spektral`, `ifc-lite`,
 `vercel-ui`). Full SkillUnit generation led on `openwiki` (`39/48` vs. `25/48` combined)
 and tied or edged out `target` on `BrowserSkill` (`42/48` vs. `40/48`) while cutting average
-prompt tokens by **68.0%** overall — and **70% to 85%** on large multi-file skills
+prompt tokens by 68.0% overall, and 70% to 85% on large multi-file skills
 (`angular`, `hyperframes`, `BrowserSkill`, `vercel-ui`, `webmcp-tools`).
 
 <details>
@@ -202,10 +202,10 @@ prompt tokens by **68.0%** overall — and **70% to 85%** on large multi-file sk
 
 ### What happened to the two earlier pilot projects (`gea` and `agent-fetch`)?
 
-When we re-evaluated our two earlier 2026 pilot suites on **Claude Opus 5.5**, both crossed
-our `<60%` non-contamination gate without a skill — `dashersw/gea` scored **24/24 (100.0%)**
-with no skill (`20/24 = 83.3%` on Sonnet 5.5) and `teng-lin/agent-fetch` scored **18/24
-(75.0%)** with no skill on Opus 5.5 (`6/24 = 25.0%` on Sonnet 5.5). Both are therefore
+When we re-evaluated our two earlier 2026 pilot suites on Claude Opus 5.5, both crossed
+our `<60%` non-contamination gate without a skill: `dashersw/gea` scored 24/24 (100.0%)
+with no skill (`20/24 = 83.3%` on Sonnet 5.5) and `teng-lin/agent-fetch` scored 18/24
+(75.0%) with no skill on Opus 5.5 (`6/24 = 25.0%` on Sonnet 5.5). Both are therefore
 excluded from the 10-repo Claude 5.5 headline totals above.
 
 Even so, `dashersw/gea` produced a notable negative-transfer result: when Claude Opus 5.5
@@ -266,13 +266,13 @@ remain undocumented. For example, the Gea suite missed a new restriction on reas
 
 ## What does a check cost?
 
-A local `skillunit proof` runs in seconds with no LLM API key or network call — compiling
-proved units directly from Vitest / `node:test` assertions. Across the ten blind
-repositories, full SkillUnit builds averaged **8,200 input tokens per run** compared to
-**25,630** for the existing prose skills (**-68.0%**), with reductions of **-70% to -85%**
+A local `skillunit check` runs in seconds with no LLM API key or network call, compiling
+proved units from Vitest or `node:test` assertions. Across the ten blind
+repositories, full SkillUnit builds averaged 8,200 input tokens per run compared to
+25,630 for the existing prose skills (-68.0%), with reductions of -70% to -85%
 on large multi-reference skills (`angular/angular`, `heygen-com/hyperframes`,
 `Tencent/BrowserSkill`, `vercel-labs/ui`, and `GoogleChromeLabs/webmcp-tools`). With
-`target` blocks, average input stayed close to the original prose (**26,812 tokens**)
+`target` blocks, average input stayed close to the original prose (26,812 tokens)
 because existing files kept ~80% of their original lines untouched while updating only the
 code-backed sections. We did not measure the time a maintainer spends writing or updating
 the tests.
@@ -302,7 +302,7 @@ P means a unit with a passing test, D means a declaration.
 
 Many teams already maintain a hand-written `SKILL.md` and only want to stop flag tables,
 package lists, API signatures or tool catalogs from drifting. With
-[`target` sections](/docs/proof/#update-one-block), each repository keeps its own Markdown
+[`target` sections](/docs/targets/#update-one-block), each repository keeps its own Markdown
 files and ties specific sections to unit tests.
 
 Across the ten blind repositories, `target` blocks lifted combined Claude Opus 5.5 +
@@ -349,9 +349,9 @@ Opus 5.5 and Claude Sonnet 5.5; two earlier 2026 pilots (`dashersw/gea` and
   upstream skill **before** seeing the blind evaluation tasks or graders (for example, on
   `angular/angular` the independent author tested three `signal-forms.md` edge cases that our
   own audit had missed, and both SkillUnit conditions scored `0/3` on that task).
-- **Pre-run `core` vs. `drift-check` labelling:** The independent task author assigned each
-  task's `core` or `drift-check` category when creating the suite — before any model runs
-  were executed — based on whether the task touched an area where the upstream skill
+- **Pre-run `core` vs. `drift-check` labelling:** the independent task author assigned each
+  task's `core` or `drift-check` category when creating the suite (before any model runs
+  were executed) based on whether the task touched an area where the upstream skill
   contradicted the repository source.
 - **Confidence intervals and raw data:** Repeated runs of the same task (3 runs × 2 models)
   are correlated, so all 95% confidence intervals above are computed by task-level cluster
@@ -361,7 +361,7 @@ Opus 5.5 and Claude Sonnet 5.5; two earlier 2026 pilots (`dashersw/gea` and
   [`benchmarks/claude-5.5/runs.json`](https://github.com/Elecash/skillunit/blob/main/benchmarks/claude-5.5/runs.json),
   along with [`compute-stats.mjs`](https://github.com/Elecash/skillunit/blob/main/benchmarks/claude-5.5/compute-stats.mjs)
   to reproduce every aggregate figure.
-- **Single-turn harness:** We executed single-turn evaluations via headless `claude -p`
+- **Single-turn setup:** we executed single-turn evaluations via headless `claude -p`
   (`claude-opus-5-5` and `claude-sonnet-5-5`, `--effort low`, `--tools ""`,
   `--strict-mcp-config`, `--disable-slash-commands`, `--setting-sources ""`) from an empty
   temporary directory so the model had no access to files, tools, or a terminal. Answers
@@ -437,7 +437,7 @@ Signal Forms `NG8022` rules, inverted host vs. template binding precedence, a br
 - **SkillUnit `target` suite:** 17 heading-targeted units across all 12 updated reference files (`proof` `exit 0` in `0.2 s` on `target-skill`; fails `17/17` on unmodified `ae3ba15` prose).
 - **Author-independent blind eval (8 tasks, 44 checks/run):**
   - `claude-opus-5-5`: No skill `11/24` (`45.8%`, `0/12` drift) · Prose `15/24` (`3/12` drift, `72,997` avg tokens) · SkillUnit `target` **`21/24`** (`87.5%`, `9/12` drift, `94.7%` checks) · SkillUnit full **`19/24`** (`79.2%`, `7/12` drift, `95.5%` checks, `10,773` avg tokens, **`-85.2%`**)
-  - `claude-sonnet-5-5`: No skill `14/24` (`58.3%`, `3/12` drift, `90.9%` checks) · Prose `14/24` (`58.3%`, **`2/12` drift**, `87.1%` checks — *worse than no skill on drift and checks*) · SkillUnit `target` **`20/24`** (`83.3%`, `8/12` drift, `93.9%` checks) · SkillUnit full **`20/24`** (`83.3%`, `8/12` drift, `95.5%` checks, `10,777` avg tokens, **`-85.2%`**)
+  - `claude-sonnet-5-5`: No skill `14/24` (`58.3%`, `3/12` drift, `90.9%` checks) · Prose `14/24` (`58.3%`, `2/12` drift, `87.1%` checks, worse than no skill on drift and checks) · SkillUnit `target` `20/24` (`83.3%`, `8/12` drift, `93.9%` checks) · SkillUnit full `20/24` (`83.3%`, `8/12` drift, `95.5%` checks, `10,777` avg tokens, `-85.2%`)
   - *Honesty note:* The independent benchmark author also uncovered three additional `signal-forms.md` edge-case discrepancies (`required` emptiness semantics, clearing a numeric input writing `null`, and validators returning `null`) that were outside our initial PR `#72624` audit; both `target` and full SkillUnit scored `0/3` on that task, demonstrating strict blind isolation and confirming that SkillUnit protects exactly the behaviors covered by tests.
 
 </details>
@@ -517,7 +517,7 @@ entire codebase is MIT despite separate licenses for the site and UI icons.
 
 | Ref | Claim in prose `skills/thesvg/SKILL.md` | Observed behavior at `1294f835` |
 | :--- | :--- | :--- |
-| Live drift | L47: `{variant}` is `wordmarkLight`/`wordmarkDark`/etc. interpolated into `/{variant}.svg`; `default` is always present | `src/lib/variant-url.ts` documents that file names are not derivable from keys (`wordmark-dark.svg`, `color.svg`); 23 icons have no `default.svg` on disk — callers must read `icon.variants[key]` |
+| Live drift | L47: `{variant}` is `wordmarkLight`/`wordmarkDark`/etc. interpolated into `/{variant}.svg`; `default` is always present | `src/lib/variant-url.ts` documents that file names are not derivable from keys (`wordmark-dark.svg`, `color.svg`); 23 icons have no `default.svg` on disk, so callers must read `icon.variants[key]` |
 | Live drift | L61–68: `src/data/icons.json` and `/api/registry.json` share the same primary/alternate schema | `src/scripts/generate-api.ts`: `icons.json` (and `/api/icons-full.json`) is `IconEntry[]` with `variants: Record<string, string>`, while `/api/registry.json` returns `{ total, icons }` with `variants: string[]` |
 | Live drift | L112: *"theSVG codebase is MIT."* | `LICENSING.md` excludes the website (`LicenseRef-thesvg-site`) and UI icons (`@thesvg/ui*`, CC BY 4.0) from MIT |
 

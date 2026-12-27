@@ -1,32 +1,32 @@
 # SkillUnit
 
-> SkillUnit keeps agent instructions in sync with code using your existing test runner.
+> Keep AI instructions in sync with your code. Write the parts that need human judgment, generate the parts your code already knows, and test them together.
 
-- **Existing Markdown**. Use `unit(id, { target: "./AGENTS.md#retries" }, body)` to check a heading in any Markdown document. Read it with `u.section` or sync specific values with `u.syncMatch`, `u.syncRegion`, `u.syncTable`, `u.syncList` and `u.syncCodeBlock`. Vitest can check and update these targets without HTML markers, a config file or a model key.
-- **Generated skills**. Declare `SKILL.md` and any reference files with `setup()`. Configure `proof.run` in `skillunit.yaml`. Run `skillunit proof --write` to generate the files and `skillunit proof` to check them.
-- **Optional decision tests**. Ask closed questions about Markdown or JSON state, including MCP tool descriptions from `inspectMcp`. A decision model tests the guidance. It cannot guarantee that an agent will follow it.
+Two public packages ship together, offline and without model credentials:
 
-Supported test runners: Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, any JS runner via `createUnit()`, and any other language via the JSON unit contract.
-Supported decision models: TypeSafe (default), OpenAI Decisions, Gemini Decisions, Cloudflare Workers AI (Clef), or a custom adapter.
-Compatible with AI coding agents that read Agent Skills (SKILL.md / agentskills.io / skills.sh): Claude Code, Cursor, Codex, GitHub Copilot, Windsurf, Cline, Antigravity.
+- **Audit (`@skillunit/mcp`)**: a read-only local MCP server and review UI that lets your coding agent find contradictions between `SKILL.md`, `AGENTS.md`, or `CLAUDE.md` and the source code, check every line citation, and let you accept or skip fixes before your agent edits anything.
+- **Verify, Sync & Generate (`skillunit`)**: deterministic tests for your existing test runner. Target headings in hand-written Markdown (`unit(id, { target: "./AGENTS.md#retries" }, body)`) to verify prose (`u.section`), sync values, tables, lists, and executed `#region` examples (`u.syncMatch`, `u.syncTable`, `u.syncList`, `u.syncCodeBlock`, `u.syncRegion`), or generate entire sections (`u.table`, `u.list`, `u.markdown`) and standalone companion reference files (`setup()`) in the same suite.
+
+Supported test runners: Vitest, node:test, Jest, Mocha, Jasmine, Bun, Playwright Test, Cypress, any JS runner via `createUnit()`, and any other language via the JSON unit contract (v3).
+Compatible with AI coding agents that read Agent Skills (SKILL.md / agentskills.io / skills.sh) and AGENTS.md / CLAUDE.md: Claude Code, Cursor, Codex, GitHub Copilot, Windsurf, Cline, Antigravity.
 
 Install: `npm install --save-dev skillunit`
 Agent skill install: `npx skills add https://github.com/Elecash/skillunit --skill skillunit`
-Audit existing instructions in SKILL.md, AGENTS.md or CLAUDE.md by adding the MCP server `@skillunit/mcp` to a coding agent (`npx add-mcp @skillunit/mcp --name skillunit-audit`) and naming the files you want to audit. The agent finds contradictions. The server checks citations and shows a review without running project code or editing the checkout.
+Audit MCP install: `npx add-mcp @skillunit/mcp --name skillunit-audit`
 License: MIT
 
 ## Documentation
 
-- [Quick Start](https://skillunit.dev/docs/index.md): 3-step agent setup, installation, `skillunit init`, and manual setup
+- [Quick Start](https://skillunit.dev/docs/index.md): audit with `@skillunit/mcp`, write your first unit, and hybrid Verify · Sync · Generate overview
+- [Verify & Sync Existing Markdown (target)](https://skillunit.dev/docs/targets.md): zero-config `#heading` targets, `u.section`, `u.sync*`, generated sections, inline slots, and batch safety
+- [Generate Files & Hybrid Reference Docs (setup)](https://skillunit.dev/docs/generate.md): standalone `setup()` files alongside manual docs, full skills, `key()`, `exportNames()`, `inspectMcp()`, and JSON contract v3
+- [Units & Authoring Guide](https://skillunit.dev/docs/units.md): fact, rule, and decision units, the number rule, and authoring guidelines
 - [Example: tinyfetch](https://skillunit.dev/docs/example.md): complete test-to-SKILL.md walkthrough
-- [Benchmarks](https://skillunit.dev/benchmarks/): ten-project author-independent blind study on Claude Opus 5.5 and Sonnet 5.5 (1,920 runs) comparing existing skills, `target` blocks, and full SkillUnit builds, with CI drift checks and links to upstream fixes
-- [Writing the tests of a skill](https://skillunit.dev/docs/style-guide.md): which units to write, what their bodies check, and when a unit gets a question
-- [The kinds of unit](https://skillunit.dev/docs/units.md): fact, rule, and decision units with test and Markdown examples
-- [Proof](https://skillunit.dev/docs/proof.md): `target` blocks, `setup()` (including nested `index`), `unit()`, `key()`, `exportNames()`, runners, and the JSON contract
-- [Questions for the decision model](https://skillunit.dev/docs/questions.md): closed questions for Markdown files, JSON `state`, and MCP servers via `skillunit/inspect-mcp`
-- [Configuration](https://skillunit.dev/docs/configuration.md): `skillunit.yaml`, `skill: false`, API keys, thresholds, and decision models
-- [Command line (CLI)](https://skillunit.dev/docs/cli.md): commands, options, reporters, exit codes, and dry runs
-- [CI & GitHub Actions](https://skillunit.dev/docs/ci.md): pull request workflow, fork PRs, and cost control
+- [Benchmarks](https://skillunit.dev/benchmarks/): ten-project author-independent blind study on Claude Opus 5.5 and Sonnet 5.5 (1,920 runs) comparing existing skills, `target` blocks, and full SkillUnit builds
+- [Configuration](https://skillunit.dev/docs/configuration.md): flat `skillunit.yaml` (`skill`, `run`, `units`, `format`)
+- [CLI & Test Runners](https://skillunit.dev/docs/cli.md): `skillunit init`, `skillunit check` (`--write`, `--dry-run`, `--no-run`), reporters, exit codes, and all 8 runners
+- [CI & GitHub Actions](https://skillunit.dev/docs/ci.md): zero-credential PR checks
+- [Migrating from 0.7 to 1.0](https://skillunit.dev/docs/migration.md): upgrading from `skillunit proof`, nested YAML, `u.items()`, and decision models
 
 ## Test Runners
 

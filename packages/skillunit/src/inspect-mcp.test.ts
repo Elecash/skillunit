@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { inspectMcp } from './inspect-mcp.js';
-import { cleanUp, cli, modelModule, project, report } from './skill/helpers.js';
+import { cleanUp, cli, project, report } from './skill/helpers.js';
 
 afterEach(cleanUp);
 
@@ -60,25 +60,26 @@ describe('inspectMcp', () => {
     expect(() => process.kill(Number(error.split('\n').at(-1)), 0)).toThrow();
   });
 
-  it('checks a snapshot produced by ask() and passes it to a model', async () => {
+  it('drives deterministic unit() assertions and target syncing against live MCP server output', async () => {
+    const md = '# Catalog MCP\n\n## Tools\n\n- `stale`\n';
     const p = await project(
-      ({ ask }) => {
-        ask('search-first', {
-          state: () => inspectMcp({ command: process.execPath, args: ['-e', server] }),
-          label: 'catalog',
-          scenario: 'Open a document.',
-          question: 'Should I search first?',
-          expect: 'yes',
+      ({ unit }) => {
+        unit('catalog-tools', { target: './SKILL.md#tools' }, async (u) => {
+          const snapshot = await inspectMcp({ command: process.execPath, args: ['-e', server] });
+          expect(snapshot.instructions).toBe('Search first.');
+          u.syncList(snapshot.tools.map((t) => `\`${t.name}\``));
         });
       },
-      { settings: 'skill: false\nmodel: ./stub.mjs\nproof: {}\n' },
+      { files: { 'skill/SKILL.md': md } },
     );
-    p.write('stub.mjs', modelModule({ yes: 1, no: 0 }));
     const dry = await cli(p.root, ['check', '--dry-run']);
-    expect(dry.status).toBe(0);
-    expect(dry.stdout).toContain('catalog');
-    const run = await cli(p.root, ['test', '--json']);
-    expect(report(run).test?.summary.passed).toBe(1);
-    expect(JSON.parse(p.read('requests.json')).state.tools).toHaveLength(2);
+    expect(dry.status).toBe(1);
+    expect(dry.stdout).toContain('Diff preview (--dry-run)');
+    expect(dry.stdout).toContain('+- `search`');
+    expect(dry.stdout).toContain('+- `open`');
+    const wrote = await cli(p.root, ['check', '--write', '--json']);
+    expect(wrote.status).toBe(0);
+    expect(report(wrote).ok).toBe(true);
+    expect(p.read('skill/SKILL.md')).toContain('- `search`\n- `open`\n');
   });
 });

@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, normalize, relative, resolve } from 'node:path';
+import { GIT_SAFE_OPTIONS, gitEnv, isInsidePath } from '../security.js';
 
 export interface RepoReader {
   readonly mode: 'git' | 'fs';
@@ -46,12 +47,15 @@ export function isPathEscapingRoot(relPath: string): boolean {
  */
 export function createGitRepoReader(root: string, commit: string): RepoReader {
   const absRoot = resolve(root);
-  const verified = execFileSync('git', ['-C', absRoot, 'rev-parse', '--verify', `${commit}^{commit}`], {
+  const env = gitEnv();
+  const verified = execFileSync('git', [...GIT_SAFE_OPTIONS, '-C', absRoot, 'rev-parse', '--verify', `${commit}^{commit}`], {
     encoding: 'utf8',
+    env,
   }).trim();
 
-  const lsOut = execFileSync('git', ['-C', absRoot, 'ls-tree', '-r', '-l', verified], {
+  const lsOut = execFileSync('git', [...GIT_SAFE_OPTIONS, '-C', absRoot, 'ls-tree', '-r', '-l', verified], {
     encoding: 'utf8',
+    env,
     maxBuffer: 32 * 1024 * 1024,
   });
 
@@ -102,8 +106,9 @@ export function createGitRepoReader(root: string, commit: string): RepoReader {
     }
     if (uniqueOids.length === 0) return;
 
-    const res = spawnSync('git', ['-C', absRoot, 'cat-file', '--batch'], {
+    const res = spawnSync('git', [...GIT_SAFE_OPTIONS, '-C', absRoot, 'cat-file', '--batch'], {
       input: uniqueOids.join('\n') + '\n',
+      env,
       maxBuffer: GIT_BATCH_MAX_BYTES * 2 + 4 * 1024 * 1024,
     });
     if (res.status !== 0 || !res.stdout) return;
@@ -176,10 +181,12 @@ export function createGitRepoReader(root: string, commit: string): RepoReader {
         return blobCache.get(oid)!;
       }
       const buf = oid
-        ? execFileSync('git', ['-C', absRoot, 'cat-file', 'blob', oid], {
+        ? execFileSync('git', [...GIT_SAFE_OPTIONS, '-C', absRoot, 'cat-file', 'blob', oid], {
+            env,
             maxBuffer: maxBytes + 64 * 1024,
           })
-        : execFileSync('git', ['-C', absRoot, 'show', `${verified}:${norm}`], {
+        : execFileSync('git', [...GIT_SAFE_OPTIONS, '-C', absRoot, 'show', `${verified}:${norm}`], {
+            env,
             maxBuffer: maxBytes + 64 * 1024,
           });
       const entry = { content: buf.toString('utf8'), bytes: buf.length };
@@ -205,7 +212,7 @@ export function createFsRepoReader(root: string): RepoReader {
     } catch {
       return;
     }
-    if (!realDir.startsWith(realRoot)) return;
+    if (!isInsidePath(realRoot, realDir)) return;
     if (visitedDirs.has(realDir)) return;
     visitedDirs.add(realDir);
 
@@ -242,7 +249,7 @@ export function createFsRepoReader(root: string): RepoReader {
       if (isPathEscapingRoot(norm)) return false;
       if (fileSet.has(norm)) return true;
       const full = resolve(absRoot, norm);
-      if (!full.startsWith(absRoot)) return false;
+      if (!isInsidePath(absRoot, full)) return false;
       try {
         const st = lstatSync(full);
         if (st.isSymbolicLink()) return false;
@@ -255,7 +262,7 @@ export function createFsRepoReader(root: string): RepoReader {
       const norm = normalizeRelPath(relPath);
       if (isPathEscapingRoot(norm)) return { skippedReason: 'path escapes repository root' };
       const full = resolve(absRoot, norm);
-      if (!full.startsWith(absRoot)) return { skippedReason: 'path escapes repository root' };
+      if (!isInsidePath(absRoot, full)) return { skippedReason: 'path escapes repository root' };
       try {
         const st = lstatSync(full);
         if (st.isSymbolicLink()) return { skippedReason: 'symlink skipped for safety' };

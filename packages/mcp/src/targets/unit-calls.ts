@@ -1,21 +1,10 @@
 import ts from 'typescript';
+import { TARGET_HEADING, leavesFolder } from '../markdown.js';
 import { extractBodyOps, type StaticOp } from './operations.js';
 import { getObjectProp, literalString } from './ts-literals.js';
 
-export const TARGET_HEADING = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+export { TARGET_HEADING };
 const SKILLUNIT_RUNNER_ENTRY = /^skillunit\/(?:vitest|node-test|jest|mocha|jasmine|bun|playwright|cypress)$/;
-
-function leavesFolder(p: string): boolean {
-  const norm = p.replace(/\\/g, '/');
-  if (norm.startsWith('/') || /^[A-Za-z]:/.test(norm)) return true;
-  let depth = 0;
-  for (const part of norm.split('/')) {
-    if (part === '..') depth--;
-    else if (part !== '.' && part !== '') depth++;
-    if (depth < 0) return true;
-  }
-  return false;
-}
 
 interface UnitTarget {
   file: string;

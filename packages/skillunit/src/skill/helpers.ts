@@ -1,23 +1,17 @@
-// What the tests of the skill share: a runner of their own for the examples that declare units,
-// the folders they write, and the fixtures of the units whose tests drive the test layer.
+// Shared test helpers for SkillUnit's own skill tests and CLI tests.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Config } from '../config.js';
-import { CONFIG_FILE, DEFAULT_THRESHOLDS, loadConfig } from '../config.js';
-import { ENV_FILE } from '../env.js';
-import { PROVIDER_NAMES, PROVIDERS } from '../models/providers.js';
+import { COMMON_OPTIONS, INIT, OPTIONS } from '../commands.js';
+import { CONFIG_FILE, loadConfig } from '../config.js';
 import { runProof, type ProofResult } from '../proof/layer.js';
 import type { CheckReport } from '../report/types.js';
-import { COMMON_OPTIONS, INIT, OPTIONS } from '../commands.js';
-import { key } from '../unit/key.js';
-import type { DecisionAnswer, DecisionModel, DecisionRequest } from '../models/index.js';
-import type { Question } from '../test/questions.js';
 import type { UnitRecord } from '../unit/contract.js';
 import { createUnit, type CreateUnitOptions, type RunnerIt } from '../unit/create.js';
+import { key } from '../unit/key.js';
 import { readTargetSection } from '../unit/write.js';
 
 const folders: string[] = [];
@@ -30,16 +24,15 @@ export function scratch(name: string): string {
 export const cleanUp = () => folders.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }));
 
 /**
- * A runner of the test's own, so an example can call `setup()`, `unit()` and `ask()` and the
- * skill of this repository does not get them: `run` runs what they registered and gives each
- * test's error, or `ok`; `records` is what they left.
+ * An in-process runner for examples that call `setup()` and `unit()` without colliding with this
+ * repository's own skill records.
  */
 export function runner(opts: Pick<CreateUnitOptions<unknown>, 'readSection'> = {}) {
   const tests: { fn: (ctx: unknown) => unknown }[] = [];
   const { records, write } = memoryWriter();
   const add = (_name: string, fn: (ctx: unknown) => unknown) => void tests.push({ fn });
   const it = Object.assign(add, { skip: () => {}, only: add }) as unknown as RunnerIt<unknown>;
-  const { unit, ask, setup } = createUnit(it, { write, ...opts });
+  const { unit, setup } = createUnit(it, { write, ...opts });
   const run = async () => {
     const out: string[] = [];
     for (const t of tests.splice(0)) {
@@ -52,12 +45,11 @@ export function runner(opts: Pick<CreateUnitOptions<unknown>, 'readSection'> = {
     }
     return out;
   };
-  return { unit, ask, setup, records, run };
+  return { unit, setup, records, run };
 }
 
 /**
- * A `write` for `createUnit` that keeps the records in memory as the files would be: a record
- * written under a key replaces the one written before under it.
+ * A `write` for `createUnit` that keeps records in memory keyed the same way files are keyed.
  */
 export function memoryWriter() {
   const records: UnitRecord[] = [];
@@ -70,58 +62,12 @@ export function memoryWriter() {
   return { records, write };
 }
 
-/** outside/.env  ·  outside/repo/.git  ·  repo/.env  ·  repo/apps/app/.env  ·  repo/apps/other */
-export function envLayout() {
-  const outside = scratch('env');
-  const repo = join(outside, 'repo');
-  mkdirSync(join(repo, '.git'), { recursive: true });
-  mkdirSync(join(repo, 'apps', 'app'), { recursive: true });
-  mkdirSync(join(repo, 'apps', 'other'), { recursive: true });
-  writeFileSync(join(outside, ENV_FILE), 'OUTSIDE=1\n');
-  writeFileSync(join(repo, ENV_FILE), 'TYPESAFE_API_KEY=root-key\n');
-  writeFileSync(join(repo, 'apps', 'app', ENV_FILE), 'TYPESAFE_API_KEY=app-key\n');
-  return { outside, repo };
-}
-
-/** A decision model that answers what the test tells it to, and keeps each request. */
-export function stub(answer: (request: DecisionRequest) => Record<string, DecisionAnswer> | Error, limits: DecisionModel['limits'] = { perQuestionTokens: 32_000, perRequestTokens: 64_000 }) {
-  const calls: DecisionRequest[] = [];
-  const model: DecisionModel = {
-    id: 'stub',
-    limits,
-    async decide(request) {
-      calls.push(request);
-      const answers = answer(request);
-      if (answers instanceof Error) throw answers;
-      return { answers, usage: { inputTokens: 100, outputTokens: 10 }, model: 'stub-1' };
-    },
-  };
-  return { model, calls };
-}
-
-/** The settings of a skill with one file, `SKILL.md`, whose section "Retries" has one rule. */
-export function skillProject(): Config & { skill: string } {
-  const root = scratch('test');
-  writeFileSync(join(root, 'SKILL.md'), '# Skill\n\n## Retries\n\nRetry only GET requests.\n');
-  return { skill: root, model: { provider: 'typesafe' }, thresholds: { ...DEFAULT_THRESHOLDS } };
-}
-
-/** A question as the test layer collects it: about the section "Retries" of SKILL.md. */
-export const question = (id: string, more: Partial<Question> = {}): Question => ({
-  id,
-  scenarios: ['A GET times out.'],
-  question: 'May the agent retry it?',
-  expect: 'yes',
-  declared: { file: '/project/src/a.skill.test.ts', line: 10 },
-  file: 'SKILL.md',
-  sections: ['Retries'],
-  withFiles: [],
-  ...more,
-});
-export const collected = (...questions: Question[]) => ({ questions, problems: [] });
-
 /** The package's `package.json`: its name, its entry points and its command. */
-export const PACKAGE = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { name: string; bin: Record<string, string>; exports: Record<string, unknown> };
+export const PACKAGE = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+  name: string;
+  bin: Record<string, string>;
+  exports: Record<string, unknown>;
+};
 /** The command a project runs: `skillunit`. */
 export const BIN = Object.keys(PACKAGE.bin)[0]!;
 /** An entry point of the package as a project imports it, from its key in `exports`: `skillunit/vitest`. */
@@ -136,14 +82,9 @@ export interface Ran {
   stderr: string;
 }
 
-/**
- * `skillunit <args>` as a process, from the source, in `cwd`. No key of any provider and no
- * `GITHUB_BASE_REF` reach it unless `env` gives them.
- */
+/** `skillunit <args>` as a process, from source, in `cwd`. */
 export function cli(cwd: string, args: string[], env: Record<string, string> = {}): Promise<Ran> {
   const clean: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' };
-  for (const name of PROVIDER_NAMES) for (const v of PROVIDERS[name].env) delete clean[v];
-  delete clean.GITHUB_BASE_REF;
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['--import', TSX, CLI, ...args], { cwd, env: { ...clean, ...env } });
     let stdout = '';
@@ -165,17 +106,15 @@ export interface Project {
   root: string;
   /** The skill folder: `skill`. */
   skill: string;
-  /** The proof, run in-process with the project's settings. */
-  proof(options?: { write?: boolean; noRun?: boolean }): ProofResult;
+  /** Runs check/build in-process with the project's settings. */
+  proof(options?: { write?: boolean; noRun?: boolean; dryRun?: boolean }): ProofResult;
   read(file: string): string;
   write(file: string, text: string): void;
 }
 
 /**
- * A project in a scratch folder: `skillunit.yaml` with `skill: ./skill` and `proof` set, the test
- * file `skill.test.ts` with the text `test`, and in `tmp/skill-units` the records the
- * declarations of `declare` leave, as if that file made them. `proof.run` is not set unless
- * `settings` sets it, so the proof builds from those records. `files` are written too.
+ * A project in a scratch folder: `skillunit.yaml` with `skill: ./skill`, `skill.test.ts`, and
+ * records in `tmp/skill-units` produced by `declare`.
  */
 export async function project(
   declare: (r: ReturnType<typeof runner>) => void,
@@ -186,12 +125,12 @@ export async function project(
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   };
-  write(CONFIG_FILE, options.settings ?? 'skill: ./skill\nproof: {}\n');
+  write(CONFIG_FILE, options.settings ?? 'skill: ./skill\n');
   write(TEST_FILE, options.test ?? '');
   for (const [file, text] of Object.entries(options.files ?? {})) write(file, text);
   const configFile = join(root, CONFIG_FILE);
   const loaded = loadConfig(configFile);
-  const skillDir = loaded.skill === false ? join(root, 'skill') : loaded.skill;
+  const skillDir = loaded.skill;
   const r = runner({ readSection: (target) => readTargetSection(target, root, skillDir) });
   declare(r);
   await r.run();
@@ -199,27 +138,19 @@ export async function project(
   return {
     root,
     skill: skillDir,
-    proof: (o = {}) => runProof({ skill: skillDir, config: loadConfig(configFile).proof!, configFile, write: o.write ?? false, noRun: o.noRun ?? false }).result,
+    proof: (o = {}) =>
+      runProof({
+        skill: skillDir,
+        config: loadConfig(configFile).proof,
+        configFile,
+        write: o.write ?? false,
+        noRun: o.noRun ?? false,
+        dryRun: o.dryRun ?? false,
+      }).result,
     read: (file) => readFileSync(join(root, file), 'utf8'),
     write,
   };
 }
-
-/**
- * A model module for `model: ./model.mjs`: it answers each question with `probabilities`, the
- * same for every question, and writes each request it gets to `requests.json` next to it.
- */
-export const modelModule = (probabilities: Record<string, number>) => `import { writeFileSync } from 'node:fs';
-export default {
-  id: 'fake',
-  limits: { perQuestionTokens: 100000, perRequestTokens: 100000 },
-  async decide(request) {
-    writeFileSync(new URL('./requests.json', import.meta.url), JSON.stringify(request));
-    const answers = Object.fromEntries(request.questions.map((q) => [q.id, { probabilities: ${JSON.stringify(probabilities)} }]));
-    return { answers, usage: { inputTokens: 1, outputTokens: 1 }, model: 'fake-1' };
-  },
-};
-`;
 
 /** A command of `skillunit`, by a name the command table has. */
 export type Command = keyof typeof OPTIONS | typeof INIT;

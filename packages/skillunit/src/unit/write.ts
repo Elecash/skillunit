@@ -15,7 +15,7 @@ interface Target {
   /** Folder of `skillunit.yaml`. */
   root: string;
   /** Folder of the skill (`skill` in `skillunit.yaml`). */
-  skill: string | false;
+  skill: string;
   /** Where units go. */
   units: string;
 }
@@ -55,7 +55,7 @@ export function findUnitsTarget(from: string): Target | undefined {
     const file = join(dir, CONFIG_FILE);
     if (existsSync(file)) {
       const cfg = loadConfig(file);
-      const target = { root: dir, skill: cfg.skill, units: cfg.proof?.units ?? resolve(dir, DEFAULT_PROOF_UNITS) };
+      const target = { root: dir, skill: cfg.skill, units: cfg.proof.units };
       targets.set(start, target);
       return target;
     }
@@ -71,13 +71,23 @@ export function unitsTarget(from: string): Target {
   throw new Error(`unit: no ${CONFIG_FILE} in ${resolve(from)} or a folder above it; run the tests from the project that has one`);
 }
 
-/** Resolves the base directory for a zero-config target file, falling back up to the nearest `.git` root when `from` is a subdirectory. */
+/** Finds the nearest enclosing Git boundary (directory or worktree `.git` file) at or above `from`. */
+function findGitRoot(from: string): string | undefined {
+  for (let dir = resolve(from); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir;
+    if (dirname(dir) === dir) return undefined;
+  }
+}
+
+/** Resolves the base directory for a zero-config target file without ever escaping the enclosing Git repository (or `from` when outside Git). */
 function resolveZeroConfigBase(from: string, file: string): string {
   const start = resolve(from);
   if (existsSync(join(start, file))) return start;
+  const gitRoot = findGitRoot(start);
+  if (!gitRoot || gitRoot === start) return start;
   for (let dir = dirname(start); ; dir = dirname(dir)) {
     if (existsSync(join(dir, file))) return dir;
-    if (existsSync(join(dir, '.git')) || dirname(dir) === dir) break;
+    if (dir === gitRoot || dirname(dir) === dir) break;
   }
   return start;
 }
@@ -89,9 +99,6 @@ export function readTargetSection(target: string, from = process.cwd(), skillDir
     throw new Error(`u.section requires a heading target such as \`${file}#section-slug\``);
   }
   const base = skillDir ?? findUnitsTarget(from)?.skill ?? resolveZeroConfigBase(from, file);
-  if (base === false) {
-    throw new Error(`cannot read ${target}: \`skill: false\` in ${CONFIG_FILE}`);
-  }
   let full = base;
   for (const part of file.split('/')) {
     full = join(full, part);
@@ -130,7 +137,6 @@ export function verifyTargetInline(record: PassedUnit, write: boolean, from = pr
   if (!record.target || process.env.SKILLUNIT_PROOF === '1') return;
   const found = findUnitsTarget(from);
   const base = found?.skill ?? resolveZeroConfigBase(from, parseTarget(record.target).file);
-  if (base === false) throw new Error(`cannot verify ${record.target}: \`skill: false\` in ${CONFIG_FILE}`);
   const res = proveSingleTargetUnit(base, record, write, { hasConfig: Boolean(found), updateHint });
   if (!res.ok) throw new Error(res.error ?? `target verification failed for ${record.target}`);
 }

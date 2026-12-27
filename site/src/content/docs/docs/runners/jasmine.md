@@ -29,13 +29,12 @@ npm install --save-dev skillunit
 npx skillunit init skills/my-skill
 ```
 
-Configure `proof.run` in `skillunit.yaml` (run Jasmine **without** `--parallel`):
+Configure `run` in `skillunit.yaml` (run Jasmine without `--parallel`):
 
 ```yaml
 # skillunit.yaml
 skill: ./skills/my-skill
-proof:
-  run: "npx jasmine 'src/skill/**/*.spec.mjs'"
+run: "npx jasmine 'src/skill/**/*.spec.mjs'"
 ```
 
 ## Writing a skill unit in Jasmine
@@ -73,8 +72,8 @@ unit(
 Build and verify:
 
 ```sh
-npx skillunit proof --write
-npx skillunit check --dry-run
+npx skillunit check --write
+npx skillunit check
 ```
 
 ## Jasmine-specific behavior
@@ -84,4 +83,4 @@ npx skillunit check --dry-run
 - **Failures & skips:** Automatically captures failed `expect()` calls, `fail()`, `pending()`, and timeouts.
 - **Assertion counting:** Jasmine reports expectation counts only after a spec ends, so a passing body with no expectations still passes.
 
-See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for more details.
+See the full [CLI & Test Runners reference](/docs/cli/) and [CI & GitHub Actions guide](/docs/ci/) for more details.

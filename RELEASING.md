@@ -15,8 +15,12 @@ Two npm packages are released together, always at the same version: `skillunit`
    the tag, builds and publishes that version. Nx skips a version already on npm. Nothing else
    happens in that run.
 4. Otherwise Nx works out the next version from the conventional commits since the tag. Below
-   1.0 a breaking change bumps the minor and a `feat` or `fix` the patch. No such commit: nothing
-   to release.
+   1.0 a breaking change bumps the minor and a `feat` or `fix` the patch. For an intentional major
+   transition (such as `0.7.12` -> `1.0.0-rc.0`, or `0.9.x` -> `1.0.0`), pass `--version <ver>`
+   (or the workflow's `version` input): `release-rules.mjs` checks that it matches `--type` and is
+   strictly greater than the current tag. Subsequent `rc` runs bump `1.0.0-rc.0` -> `1.0.0-rc.1`
+   automatically, and a `stable` run promotes `1.0.0-rc.N` -> `1.0.0` automatically. No matching
+   commit (and no `--version`): nothing to release.
 5. Writes the version into both manifests, uncommitted, and builds both packages. The App's HTML
    carries the version.
 6. Nx writes the entry in `CHANGELOG.md`, commits only that file
@@ -37,8 +41,8 @@ It runs CI's checks and the end-to-end suites of both packages first.
 of both tarballs (`npm publish --dry-run`), and changes nothing: no commit, tag, push, GitHub
 release or publication. Run it again with `dry-run` off to release.
 
-Locally, the same dry run: `node tools/release.mjs --type stable --dry-run`. It leaves the tree
-as it was.
+Locally, the same dry run: `node tools/release.mjs --type rc --version 1.0.0-rc.0 --dry-run` (or
+`node tools/release.mjs --type stable --dry-run`). It leaves the tree as it was.
 
 ## If a release stops halfway
 

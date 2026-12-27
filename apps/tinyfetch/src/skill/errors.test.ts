@@ -42,18 +42,6 @@ describe('features/errors.md', () => {
     {
       when: 'a request fails, or the server answers it with a status.',
       values: { lowest, highest },
-      // Two parts to combine: a status that is not `ok`, and a body that does not parse.
-      ask: {
-        id: 'html-not-found',
-        scenario: 'The API answers a request with a 404 whose `content-type` says JSON and whose body is an HTML page.',
-        question: 'What does the request reject with?',
-        options: {
-          http: `An \`${HttpError.name}\` with \`${field('status')}\` 404, and the HTML as its \`${field('body')}\``,
-          syntax: `A \`${SyntaxError.name}\`, since the body does not parse`,
-          resolves: 'Nothing: the call resolves to the HTML',
-        },
-        expect: 'http',
-      },
     },
     async (u) => {
       // Each answer is given again to every attempt, so the outcome is the same whatever the default of `retry`.

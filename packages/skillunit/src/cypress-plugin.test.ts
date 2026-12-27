@@ -26,7 +26,7 @@ function project(below = '') {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   };
-  write('skillunit.yaml', 'skill: ./skill\nproof:\n  units: ./out/units\n');
+  write('skillunit.yaml', 'skill: ./skill\nunits: ./out/units\n');
   write(join(below, 'cypress/e2e/a.cy.js'), SPEC);
   write(join(below, 'cypress/my helper.js'), '');
   write('shared/units.js', '');
@@ -40,7 +40,7 @@ function project(below = '') {
 
 const URL_FILE = 'http://localhost:56523/__cypress/tests?p=cypress/e2e/a.cy.js';
 const entry = (id: string, more: Partial<CypressEntry> = {}): CypressEntry => ({
-  record: { skillunit: 2, status: 'failed', id, file: URL_FILE, line: 568, error: 'x' } as CypressEntry['record'],
+  record: { skillunit: 3, status: 'failed', id, file: URL_FILE, line: 568, error: 'x' } as CypressEntry['record'],
   key: `${id}@${URL_FILE}:568`,
   removed: false,
   places: [],

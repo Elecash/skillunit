@@ -108,13 +108,11 @@ describe('a skill built from the records alone', () => {
   });
 
   it('a unit with no setup() before it, one whose setup() left nothing, and a file no setup() declares', () => {
-    const root = project({
-      ...GOOD,
-      'tests/other.test.ts': '',
-      'tmp/skill-units/g.json': unit('orphan', 'tests/other.test.ts', 3, { kind: 'rule', when: 'x.', do: 'y.' }),
-      'tmp/skill-units/h.json': unit('lost', 'tests/other.test.ts', 9, { setup: 'gone', order: 0, kind: 'rule', when: 'x.', do: 'y.' }),
-    });
+    const root = project(GOOD);
     run(root, true);
+    writeFileSync(join(root, 'tests/other.test.ts'), '');
+    writeFileSync(join(root, 'tmp/skill-units/g.json'), unit('orphan', 'tests/other.test.ts', 3, { kind: 'rule', when: 'x.', do: 'y.' }));
+    writeFileSync(join(root, 'tmp/skill-units/h.json'), unit('lost', 'tests/other.test.ts', 9, { setup: 'gone', order: 0, kind: 'rule', when: 'x.', do: 'y.' }));
     writeFileSync(join(root, 'skill/notes.md'), '# Notes\n');
     expect(run(root).result.problems.map(show)).toEqual([
       '../tests/other.test.ts:3 orphan: the unit `orphan` belongs to no file of the skill: declare its file with `setup()` before it in this test file',
@@ -132,7 +130,7 @@ describe('a skill built from the records alone', () => {
     for (const f of ['SKILL.md', 'features/retries.md', 'features/clients.md']) writeFileSync(join(again, 'skill', f), readFileSync(join(root, 'skill', f)));
     const found = run(again).result.problems;
     expect(found.map(show)).toEqual([
-      'features/retries.md:13 retry-defaults: the skill has the unit `retry-defaults`, and no test declares it: its test was skipped or deleted, or did not run. Run `skillunit proof --write` to take it out of the skill',
+      'features/retries.md:13 retry-defaults: the skill has the unit `retry-defaults`, and no test declares it: its test was skipped or deleted, or did not run. Run `skillunit check --write` to take it out of the skill',
     ]);
     expect(found[0]!.origin).toBeUndefined();
   });

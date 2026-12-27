@@ -13,11 +13,11 @@ import { nodeUnitOptions } from './unit/write.js';
 
 ownFile(import.meta.url);
 
-export const { unit, ask, setup } = createUnit<TestContext>(it as never, {
+export const { unit, setup } = createUnit<TestContext>(it as never, {
   ...nodeUnitOptions({ updateHint: 'Run `vitest run -u` (or set `SKILLUNIT_WRITE=1`) to update it.' }),
   ...vitestOptions,
 });
 
 export { key } from './unit/key.js';
 export { and, code, or } from './unit/text.js';
-export type { AskSpec, SetupSpec, UnitContext, UnitExampleOptions, UnitListOptions, UnitQuestion, UnitSpec, UnitTableSpec } from './unit/index.js';
+export type { SetupSpec, UnitContext, UnitExampleOptions, UnitListOptions, UnitSpec, UnitTableSpec } from './unit/index.js';

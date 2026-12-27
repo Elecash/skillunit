@@ -1,24 +1,22 @@
 /**
- * The one report every command builds and every reporter prints: the layers that ran, each with
- * its own result. `--reporter json` prints it as it is.
+ * The deterministic report every `skillunit check` run builds and every reporter prints.
+ * `--reporter json` prints this object as-is.
  */
 import type { ProofResult } from '../proof/layer.js';
-import type { Report as TestReport } from '../test/runner.js';
 import type { UnitKind } from '../unit/contract.js';
 
 /** Bumped only when a field changes meaning or disappears. */
-export const REPORT_SCHEMA = 9;
+export const REPORT_SCHEMA = 10;
 
-export type Command = 'proof' | 'test' | 'check';
+export type Command = 'check';
 
 export interface CheckReport {
   schema: typeof REPORT_SCHEMA;
   command: Command;
   ok: boolean;
-  /** Every unit of the skill, in the order of its files, so a tool can join the layers on the id. */
+  /** Every unit of the skill, in file order. */
   units?: ReportUnit[];
   proof?: ProofResult;
-  test?: TestReport;
 }
 
 export interface ReportUnit {
@@ -26,9 +24,9 @@ export interface ReportUnit {
   kind: UnitKind;
   /** From the skill folder. */
   file: string;
-  /** Line of the unit's heading. */
+  /** Line of the unit's heading or marker. */
   line: number;
-  /** When the skill is built (`proof`, and the proof ran): proved by a test, or declared with no body. */
+  /** Proved by a test, or declared with no body. */
   from?: 'test' | 'declared';
   /** Where it is declared, from the skill folder. */
   test?: { file: string; line: number };
@@ -40,17 +38,14 @@ export type ReporterName = (typeof REPORTERS)[number];
 export interface ReportOptions {
   /** Paths in the output are relative to this folder. */
   cwd: string;
-  /**
-   * The repository's root: the GitHub reporter starts annotation paths there, so an annotation
-   * names its file wherever the command ran. Defaults to `cwd`.
-   */
+  /** Repository root for GitHub annotations. Defaults to `cwd`. */
   root?: string;
   color: boolean;
-  /** The table reporter prints one row per unit. The other reporters ignore it. */
+  /** Table reporter: one row per unit. */
   compact?: boolean;
 }
 
 export function buildReport(command: Command, layers: Omit<CheckReport, 'schema' | 'command' | 'ok'>): CheckReport {
-  const ok = [layers.proof, layers.test].every((l) => l === undefined || l.ok);
+  const ok = layers.proof === undefined || layers.proof.ok;
   return { schema: REPORT_SCHEMA, command, ok, ...layers };
 }

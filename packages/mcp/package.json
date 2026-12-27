@@ -27,22 +27,22 @@
   ],
   "nx": {
     "name": "mcp",
-    "implicitDependencies": ["audit-ui", "skillunit"],
+    "implicitDependencies": ["audit-ui", "markdown", "skillunit"],
     "targets": {
       "build": {
-        "dependsOn": ["audit-ui:build"],
+        "dependsOn": ["audit-ui:build", "markdown:build"],
         "outputs": ["{projectRoot}/dist"]
       },
       "test": {
-        "dependsOn": ["skillunit:build"]
+        "dependsOn": ["markdown:build", "skillunit:build"]
       },
       "typecheck": {
-        "dependsOn": ["skillunit:build"]
+        "dependsOn": ["markdown:build", "skillunit:build"]
       }
     }
   },
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node ../../tools/tsc.mjs -p tsconfig.build.json && node scripts/copy-ui.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node ../../tools/tsc.mjs -p tsconfig.build.json && node ../../tools/inline-markdown.mjs dist && node scripts/copy-ui.mjs",
     "typecheck": "node ../../tools/tsc.mjs --noEmit",
     "test": "vitest run",
     "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\""
@@ -52,6 +52,9 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "typescript": "^6.0.3",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@skillunit/markdown": "*"
   },
   "repository": {
     "type": "git",

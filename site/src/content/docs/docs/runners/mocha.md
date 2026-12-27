@@ -29,13 +29,12 @@ npm install --save-dev skillunit
 npx skillunit init skills/my-skill
 ```
 
-Configure `proof.run` in `skillunit.yaml`:
+Configure `run` in `skillunit.yaml`:
 
 ```yaml
 # skillunit.yaml
 skill: ./skills/my-skill
-proof:
-  run: "npx mocha 'src/skill/**/*.test.mjs'"
+run: "npx mocha 'src/skill/**/*.test.mjs'"
 ```
 
 ## Writing a skill unit in Mocha
@@ -75,8 +74,8 @@ unit(
 Build and verify:
 
 ```sh
-npx skillunit proof --write
-npx skillunit check --dry-run
+npx skillunit check --write
+npx skillunit check
 ```
 
 ## Mocha-specific behavior
@@ -85,4 +84,4 @@ npx skillunit check --dry-run
 - **Skips & timeouts:** Automatically reads `ctx.skip()` and test timeouts.
 - **Assertion counting:** Mocha does not count assertions; a passing body proves the unit.
 
-See the full [Proof reference](/docs/proof/) and [CI & GitHub Actions guide](/docs/ci/) for more details.
+See the full [CLI & Test Runners reference](/docs/cli/) and [CI & GitHub Actions guide](/docs/ci/) for more details.

@@ -1,73 +1,100 @@
 # Quick Start
 
-SkillUnit is made to be used by your coding agent. Get your first test-backed skill running in three steps, or [set up by hand](#setting-up-by-hand) below.
+Keep AI instructions in sync with your code. Write the parts that need human judgment, generate the parts your code already knows, and test them together.
 
-Already have a `SKILL.md`, `CLAUDE.md`, or `AGENTS.md`? You can [audit it against your code](https://github.com/Elecash/skillunit/tree/main/packages/mcp) before installing SkillUnit in your project.
+Start with whichever path fits your repository today. Both meet in the same test suite.
 
-## 1. Install the package and its skill
+## Path 1: Audit existing instructions (`@skillunit/mcp`)
 
-Install SkillUnit and add its own skill with [skills.sh](https://skills.sh) so your coding agent knows how to write units:
+If you already have `SKILL.md`, `AGENTS.md`, or `CLAUDE.md` files, add the read-only MCP server to your coding agent:
+
+```sh
+npx add-mcp @skillunit/mcp --name skillunit-audit
+```
+
+Ask your agent:
+
+> Audit this repository’s skills and agent instructions against the code with SkillUnit.
+
+The server works with any programming language, adds no dependencies to your repository, and never edits files itself:
+
+1. `audit_start` discovers your skills or instruction files (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`) and reports which passages are already tied to tests.
+2. Your agent reads the instructions alongside the source code and checks each finding with `audit_check`.
+3. `audit_review` opens an interactive review (or Markdown fallback) where you accept or skip each contradiction, then choose **Fix & protect** to apply the edits and add regression tests.
+
+## Path 2: Write your first unit (`skillunit`)
+
+Install `skillunit` as a dev dependency (the second command adds the optional agent skill):
 
 ```sh
 npm install --save-dev skillunit
 npx skills add https://github.com/Elecash/skillunit --skill skillunit
 ```
 
-## 2. Ask your coding agent
+Suppose `AGENTS.md` documents a retry limit:
 
-```text
-Add SkillUnit to this project and write a skill for it in skills/<my-skill>. Start from the source code: list what an agent that writes code with this library needs to know and can get wrong, and show me the list before you write any unit.
+```md
+## Retries
+
+The client retries failed requests up to 3 times.
 ```
 
-The list is the content of your skill, so read it before the agent goes on. From there it writes each row as a unit in a test that checks it, builds the skill, and adds questions for what no test can state.
+Import the constant from your source code in a normal Vitest test:
 
-## 3. Check the result yourself
+```ts
+// retries.test.ts
+import { unit } from 'skillunit/vitest';
+import { MAX_RETRIES } from './src/config.js';
+
+unit('retries', { target: './AGENTS.md#retries' }, (u) => {
+  u.syncMatch(/up to \d+ times/, `up to ${MAX_RETRIES} times`);
+});
+```
+
+Run your test command:
 
 ```sh
-npx skillunit check --dry-run   # no key: runs proof and lists questions
-npx skillunit check             # asks the decision model
+npx vitest run
 ```
 
-The first command runs **Proof** (compiles your skill from passing unit tests and verifies there is no drift) with no API key. The second also runs **Test**, which needs a [decision model](configuration.md#decision-models) and its API key—TypeSafe by default, OpenAI Decisions, Gemini Decisions, Cloudflare Workers AI (Clef), or a custom adapter.
+When `MAX_RETRIES` changes from `3` to `5`, `npx vitest run` fails and points to the line in `AGENTS.md`. Run `npx vitest run -u` to update `3` to `5` in place without touching the surrounding prose.
 
-## Setting up by hand
+Zero-config `target` tests need no `skillunit.yaml`, HTML comments, or API keys.
 
-Already have a README or skill? [Generate one block](proof.md#update-one-block) and keep the rest of the document as it is.
+## Hybrid documents: Verify, Sync, Generate
 
-To configure a project yourself without an agent:
+One document can hold hand-written prose alongside code-generated reference data, and link to standalone generated files:
+
+- **Verify**: inspect hand-written prose without rewriting it using `u.section` (`text`, `codes()`, `urls()`, `table()`, `listItems()`, `codeBlocks()`).
+- **Sync**: update code-derived values, tables, keyed columns, lists, and executed `#region` examples in place with `u.syncMatch()`, `u.syncTable()`, `u.syncList()`, `u.syncCodeBlock()`, and `u.syncRegion()`.
+- **Generate**: own an entire `#heading` section body with `u.table()`, `u.list()`, `u.example()`, or `u.markdown()` beside manual sections, or generate a companion file such as `references/api.md` with `setup()`.
+
+## Optional: configured batch checks (`skillunit.yaml`)
+
+When you want unified diff previews (`--dry-run`), standalone `setup()` reference files, or CI reporters (`--reporter github`, `--reporter junit`, `--json`), scaffold a flat `skillunit.yaml`:
 
 ```sh
-npm install --save-dev skillunit
-npx skillunit init skills/my-skill
+npx skillunit init
 ```
-
-`init` writes `skillunit.yaml`. Proof builds the skill from the files and units your tests declare: declare each file with `setup()` and each unit with `unit()`, from the entry of your [runner](proof.md#runners), such as `skillunit/vitest`, around the test that checks what it says, or with no body for advice no test can check. Set `proof.run` to the command that type-checks those tests and runs them, build the skill, and commit it:
 
 ```yaml
-skill: ./skills/my-skill
-proof:
-  run: "npx tsc --noEmit && npx vitest run skill.test"   # the type-check, then the test files that declare the skill: *.skill.test.ts
+skill: .
+run: "npx tsc --noEmit && npx vitest run skill.test"
 ```
+
+Then run:
 
 ```sh
-npx skillunit proof --write
+npx skillunit check            # fail on drift or failing tests (exit 1)
+npx skillunit check --dry-run  # preview unified Markdown diffs without writing
+npx skillunit check --write    # apply valid updates atomically
 ```
 
-The questions for the decision model go with their unit, in its `ask`, and a question about the prose of a file goes in `ask()`. Then run both layers:
+## Next steps
 
-```sh
-npx skillunit check --dry-run   # needs no key
-npx skillunit check
-```
-
-## Documentation
-
-- [Writing the tests of a skill](style-guide.md): the list from the code, a unit and its body, a unit with no body and its reason, and when a unit gets a question.
-- [The kinds of unit](units.md): a fact, a rule and a decision, each with what it is for, its keys, a test that declares one and the Markdown it becomes.
-- [Proof](proof.md): the files of the skill declared with `setup()`, units declared in the project's tests with `unit()`, the runners it works with, the units no test proves, names from the code with `key()` and `exportNames()`, which tests `proof.run` runs, the JSON a test in another language writes, and what proof does not do.
-- [Questions](questions.md): when to ask, where the questions for the decision model go, their fields, `with`, how to write one, and how to fix a skill when an agent got something wrong.
-- [Configuration](configuration.md): every key of `skillunit.yaml`, where the API key is read from, and the decision models.
-- [Command line](cli.md): commands, options, reporters, exit codes, dry runs and borderline verdicts.
-- [CI](ci.md): the GitHub Actions workflow, pull requests from forks, and what a run costs.
-
-[tinyfetch](https://github.com/Elecash/skillunit/tree/main/apps/tinyfetch) is a complete example: a small library, its skill, and the tests that declare its units and their questions.
+- [Verify & Sync Existing Markdown (`target`)](targets.md): `#heading` targets, `u.section`, `u.sync*`, hybrid section generation, and ownership rules.
+- [Generate Files & Hybrid Reference Docs (`setup`)](generate.md): standalone generated files, full skills, `key()`, `exportNames()`, `inspectMcp()`, and the JSON contract.
+- [Units & Authoring Guide](units.md): facts, rules, decisions, the number rule, and authoring guidelines.
+- [CLI & Test Runners](cli.md): commands, exit codes, reporters, and all 8 supported test runners.
+- [CI & GitHub Actions](ci.md): offline PR checks without model credentials.
+- [Migrating from 0.7 to 1.0](migration.md): upgrading from `skillunit proof`, nested YAML, or decision models.
