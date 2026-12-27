@@ -17,7 +17,7 @@ const DOCS_META = {
   'index.md': {
     title: 'Quick Start',
     description:
-      'Audit existing instructions with @skillunit/mcp or write your first deterministic unit with skillunit. Verify, Sync, and Generate in one test suite.',
+      'Write a test that keeps one sentence of AGENTS.md in sync with your code. Verify, Sync, and Generate with your test runner, or audit with @skillunit/mcp.',
   },
   'targets.md': {
     title: 'Verify & Sync Existing Markdown (target)',
@@ -95,6 +95,39 @@ function rewriteLinksForHtml(markdown) {
     '](/docs/)',
   );
 
+  out = out.replace(
+    /\]\(https:\/\/skillunit\.dev\/(#[^)]+)\)/g,
+    '](/$1)',
+  );
+
+  return out;
+}
+
+function enhanceQuickStartForHtml(markdown) {
+  let out = markdown;
+
+  // Render the mobile MCP callout card (hidden on desktop where PageSidebar shows it)
+  out = out.replace(
+    /^> \*\*Already have instructions\?\*\* Find what is outdated in them first\. \[Audit with MCP\]\(#audit-with-mcp\)$/m,
+    '<div class="su-mcp-card su-mcp-mobile"><span class="su-mcp-title">Already have instructions?</span> Find what is outdated in them first. <a href="#audit-with-mcp">Audit with MCP</a></div>',
+  );
+
+  // Convert Verify, Sync, Generate table labels into bordered tags (stays bold on GitHub)
+  out = out.replace(
+    /^\| \*\*(Verify|Sync|Generate)\*\* \|/gm,
+    '| <span class="su-tag">$1</span> |',
+  );
+
+  // Present single-command shell snippets cleanly without terminal window chrome
+  out = out.replace(/^```sh$/gm, '```sh frame="none"');
+  out = out.replace(/^```text$/gm, '```text frame="none" wrap');
+
+  // Wrap Next steps list into a 2-column grid matching QuickStart spec
+  out = out.replace(
+    /(## Next steps\n\n)((?:- \[[^\n]+\n?)+)/,
+    '$1<div class="su-next-grid">\n\n$2\n</div>\n',
+  );
+
   return out;
 }
 
@@ -155,7 +188,8 @@ for (const [filename, meta] of Object.entries(DOCS_META)) {
   const srcPath = path.join(sourceDocsDir, filename);
   const raw = fs.readFileSync(srcPath, 'utf8');
   const withoutH1 = stripLeadingH1(raw);
-  const htmlBody = rewriteLinksForHtml(withoutH1);
+  const rewrittenHtml = rewriteLinksForHtml(withoutH1);
+  const htmlBody = filename === 'index.md' ? enhanceQuickStartForHtml(rewrittenHtml) : rewrittenHtml;
   const mdBody = rewriteLinksForMarkdown(withoutH1).trim();
 
   const frontmatter = [

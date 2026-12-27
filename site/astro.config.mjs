@@ -75,6 +75,7 @@ export default defineConfig({
       ],
       components: {
         SiteTitle: './src/components/SiteTitle.astro',
+        PageSidebar: './src/components/PageSidebar.astro',
         ThemeProvider: './src/components/ThemeProvider.astro',
         ThemeSelect: './src/components/EmptyThemeSelect.astro',
       },
@@ -150,15 +151,15 @@ export default defineConfig({
         themes: ['github-dark-default'],
         styleOverrides: {
           borderRadius: '10px',
-          borderColor: '#222A24',
-          codeBackground: '#0E1210',
+          borderColor: '#26312A',
+          codeBackground: '#101713',
           codeFontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
           frames: {
-            editorBackground: '#0E1210',
-            terminalBackground: '#0E1210',
-            editorTabBarBackground: '#0D110E',
-            terminalTitlebarBackground: '#0D110E',
-            editorActiveTabBackground: '#0E1210',
+            editorBackground: '#101713',
+            terminalBackground: '#101713',
+            editorTabBarBackground: '#0D120F',
+            terminalTitlebarBackground: '#0D120F',
+            editorActiveTabBackground: '#101713',
             editorActiveTabIndicatorTopColor: '#4ADE80',
             frameBoxShadowCssValue: 'none',
           },
@@ -173,6 +174,7 @@ export default defineConfig({
             { label: 'Generate & Hybrid (setup)', slug: 'docs/generate' },
             { label: 'Units & Authoring', slug: 'docs/units' },
             { label: 'Example: tinyfetch', slug: 'docs/example' },
+            { label: 'Migrating from 0.7', slug: 'docs/migration' },
           ],
         },
         {
@@ -189,16 +191,12 @@ export default defineConfig({
           ],
         },
         {
-          label: 'Benchmarks',
-          slug: 'benchmarks',
-        },
-        {
           label: 'Reference',
           items: [
+            { label: 'Benchmarks', slug: 'benchmarks' },
             { label: 'Configuration', slug: 'docs/configuration' },
             { label: 'CLI & Test Runners', slug: 'docs/cli' },
             { label: 'CI & GitHub Actions', slug: 'docs/ci' },
-            { label: 'Migrating to 1.0', slug: 'docs/migration' },
           ],
         },
       ],

@@ -1,48 +1,50 @@
 # Quick Start
 
-Keep AI instructions in sync with your code. Write the parts that need human judgment, generate the parts your code already knows, and test them together.
+Write a test that keeps one sentence of `AGENTS.md` in sync with your code.
 
-Start with whichever path fits your repository today. Both meet in the same test suite.
+You need Vitest and Node.js 22.x from 22.18, or 24.11 and later. No config file, model API key or MCP server.
 
-## Path 1: Audit existing instructions (`@skillunit/mcp`)
+> **Already have instructions?** Find what is outdated in them first. [Audit with MCP](#audit-with-mcp)
 
-If you already have `SKILL.md`, `AGENTS.md`, or `CLAUDE.md` files, add the read-only MCP server to your coding agent:
+## Write your first unit
 
-```sh
-npx add-mcp @skillunit/mcp --name skillunit-audit
-```
-
-Ask your agent:
-
-> Audit this repository’s skills and agent instructions against the code with SkillUnit.
-
-The server works with any programming language, adds no dependencies to your repository, and never edits files itself:
-
-1. `audit_start` discovers your skills or instruction files (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`) and reports which passages are already tied to tests.
-2. Your agent reads the instructions alongside the source code and checks each finding with `audit_check`.
-3. `audit_review` opens an interactive review (or Markdown fallback) where you accept or skip each contradiction, then choose **Fix & protect** to apply the edits and add regression tests.
-
-## Path 2: Write your first unit (`skillunit`)
-
-Install `skillunit` as a dev dependency (the second command adds the optional agent skill):
+### 1. Install SkillUnit
 
 ```sh
 npm install --save-dev skillunit
+```
+
+<details>
+<summary>Optional: add the skill for your coding agent</summary>
+
+```sh
 npx skills add https://github.com/Elecash/skillunit --skill skillunit
 ```
 
-Suppose `AGENTS.md` documents a retry limit:
+</details>
 
-```md
-## Retries
+### 2. Start with a value and a sentence
 
-The client retries failed requests up to 3 times.
+Your code holds the value in a constant.
+
+```js title="src/config.js"
+export const MAX_RETRIES = 3;
 ```
 
-Import the constant from your source code in a normal Vitest test:
+Your instructions repeat it in a sentence.
 
-```ts
-// retries.test.ts
+```md title="AGENTS.md"
+## Retries
+
+Retry up to 3 times.
+Never retry a payment automatically.
+```
+
+### 3. Connect them with a test
+
+`target` points at the heading. `syncMatch` finds the number inside the sentence.
+
+```ts title="retries.skill.test.ts"
 import { unit } from 'skillunit/vitest';
 import { MAX_RETRIES } from './src/config.js';
 
@@ -51,50 +53,139 @@ unit('retries', { target: './AGENTS.md#retries' }, (u) => {
 });
 ```
 
-Run your test command:
+### 4. Run it
 
 ```sh
 npx vitest run
 ```
 
-When `MAX_RETRIES` changes from `3` to `5`, `npx vitest run` fails and points to the line in `AGENTS.md`. Run `npx vitest run -u` to update `3` to `5` in place without touching the surrounding prose.
+The test passes. Now change `MAX_RETRIES` to 5 and run it again. It fails, because `AGENTS.md` still says 3.
 
-Zero-config `target` tests need no `skillunit.yaml`, HTML comments, or API keys.
+### 5. Update the sentence
 
-## Hybrid documents: Verify, Sync, Generate
+```sh
+npx vitest run -u
+```
 
-One document can hold hand-written prose alongside code-generated reference data, and link to standalone generated files:
+Only the number changes. The payment rule stays as you wrote it.
 
-- **Verify**: inspect hand-written prose without rewriting it using `u.section` (`text`, `codes()`, `urls()`, `table()`, `listItems()`, `codeBlocks()`).
-- **Sync**: update code-derived values, tables, keyed columns, lists, and executed `#region` examples in place with `u.syncMatch()`, `u.syncTable()`, `u.syncList()`, `u.syncCodeBlock()`, and `u.syncRegion()`.
-- **Generate**: own an entire `#heading` section body with `u.table()`, `u.list()`, `u.example()`, or `u.markdown()` beside manual sections, or generate a companion file such as `references/api.md` with `setup()`.
+```diff
+- Retry up to 3 times.
++ Retry up to 5 times.
+  Never retry a payment automatically.
+```
 
-## Optional: configured batch checks (`skillunit.yaml`)
+## Verify, Sync, Generate
 
-When you want unified diff previews (`--dry-run`), standalone `setup()` reference files, or CI reporters (`--reporter github`, `--reporter junit`, `--json`), scaffold a flat `skillunit.yaml`:
+Choose how much of each section your tests control. One document can use all three.
+
+| Mode | You write | Your test |
+| --- | --- | --- |
+| **Verify** | Every word | Checks a claim and never edits it |
+| **Sync** | The sentence around the value | Updates one value, list, table or code block |
+| **Generate** | The heading, or nothing in a generated file | Writes the section body or the whole file |
+
+The examples below use this SDK. You can [see the full document change](https://skillunit.dev/#hybrid) on the home page.
+
+```js title="src/sdk.js"
+export const DEFAULT_RETRIES = 3;
+
+export function createClient({ retries = DEFAULT_RETRIES } = {}) {
+  return { retries, async ping() { return true; } };
+}
+
+export const PUBLIC_EXPORTS = [
+  ['createClient', 'function'],
+  ['DEFAULT_RETRIES', 'constant'],
+];
+```
+
+### Verify a claim
+
+This test fails if `createClient()` disappears from the section “When to use the SDK”.
+
+```ts title="Verify"
+import { unit } from 'skillunit/vitest';
+import { expect } from 'vitest';
+
+unit('when-to-use', { target: './AGENTS.md#when-to-use-the-sdk' }, (u) => {
+  expect(u.section.codes()).toContain('createClient()');
+});
+```
+
+### Generate a section
+
+This test writes the table under “Public API”. Each entry of `PUBLIC_EXPORTS` is a name and a kind.
+
+```ts title="Generate"
+import { unit } from 'skillunit/vitest';
+import { PUBLIC_EXPORTS } from './src/sdk.js';
+
+unit('public-api', { target: './AGENTS.md#public-api' }, (u) => {
+  u.table({
+    headers: ['Export', 'Kind'],
+    rows: PUBLIC_EXPORTS.map(([name, kind]) => [`\`${name}\``, kind]),
+  });
+});
+```
+
+To generate a whole file such as `references/api.md`, use `setup()`. The [Generate guide](generate.md) covers it.
+
+## Preview and write together
+
+When several files depend on your tests, check them as one batch. Create `skillunit.yaml` once, if you don't have it.
 
 ```sh
 npx skillunit init
 ```
 
-```yaml
+The file it creates runs every test whose name contains `skill.test`, including the one you just wrote. If you have a `tsconfig.json`, it checks types first.
+
+```yaml title="skillunit.yaml"
 skill: .
-run: "npx tsc --noEmit && npx vitest run skill.test"
+run: "npx vitest run skill.test"
 ```
 
-Then run:
+Preview the changes. This writes 0 files and exits with code 1 when there are differences.
 
 ```sh
-npx skillunit check            # fail on drift or failing tests (exit 1)
-npx skillunit check --dry-run  # preview unified Markdown diffs without writing
-npx skillunit check --write    # apply valid updates atomically
+npx skillunit check --dry-run
 ```
+
+Write them. One validation error blocks every write in the batch.
+
+```sh
+npx skillunit check --write
+```
+
+Check in CI. No model credentials are needed.
+
+```sh
+npx skillunit check
+```
+
+## Audit with MCP
+
+Use this path when you already have instructions and want to find what is wrong in them. The server works with any language and never edits files.
+
+```sh
+npx add-mcp @skillunit/mcp \
+  --name skillunit-audit
+```
+
+Then ask your agent:
+
+```text
+Audit this repository’s skills and agent instructions against the code with SkillUnit.
+```
+
+Accept or skip each finding in the review. Your agent applies the edits you accept and can add a unit for each one.
 
 ## Next steps
 
-- [Verify & Sync Existing Markdown (`target`)](targets.md): `#heading` targets, `u.section`, `u.sync*`, hybrid section generation, and ownership rules.
-- [Generate Files & Hybrid Reference Docs (`setup`)](generate.md): standalone generated files, full skills, `key()`, `exportNames()`, `inspectMcp()`, and the JSON contract.
-- [Units & Authoring Guide](units.md): facts, rules, decisions, the number rule, and authoring guidelines.
-- [CLI & Test Runners](cli.md): commands, exit codes, reporters, and all 8 supported test runners.
-- [CI & GitHub Actions](ci.md): offline PR checks without model credentials.
-- [Migrating from 0.7 to 1.0](migration.md): upgrading from `skillunit proof`, nested YAML, or decision models.
+- [Verify & Sync guide](targets.md)
+- [Generate & Hybrid guide](generate.md)
+- [CI & GitHub Actions](ci.md)
+- [CLI & test runners](cli.md)
+- [Units & authoring](units.md)
+- [Migrating from 0.7](migration.md)
