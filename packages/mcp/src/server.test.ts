@@ -794,8 +794,9 @@ describe('the handoff message', () => {
 
   it('uses the two commands of the Quick start of the README', () => {
     const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8');
-    const quickStart = /## Quick start[\s\S]*?```sh\n([\s\S]*?)\n```/.exec(readme)![1]!;
-    expect(quickStart.split('\n')).toEqual([...QUICK_START_COMMANDS]);
+    const quickStart = readme.split('\n## Quick start\n')[1]!.split('\n## ')[0]!;
+    const commands = Array.from(quickStart.matchAll(/^```sh\n([\s\S]*?)\n```$/gm), (match) => match[1]);
+    expect(commands).toEqual([...QUICK_START_COMMANDS]);
   });
 });
 

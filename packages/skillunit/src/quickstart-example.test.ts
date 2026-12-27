@@ -40,6 +40,12 @@ function extractQuickStart(filePath: string, headingSlug: string) {
   return { md, js, ts };
 }
 
+function readmeTestFilename(code: string) {
+  const match = code.match(/^\/\/\s*([^\s]+\.skill\.test\.ts)\b/);
+  if (!match) throw new Error('README test snippet must start with a *.skill.test.ts filename comment');
+  return match[1]!;
+}
+
 function runVitest(cwd: string, args: string[]) {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' };
   delete env.SKILLUNIT_PROOF;
@@ -107,7 +113,7 @@ describe('published zero-config examples', () => {
     const read = (file: string) => readFileSync(join(dir, file), 'utf8');
     write('AGENTS.md', readme.md);
     write('src/config.js', readme.js);
-    write('retries.test.ts', readme.ts);
+    write(readmeTestFilename(readme.ts), readme.ts);
     write('SKILL.md', guide.md);
     write('src/export.js', guide.js);
     write('export.test.ts', guide.ts);
@@ -163,9 +169,7 @@ describe('published zero-config examples', () => {
     // Must provide copyable prerequisites (src/sdk.js + AGENTS.md) and state the expected *.skill.test.ts filename.
     expect(hybrid.js, 'README hybrid section must include a copyable src/sdk.js snippet').toBeTruthy();
     expect(hybrid.md, 'README hybrid section must include a copyable AGENTS.md snippet').toBeTruthy();
-    const filenameMatch = hybrid.ts.match(/^\/\/\s*([^\s]+\.skill\.test\.ts)\b/);
-    expect(filenameMatch, 'README hybrid test snippet must start with a *.skill.test.ts filename comment').toBeTruthy();
-    const testFile = filenameMatch![1]!;
+    const testFile = readmeTestFilename(hybrid.ts);
 
     const dir = createFixture({ vitest: '^5.1.1' });
     const write = (file: string, value: string) => writeFileSync(join(dir, file), `${value}\n`);
@@ -220,9 +224,11 @@ describe('published zero-config examples', () => {
     const agentsAfter = read('AGENTS.md');
     const refAfter = read('references/api.md');
     expect(agentsAfter).toContain('up to 5 times');
+    expect(agentsAfter).toContain('Never retry a payment automatically.');
     expect(agentsAfter).toContain('`resetPool`');
     expect(agentsAfter).toContain(agentsInitial.slice(agentsInitial.indexOf('## Design rationale')));
     expect(refAfter).toContain('`resetPool`');
+    expect(refAfter).toContain('| retries | 5 |');
     expect(refAfter).toContain('function');
 
     // 6. Clean check passes and a second write makes zero changes.
