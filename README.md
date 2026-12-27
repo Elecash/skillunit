@@ -1,6 +1,6 @@
 # <img src="https://raw.githubusercontent.com/Elecash/skillunit/main/docs/assets/logo.svg" alt="" width="32" height="32" align="absmiddle" /> SkillUnit
 
-[![CI](https://github.com/Elecash/skillunit/actions/workflows/ci.yml/badge.svg)](https://github.com/Elecash/skillunit/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/skillunit)](https://www.npmjs.com/package/skillunit) [![MCP](https://img.shields.io/npm/v/%40skillunit%2Fmcp?label=%40skillunit%2Fmcp)](https://www.npmjs.com/package/@skillunit/mcp) [![Docs](https://img.shields.io/badge/docs-skillunit.dev-4ADE80)](https://skillunit.dev/docs/)
+[![CI](https://github.com/Elecash/skillunit/actions/workflows/ci.yml/badge.svg)](https://github.com/Elecash/skillunit/actions/workflows/ci.yml) [![npm](https://badgen.net/npm/v/skillunit)](https://www.npmjs.com/package/skillunit) [![MCP](https://badgen.net/npm/v/@skillunit/mcp?label=@skillunit/mcp)](https://www.npmjs.com/package/@skillunit/mcp) [![Docs](https://badgen.net/badge/docs/skillunit.dev/4ADE80)](https://skillunit.dev/docs/)
 
 **Keep AI instructions in sync with your code.** Write the guidance that needs human judgment. Let your tests keep the numbers, examples, and API tables in `AGENTS.md`, `SKILL.md`, and `CLAUDE.md` up to date.
 
