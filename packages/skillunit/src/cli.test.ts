@@ -484,6 +484,310 @@ describe('SkillUnit 1.0 CLI contracts', () => {
     expect(reverseJson.proof.files).toEqual([{ file: 'references/api.md', state: 'same' }]);
   });
 
+  describe.each([
+    { variant: 'A (keep references/api.md setup)', keepSecondSetup: true, dest: '.agents/skills/sdk/references/api.md' },
+    { variant: 'B (remove only setup)', keepSecondSetup: false, dest: '.agents/skills/sdk/references/api.md' },
+    { variant: 'A (keep references/api.md setup)', keepSecondSetup: true, dest: '.claude/skills/sdk/references/api.md' },
+    { variant: 'B (remove only setup)', keepSecondSetup: false, dest: '.claude/skills/sdk/references/api.md' },
+    { variant: 'A (keep references/api.md setup)', keepSecondSetup: true, dest: 'docs/sdk/references/api.md' },
+    { variant: 'B (remove only setup)', keepSecondSetup: false, dest: 'docs/sdk/references/api.md' },
+  ])('RC2 orphan detection for $dest [$variant]', ({ keepSecondSetup, dest }) => {
+    const neighborPath = join(dirname(dest), 'notes.md').split('\\').join('/');
+    const neighborBody = '# Manual notes\n\nKeep this hand-written neighbor intact.\n';
+    const targetBlock = [
+      "unit('retries', { target: 'AGENTS.md#retries' }, (u) => {",
+      "  u.syncMatch(/up to \\d+ times/, 'up to 5 times');",
+      '});',
+    ].join('\n');
+    const secondSetupBlock = [
+      "setup('ref', { file: 'references/api.md', title: 'API Reference', description: 'SDK docs.' });",
+      "unit('methods', { when: 'looking for exports.' }, (u) => u.value('The client.'));",
+    ].join('\n');
+    const alternateBlock = [
+      `setup('alternate', { file: ${JSON.stringify(dest)}, title: 'SDK Alternate Reference', description: 'Alternate SDK docs.' });`,
+      "unit('exports', { when: 'checking alternate exports.' }, (u) => u.value('Alternate exports.'));",
+    ].join('\n');
+    const makeTestCode = (includeAlternate: boolean) =>
+      [
+        "import { setup, unit } from 'skillunit/vitest';",
+        '',
+        targetBlock,
+        ...(keepSecondSetup ? ['', secondSetupBlock] : []),
+        ...(includeAlternate ? ['', alternateBlock] : []),
+        '',
+      ].join('\n');
+
+    function setupRemovedAlternateFixture() {
+      const dir = sharedHybridFixture({
+        agents: '## Retries\n\nRetry up to 3 times.\n',
+        testCode: makeTestCode(true),
+        extraFiles: { [neighborPath]: neighborBody },
+      });
+
+      // Step 1: initial write builds AGENTS.md + alternate (+ references/api.md in A) with real BUILT_LINE.
+      const initWrite = runCli(dir, ['check', '--write', '--json']);
+      expect(initWrite.status, initWrite.stdout + initWrite.stderr).toBe(0);
+      const initJson = JSON.parse(initWrite.stdout);
+      expect(initJson.proof.summary.written).toBe(keepSecondSetup ? 3 : 2);
+      const generatedDest = readFileSync(join(dir, dest), 'utf8');
+      expect(generatedDest).toContain(BUILT_LINE);
+      expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe('## Retries\n\nRetry up to 5 times.\n');
+
+      const cleanInit = runCli(dir, ['check', '--json']);
+      expect(cleanInit.status, cleanInit.stdout + cleanInit.stderr).toBe(0);
+      expect(JSON.parse(cleanInit.stdout).proof.summary.extra).toBe(0);
+
+      const originalRef = keepSecondSetup ? readFileSync(join(dir, 'references/api.md'), 'utf8') : null;
+
+      // Step 2 prep: remove only `alternate` and its unit; keep generated file on disk and AGENTS.md in sync.
+      writeFileSync(join(dir, 'case.skill.test.ts'), makeTestCode(false));
+      return { dir, generatedDest, originalRef };
+    }
+
+    it('reports the orphaned generated file as extra on a fresh check', () => {
+      const { dir, generatedDest } = setupRemovedAlternateFixture();
+      const fresh = runCli(dir, ['check', '--json']);
+      expect(fresh.status, fresh.stdout + fresh.stderr).toBe(1);
+      const json = JSON.parse(fresh.stdout);
+      expect(json.proof.ok).toBe(false);
+      expect(json.proof.summary.extra).toBe(1);
+      expect(json.proof.summary.written).toBe(0);
+      expect(json.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([dest]);
+      const errorProblems = json.proof.problems.filter((p: { severity: string }) => p.severity === 'error');
+      expect(errorProblems).toHaveLength(1);
+      expect(errorProblems[0].file).toBe(dest);
+      expect(readFileSync(join(dir, dest), 'utf8')).toBe(generatedDest);
+    });
+
+    it('blocks --no-run --dry-run, --no-run --write, and fresh --write with zero writes, then recovers after removal', () => {
+      const { dir, generatedDest, originalRef } = setupRemovedAlternateFixture();
+
+      // Refresh records so --no-run commands run against post-removal records.
+      runCli(dir, ['check', '--json']);
+
+      // Step 3: restore AGENTS.md to 3 and snapshot every Markdown file.
+      const driftedAgents = '## Retries\n\nRetry up to 3 times.\n';
+      writeFileSync(join(dir, 'AGENTS.md'), driftedAgents);
+      const trackedFiles = ['AGENTS.md', dest, neighborPath, ...(keepSecondSetup ? ['references/api.md'] : [])];
+      const snapshot = () => Object.fromEntries(trackedFiles.map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
+      const before = snapshot();
+
+      // 3a. check --no-run --dry-run --json (read-only preview)
+      const dry = runCli(dir, ['check', '--no-run', '--dry-run', '--json']);
+      const dryJson = JSON.parse(dry.stdout);
+      const afterDry = snapshot();
+
+      // 3b. check --no-run --write --json (run before asserting dry extra so RC1 write behavior is never hidden)
+      const noRunWrite = runCli(dir, ['check', '--no-run', '--write', '--json']);
+      const noRunWriteJson = JSON.parse(noRunWrite.stdout);
+      const afterNoRunWrite = snapshot();
+
+      expect({
+        dryStatus: dry.status,
+        dryExtra: dryJson.proof.summary.extra,
+        dryWritten: dryJson.proof.summary.written,
+        noRunWriteStatus: noRunWrite.status,
+        noRunWriteExtra: noRunWriteJson.proof.summary.extra,
+        noRunWriteWritten: noRunWriteJson.proof.summary.written,
+      }).toEqual({
+        dryStatus: 1,
+        dryExtra: 1,
+        dryWritten: 0,
+        noRunWriteStatus: 1,
+        noRunWriteExtra: 1,
+        noRunWriteWritten: 0,
+      });
+      expect(dryJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([dest]);
+      expect(dryJson.proof.diffs.some((d: { file: string; diff: string }) => d.file === 'AGENTS.md' && d.diff.includes('+Retry up to 5 times.'))).toBe(true);
+      expect(afterDry).toEqual(before);
+      expect(noRunWriteJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([dest]);
+      expect(afterNoRunWrite).toEqual(before);
+      expect(existsSync(join(dir, dest))).toBe(true);
+
+      // 3c. fresh check --write --json
+      const freshWrite = runCli(dir, ['check', '--write', '--json']);
+      expect(freshWrite.status, freshWrite.stdout + freshWrite.stderr).toBe(1);
+      const freshWriteJson = JSON.parse(freshWrite.stdout);
+      expect(freshWriteJson.proof.summary.extra).toBe(1);
+      expect(freshWriteJson.proof.summary.written).toBe(0);
+      expect(freshWriteJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([dest]);
+      expect(snapshot()).toEqual(before);
+      expect(readFileSync(join(dir, dest), 'utf8')).toBe(generatedDest);
+
+      // Step 4: explicitly remove the orphan and verify clean recovery + idempotency.
+      rmSync(join(dir, dest));
+      const recovered = runCli(dir, ['check', '--write', '--json']);
+      expect(recovered.status, recovered.stdout + recovered.stderr).toBe(0);
+      expect(JSON.parse(recovered.stdout).proof.summary.written).toBe(1);
+      expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe('## Retries\n\nRetry up to 5 times.\n');
+
+      const afterCheck = runCli(dir, ['check', '--json']);
+      expect(afterCheck.status, afterCheck.stdout + afterCheck.stderr).toBe(0);
+      const afterCheckJson = JSON.parse(afterCheck.stdout);
+      expect(afterCheckJson.proof.summary.extra).toBe(0);
+      expect(afterCheckJson.proof.summary.written).toBe(0);
+
+      const secondWrite = runCli(dir, ['check', '--write', '--json']);
+      expect(secondWrite.status, secondWrite.stdout + secondWrite.stderr).toBe(0);
+      const secondWriteJson = JSON.parse(secondWrite.stdout);
+      expect(secondWriteJson.proof.summary.extra).toBe(0);
+      expect(secondWriteJson.proof.summary.written).toBe(0);
+
+      expect(readFileSync(join(dir, neighborPath), 'utf8')).toBe(neighborBody);
+      if (keepSecondSetup) {
+        expect(readFileSync(join(dir, 'references/api.md'), 'utf8')).toBe(originalRef);
+      }
+    });
+  });
+
+  describe('RC2 hybrid agent-tree ownership controls', () => {
+    const bannerDoc = (title: string) => `${BUILT_LINE}\n\n# ${title}\n\nSeeded generated content.\n`;
+
+    it('keeps hand-written Markdown, active setup output, and active target inside an agent skill clean with zero extras', () => {
+      const skillDoc = '---\nname: sdk\ndescription: SDK skill.\n---\n\n## Retries\n\nRetry up to 5 times.\n';
+      const manualNotes = '# Manual guide\n\nHand-written guidance.\n';
+      const dir = sharedHybridFixture({
+        agents: '## Retries\n\nRetry up to 5 times.\n',
+        testCode: [
+          "import { setup, unit } from 'skillunit/vitest';",
+          "unit('root-retries', { target: 'AGENTS.md#retries' }, (u) => u.syncMatch(/up to \\d+ times/, 'up to 5 times'));",
+          "unit('agent-retries', { target: '.agents/skills/sdk/SKILL.md#retries' }, (u) => u.syncMatch(/up to \\d+ times/, 'up to 5 times'));",
+          "setup('agent-ref', { file: '.agents/skills/sdk/references/api.md', title: 'Agent API', description: 'Agent SDK docs.' });",
+          "unit('agent-methods', { when: 'calling the SDK.' }, (u) => u.value('Use createClient().'));",
+          '',
+        ].join('\n'),
+        extraFiles: {
+          '.agents/skills/sdk/SKILL.md': skillDoc,
+          '.agents/skills/sdk/notes.md': manualNotes,
+        },
+      });
+      expect(runCli(dir, ['check', '--write']).status).toBe(0);
+      const refBefore = readFileSync(join(dir, '.agents/skills/sdk/references/api.md'), 'utf8');
+
+      const checked = runCli(dir, ['check', '--json']);
+      expect(checked.status, checked.stdout + checked.stderr).toBe(0);
+      const json = JSON.parse(checked.stdout);
+      expect(json.proof.summary.extra).toBe(0);
+      expect(readFileSync(join(dir, '.agents/skills/sdk/SKILL.md'), 'utf8')).toBe(skillDoc);
+      expect(readFileSync(join(dir, '.agents/skills/sdk/notes.md'), 'utf8')).toBe(manualNotes);
+      expect(readFileSync(join(dir, '.agents/skills/sdk/references/api.md'), 'utf8')).toBe(refBefore);
+    });
+
+    it('ignores excluded siblings, unrelated hidden dirs, hidden caches, dist, node_modules, and symlinks even when seeded with BUILT_LINE', () => {
+      const outside = tempProject({
+        'outside-dir/api.md': bannerDoc('Outside Dir'),
+        'outside-file.md': bannerDoc('Outside File'),
+        'symlinked-skills/sdk/api.md': bannerDoc('Symlinked Skills'),
+      });
+      const dir = sharedHybridFixture({
+        agents: '## Retries\n\nRetry up to 5 times.\n',
+        extraFiles: {
+          '.agents/notes.md': bannerDoc('Agent Sibling'),
+          '.claude/notes.md': bannerDoc('Claude Sibling'),
+          '.claude/cache/orphan.md': bannerDoc('Claude Cache'),
+          '.other/skills/sdk/orphan.md': bannerDoc('Other Hidden Root'),
+          '.agents/skills-old/sdk/orphan.md': bannerDoc('Skills Old'),
+          '.agents/skills/sdk/.cache/orphan.md': bannerDoc('Hidden Cache Inside Skill'),
+          '.agents/skills/sdk/dist/orphan.md': bannerDoc('Dist Inside Skill'),
+          '.agents/skills/sdk/node_modules/pkg/orphan.md': bannerDoc('Vendor Inside Skill'),
+        },
+      });
+      mkdirSync(join(dir, '.agents/skills/sdk'), { recursive: true });
+      mkdirSync(join(dir, '.claude/skills/sdk'), { recursive: true });
+      mkdirSync(join(dir, 'nested-link/.agents'), { recursive: true });
+      symlinkSync(join(outside, 'outside-dir'), join(dir, '.agents/skills/sdk/linked-dir'), 'dir');
+      symlinkSync(join(outside, 'outside-file.md'), join(dir, '.claude/skills/sdk/linked-file.md'), 'file');
+      symlinkSync(join(outside, 'symlinked-skills'), join(dir, 'nested-link/.agents/skills'), 'dir');
+
+      expect(runCli(dir, ['check', '--write']).status).toBe(0);
+      const checked = runCli(dir, ['check', '--json']);
+      expect(checked.status, checked.stdout + checked.stderr).toBe(0);
+      const json = JSON.parse(checked.stdout);
+      expect(json.proof.summary.extra).toBe(0);
+    });
+
+    it('excludes nested .git dirs/files, separate configs pointing into agent trees, and independent generated skills while still flagging an adjacent owned orphan', () => {
+      const adjacentOrphan = '.agents/skills/owned/references/orphan.md';
+      const dir = sharedHybridFixture({
+        agents: '## Retries\n\nRetry up to 5 times.\n',
+        extraFiles: {
+          // Nested .git directory inside .agents/skills
+          '.agents/skills/git-dir/.git/HEAD': 'ref: refs/heads/main\n',
+          '.agents/skills/git-dir/references/api.md': bannerDoc('Nested Git Dir'),
+          // Nested .git file (worktree) inside .claude/skills
+          '.claude/skills/git-wt/.git': 'gitdir: /tmp/fake-worktree\n',
+          '.claude/skills/git-wt/references/api.md': bannerDoc('Nested Git Worktree'),
+          // Nested .git file directly on intermediate .agents dir
+          'sub-wt/.agents/.git': 'gitdir: /tmp/fake-intermediate-wt\n',
+          'sub-wt/.agents/skills/sdk/references/api.md': bannerDoc('Intermediate Git Worktree'),
+          // Separate skillunit.yaml directly on intermediate .claude dir
+          'sub-cfg/.claude/skillunit.yaml': 'skill: .\n',
+          'sub-cfg/.claude/skills/sdk/references/api.md': bannerDoc('Intermediate Config'),
+          // Separate config outside agent tree pointing into .agents/skills (discovered after .agents/skills)
+          '.agents/skills/external-owned/references/api.md': bannerDoc('External Config Target'),
+          'packages/ext/skillunit.yaml': 'skill: ../../.agents/skills/external-owned\n',
+          // Independently generated skill with its own generated SKILL.md inside .claude/skills
+          '.claude/skills/independent/SKILL.md': `---\nname: ind\ndescription: Ind.\n---\n\n${BUILT_LINE}\n\n# Independent\n`,
+          '.claude/skills/independent/references/api.md': bannerDoc('Independent Ref'),
+          // Adjacent owned orphan that MUST be flagged
+          [adjacentOrphan]: bannerDoc('Owned Orphan'),
+        },
+      });
+      // Materialize references/api.md cleanly without orphan first, then restore orphan.
+      rmSync(join(dir, adjacentOrphan));
+      expect(runCli(dir, ['check', '--write']).status).toBe(0);
+      writeFileSync(join(dir, adjacentOrphan), bannerDoc('Owned Orphan'));
+
+      const checked = runCli(dir, ['check', '--json']);
+      expect(checked.status, checked.stdout + checked.stderr).toBe(1);
+      const json = JSON.parse(checked.stdout);
+      expect(json.proof.summary.extra).toBe(1);
+      expect(json.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([adjacentOrphan]);
+
+      // Drifted AGENTS.md must stay untouched while the orphan exists.
+      writeFileSync(join(dir, 'AGENTS.md'), '## Retries\n\nRetry up to 3 times.\n');
+      const blocked = runCli(dir, ['check', '--write', '--json']);
+      expect(blocked.status).toBe(1);
+      expect(JSON.parse(blocked.stdout).proof.summary.written).toBe(0);
+      expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe('## Retries\n\nRetry up to 3 times.\n');
+    });
+
+    it('reports simultaneous orphans in both .agents/skills and .claude/skills in deterministic order and blocks writes', () => {
+      const agentsOrphan = '.agents/skills/sdk/references/api.md';
+      const claudeOrphan = '.claude/skills/sdk/references/api.md';
+      const dir = sharedHybridFixture({
+        agents: '## Retries\n\nRetry up to 5 times.\n',
+      });
+      expect(runCli(dir, ['check', '--write']).status).toBe(0);
+
+      mkdirSync(dirname(join(dir, agentsOrphan)), { recursive: true });
+      mkdirSync(dirname(join(dir, claudeOrphan)), { recursive: true });
+      writeFileSync(join(dir, claudeOrphan), bannerDoc('Claude Orphan'));
+      writeFileSync(join(dir, agentsOrphan), bannerDoc('Agents Orphan'));
+
+      const checked = runCli(dir, ['check', '--json']);
+      expect(checked.status, checked.stdout + checked.stderr).toBe(1);
+      const json = JSON.parse(checked.stdout);
+      expect(json.proof.summary.extra).toBe(2);
+      expect(json.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([
+        agentsOrphan,
+        claudeOrphan,
+      ]);
+
+      writeFileSync(join(dir, 'AGENTS.md'), '## Retries\n\nRetry up to 3 times.\n');
+      const blocked = runCli(dir, ['check', '--write', '--json']);
+      expect(blocked.status).toBe(1);
+      const blockedJson = JSON.parse(blocked.stdout);
+      expect(blockedJson.proof.summary.extra).toBe(2);
+      expect(blockedJson.proof.summary.written).toBe(0);
+      expect(blockedJson.proof.files.filter((f: { state: string }) => f.state === 'extra').map((f: { file: string }) => f.file)).toEqual([
+        agentsOrphan,
+        claudeOrphan,
+      ]);
+      expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe('## Retries\n\nRetry up to 3 times.\n');
+    });
+  });
+
   it('RC1 #8 & #9: exposes final-newline-only diffs in preview and converges final headings in one update', () => {
     // 8a. Removing only the final newline from a generated reference must show a non-empty preview diff.
     const dir = sharedHybridFixture();

@@ -17,8 +17,8 @@
  * would take one out as it is.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, type Dirent } from 'node:fs';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { alignLines, differences } from '../build/align.js';
 import { listFiles, type Build, type BuiltFile, type LineOrigin } from '../build/build.js';
@@ -598,72 +598,97 @@ function isInsideDir(parent: string, child: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
+const ALLOWED_HIDDEN_AGENT_ROOTS = new Set(['.agents', '.claude']);
+const AGENT_SKILLS_CHILD = 'skills';
+
 /**
- * Lists `.md` files under `dir` for banner-based orphan checks, excluding build/vendor folders,
- * nested Git repositories, independently configured SkillUnit projects (including their `skill:`
- * target directories), and nested full generated skill folders (`sub/SKILL.md` with `BUILT_LINE`).
+ * Lists `.md` files under `dir` for banner-based orphan checks, allowing `.agents/skills/` and
+ * `.claude/skills/` beneath eligible directories while excluding sibling files, unrelated hidden
+ * directories, symlinks, build/vendor folders, nested Git repositories/worktrees, independently
+ * configured SkillUnit projects (including their `skill:` target directories), and nested full
+ * generated skill folders (`sub/SKILL.md` with `BUILT_LINE`).
  */
 function listHybridMarkdownFiles(dir: string, activeConfigFile: string | undefined, builtNames: ReadonlySet<string>): string[] {
   const skipDirs = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 'tmp', '.nx', 'coverage', '.astro', '.next', '.turbo', 'target', '.venv', '__pycache__']);
   const rootDir = resolve(dir);
   const excludedDirs = new Set<string>();
   const candidates: Array<{ abs: string; rel: string }> = [];
+  const toRelPosix = (abs: string) => relative(rootDir, abs).split(sep).join('/');
+
+  const isExcludedBoundary = (at: string, entries: readonly Dirent[]): boolean => {
+    // Nested Git repository or worktree boundary (`.git` directory or `.git` file).
+    if (entries.some((e) => e.name === '.git')) {
+      excludedDirs.add(at);
+      return true;
+    }
+    // Nested SkillUnit project boundary.
+    const nestedCfg = entries.find((e) => e.isFile() && !e.isSymbolicLink() && e.name === CONFIG_FILE);
+    if (nestedCfg) {
+      const nestedCfgAbs = join(at, CONFIG_FILE);
+      if (nestedCfgAbs !== activeConfigFile) {
+        excludedDirs.add(at);
+        const raw = readText(nestedCfgAbs);
+        if (raw) {
+          try {
+            const parsed = parseYaml(raw) as { skill?: unknown } | null;
+            if (typeof parsed?.skill === 'string' && parsed.skill.trim()) {
+              const nestedSkill = resolve(at, parsed.skill.trim());
+              if (nestedSkill !== rootDir) excludedDirs.add(nestedSkill);
+            }
+          } catch {
+            // Ignore malformed nested YAML; keep `at` excluded.
+          }
+        }
+        return true;
+      }
+    }
+    // Nested independent full generated skill folder (contains a generated `SKILL.md` not owned by this run).
+    if (entries.some((e) => e.isFile() && !e.isSymbolicLink() && e.name === SKILL_INDEX)) {
+      const relSkill = toRelPosix(join(at, SKILL_INDEX));
+      if (!builtNames.has(relSkill)) {
+        const skillText = readText(join(at, SKILL_INDEX));
+        if (skillText !== undefined && isBuilt(skillText.split(/\r?\n/))) {
+          excludedDirs.add(at);
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const inspectHiddenAgentRoot = (agentDir: string) => {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(agentDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    if (isExcludedBoundary(agentDir, entries)) return;
+    const skillsChild = entries.find((child) => child.name === AGENT_SKILLS_CHILD && child.isDirectory() && !child.isSymbolicLink());
+    if (skillsChild) walk(join(agentDir, skillsChild.name));
+  };
 
   const walk = (at: string) => {
-    let entries;
+    let entries: Dirent[];
     try {
       entries = readdirSync(at, { withFileTypes: true });
     } catch {
       return;
     }
-    const isSubdir = at !== rootDir;
-    if (isSubdir) {
-      // Nested Git repository / worktree boundary.
-      if (entries.some((e) => e.name === '.git')) {
-        excludedDirs.add(at);
-        return;
-      }
-      // Nested SkillUnit project boundary.
-      const nestedCfg = entries.find((e) => e.isFile() && e.name === CONFIG_FILE);
-      if (nestedCfg) {
-        const nestedCfgAbs = join(at, CONFIG_FILE);
-        if (nestedCfgAbs !== activeConfigFile) {
-          excludedDirs.add(at);
-          const raw = readText(nestedCfgAbs);
-          if (raw) {
-            try {
-              const parsed = parseYaml(raw) as { skill?: unknown } | null;
-              if (typeof parsed?.skill === 'string' && parsed.skill.trim()) {
-                const nestedSkill = resolve(at, parsed.skill.trim());
-                if (nestedSkill !== rootDir) excludedDirs.add(nestedSkill);
-              }
-            } catch {
-              // Ignore malformed nested YAML; keep `at` excluded.
-            }
-          }
-          return;
-        }
-      }
-      // Nested independent full generated skill folder (contains a generated `SKILL.md` not owned by this run).
-      if (entries.some((e) => e.isFile() && e.name === SKILL_INDEX)) {
-        const relSkill = relative(rootDir, join(at, SKILL_INDEX)).split('\\').join('/');
-        if (!builtNames.has(relSkill)) {
-          const skillText = readText(join(at, SKILL_INDEX));
-          if (skillText !== undefined && isBuilt(skillText.split(/\r?\n/))) {
-            excludedDirs.add(at);
-            return;
-          }
-        }
-      }
-    }
+    if (at !== rootDir && isExcludedBoundary(at, entries)) return;
 
     for (const e of entries) {
+      if (e.isSymbolicLink()) continue;
       const full = join(at, e.name);
       if (e.isDirectory()) {
+        if (ALLOWED_HIDDEN_AGENT_ROOTS.has(e.name)) {
+          inspectHiddenAgentRoot(full);
+          continue;
+        }
         if (e.name.startsWith('.') || skipDirs.has(e.name)) continue;
         walk(full);
       } else if (e.isFile() && /\.md$/i.test(e.name)) {
-        candidates.push({ abs: full, rel: relative(rootDir, full).split('\\').join('/') });
+        candidates.push({ abs: full, rel: toRelPosix(full) });
       }
     }
   };
