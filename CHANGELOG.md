@@ -1,3 +1,13 @@
+## 1.0.0-rc.1 (2026-12-27)
+
+### 🩹 Fixes
+
+- resolve RC0 batch safety, line-ending diffs, config forwarding, and MCP scope regressions ([#34](https://github.com/Elecash/skillunit/pull/34))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 1.0.0-rc.0 (2026-12-27)
 
 ### 🚀 Features
