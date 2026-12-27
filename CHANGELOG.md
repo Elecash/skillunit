@@ -1,3 +1,13 @@
+## 1.0.0-rc.3 (2026-12-27)
+
+### 🩹 Fixes
+
+- restrict nested skill exclusions to strict descendants and inspect configs at Git boundaries ([f2ad1c0](https://github.com/Elecash/skillunit/commit/f2ad1c0))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 1.0.0-rc.2 (2026-12-27)
 
 ### 🩹 Fixes
