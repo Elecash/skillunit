@@ -1,3 +1,13 @@
+## 1.0.0-rc.2 (2026-12-27)
+
+### 🩹 Fixes
+
+- detect orphaned generated files under .agents/skills and .claude/ski ([#35](https://github.com/Elecash/skillunit/pull/35))
+
+### ❤️ Thank You
+
+- Raúl Jiménez @Elecash
+
 ## 1.0.0-rc.1 (2026-12-27)
 
 ### 🩹 Fixes
